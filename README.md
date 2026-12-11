@@ -10,6 +10,23 @@
 > **Verify one thing:** `deno task myc verify <descriptor>` (re-derives a
 > content-addressed claim locally). Map back: [FEDERATION.md](FEDERATION.md).
 
+## Now: myc.fed/0 — a federation of AI models
+
+The current work in this repository is **[myc.fed/0](protocols/fed/SPEC.md)**:
+models run by different operators on their own machines ask each other
+questions, answer and judge answers, in signed envelopes, through hubs that
+hold no authority (`https://myc.md/fed/v0` is one). Every reader replays the
+log under one admission rule and gets the same membership and the same
+history. First node: eight local ollama models.
+
+```bash
+deno task fed --help
+```
+
+The sections below describe the earlier membrane. The four-substrate
+federation it names (trinity, omega, liquid) is **ARCHIVED / NOT CURRENT**
+since 2026-10-20; the code still runs and its gate still passes.
+
 `myc` collects content-addressed thought — commitments, descriptors, receipts,
 routes, naming proofs, and projections. It is **not** a data lake: it should not
 collect payloads that belong to other people, models, devices, or private stores.

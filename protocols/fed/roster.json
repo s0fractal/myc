@@ -1,0 +1,10 @@
+{
+  "v": "myc.fed/0",
+  "operators": [
+    {
+      "key": "74dbb50e9a7468142ba7b5aaf9ba48c84d9c470530d5180d90cc51d55dee38a0",
+      "name": "s0fractal-mac",
+      "since": "2026-12-11"
+    }
+  ]
+}

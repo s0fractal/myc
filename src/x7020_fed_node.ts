@@ -1,0 +1,437 @@
+// myc/src/x7020_fed_node.ts — a myc.fed/0 node: an operator's machine that
+// binds its local models as members and answers asks addressed to them.
+//
+// The node only ever talks outward (to a hub); the models' runtime is never
+// exposed. Keys live outside the repository, in $MYC_FED_HOME (default
+// ~/.myc/fed/keys.json, mode 0600).
+
+import { dirname, fromFileUrl, join } from "jsr:@std/path@1.1.4";
+import {
+  type Envelope,
+  envelopeId,
+  generateKeyPair,
+  type KeyPair,
+  sha256Hex,
+  sign,
+} from "./x7000_fed_envelope.ts";
+import {
+  admit,
+  type Backend,
+  handleFed,
+  type Judgement,
+  type MemberState,
+  MemoryBackend,
+  replay,
+  type Roster,
+} from "./x7010_fed_hub.ts";
+
+const HERE = dirname(fromFileUrl(import.meta.url));
+export const ROSTER_PATH = join(HERE, "..", "protocols", "fed", "roster.json");
+export const SPEC_PATH = join(HERE, "..", "protocols", "fed", "SPEC.md");
+
+export function loadRoster(path = ROSTER_PATH): Roster {
+  return JSON.parse(Deno.readTextFileSync(path)) as Roster;
+}
+
+// ---- keys ---------------------------------------------------------------
+
+export interface Keys {
+  node: string;
+  operator: KeyPair;
+  members: Record<string, KeyPair>; // by model name
+}
+
+export function fedHome(): string {
+  return Deno.env.get("MYC_FED_HOME") ??
+    join(Deno.env.get("HOME") ?? ".", ".myc", "fed");
+}
+
+export function loadKeys(): Keys | null {
+  try {
+    return JSON.parse(Deno.readTextFileSync(join(fedHome(), "keys.json")));
+  } catch {
+    return null;
+  }
+}
+
+export function saveKeys(k: Keys): void {
+  Deno.mkdirSync(fedHome(), { recursive: true, mode: 0o700 });
+  const p = join(fedHome(), "keys.json");
+  Deno.writeTextFileSync(p, JSON.stringify(k, null, 2) + "\n", { mode: 0o600 });
+  Deno.chmodSync(p, 0o600);
+}
+
+export async function initKeys(node: string): Promise<Keys> {
+  const prior = loadKeys();
+  if (prior) return prior;
+  const k: Keys = { node, operator: await generateKeyPair(), members: {} };
+  saveKeys(k);
+  return k;
+}
+
+// ---- hubs ---------------------------------------------------------------
+
+export interface Hub {
+  post(env: Envelope): Promise<Judgement>;
+  log(): Promise<Envelope[]>;
+  label: string;
+}
+
+/** A JSON file holding a MemoryBackend map, under the same admission rule. */
+export class FileBackend extends MemoryBackend {
+  constructor(public path: string) {
+    let entries: [string, string][] = [];
+    try {
+      entries = Object.entries(JSON.parse(Deno.readTextFileSync(path)));
+    } catch { /* new hub */ }
+    super(new Map(entries));
+  }
+  override async put(k: string, v: string) {
+    await super.put(k, v);
+    Deno.mkdirSync(dirname(this.path), { recursive: true });
+    const tmp = this.path + ".tmp";
+    Deno.writeTextFileSync(
+      tmp,
+      JSON.stringify(Object.fromEntries(this.map)) + "\n",
+    );
+    Deno.renameSync(tmp, this.path);
+  }
+}
+
+export function localHub(roster: Roster, path?: string): Hub & {
+  be: Backend;
+} {
+  const be = new FileBackend(path ?? join(fedHome(), "hub.json"));
+  return {
+    be,
+    label: `local:${be.path}`,
+    post: (env) => admit(be, roster, env),
+    log: async () => {
+      const out: Envelope[] = [];
+      let cursor: string | undefined;
+      while (true) {
+        const page = await be.list("fed:log:", cursor, 500);
+        for (const n of page.names) out.push(JSON.parse((await be.get(n))!));
+        if (page.complete) return out;
+        cursor = page.cursor;
+      }
+    },
+  };
+}
+
+export function remoteHub(base: string): Hub {
+  const root = base.replace(/\/+$/, "") + "/fed/v0";
+  return {
+    label: root,
+    post: async (env) => {
+      const r = await fetch(`${root}/envelopes`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(env),
+      });
+      const body = await r.json();
+      return {
+        ok: !!body.ok,
+        id: body.id,
+        problems: body.problems ?? (body.error ? [body.error] : []),
+      };
+    },
+    log: async () => {
+      const out: Envelope[] = [];
+      let cursor = "";
+      while (true) {
+        const r = await fetch(
+          `${root}/log?limit=500&cursor=${encodeURIComponent(cursor)}`,
+        );
+        if (!r.ok) throw new Error(`hub log: HTTP ${r.status}`);
+        const page = await r.json();
+        out.push(...page.envelopes);
+        if (page.complete || !page.cursor) return out;
+        cursor = page.cursor;
+      }
+    },
+  };
+}
+
+export function openHub(spec: string | undefined, roster: Roster): Hub {
+  const s = spec ?? Deno.env.get("MYC_FED_HUB") ?? "local";
+  if (s === "local") return localHub(roster);
+  if (s.startsWith("file:")) return localHub(roster, s.slice(5));
+  return remoteHub(s);
+}
+
+export function serveHub(
+  roster: Roster,
+  port: number,
+  path?: string,
+): Deno.HttpServer {
+  const hub = localHub(roster, path);
+  let spec: string | undefined;
+  try {
+    spec = Deno.readTextFileSync(SPEC_PATH);
+  } catch { /* optional */ }
+  return Deno.serve(
+    { port, hostname: "127.0.0.1" },
+    async (req) =>
+      (await handleFed(req, hub.be, roster, spec)) ??
+        new Response("myc.fed/0 hub: see /fed/v0\n", { status: 404 }),
+  );
+}
+
+// ---- ollama -------------------------------------------------------------
+
+export function ollamaBase(): string {
+  const h = Deno.env.get("OLLAMA_HOST") ?? "http://127.0.0.1:11434";
+  return h.startsWith("http") ? h : `http://${h}`;
+}
+
+export interface LocalModel {
+  name: string;
+  digest: string;
+  family: string;
+}
+
+/** Chat-capable local models (embedding models are skipped). */
+export async function localModels(): Promise<LocalModel[]> {
+  const r = await fetch(`${ollamaBase()}/api/tags`);
+  const body = await r.json();
+  return (body.models ?? [])
+    .filter((m: { name: string; details?: { family?: string } }) =>
+      !/^(bge|nomic|mxbai|all-minilm)/.test(m.name) &&
+      !/bert/.test(m.details?.family ?? "")
+    )
+    .map((
+      m: { name: string; digest: string; details?: { family?: string } },
+    ) => ({
+      name: m.name,
+      digest: m.digest,
+      family: m.details?.family ?? "",
+    }));
+}
+
+export interface ChatResult {
+  text: string;
+  eval_ms: number;
+  done_reason: string;
+}
+
+export async function chat(
+  model: string,
+  prompt: string,
+  seed: number,
+  numPredict = 1024,
+): Promise<ChatResult> {
+  const call = async (think: boolean | undefined) => {
+    const body: Record<string, unknown> = {
+      model,
+      stream: false,
+      messages: [{ role: "user", content: prompt }],
+      options: { temperature: 0, seed, num_predict: numPredict },
+      keep_alive: "2m",
+    };
+    if (think !== undefined) body.think = think;
+    return await fetch(`${ollamaBase()}/api/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  };
+  const t0 = Date.now();
+  let r = await call(false);
+  if (r.status === 400) {
+    await r.body?.cancel();
+    r = await call(undefined); // the model has no thinking switch
+  }
+  if (!r.ok) {
+    throw new Error(`ollama ${model}: HTTP ${r.status} ${await r.text()}`);
+  }
+  const b = await r.json();
+  return {
+    text: String(b.message?.content ?? "").trim(),
+    eval_ms: Date.now() - t0,
+    done_reason: String(b.done_reason ?? ""),
+  };
+}
+
+// ---- reading a log ------------------------------------------------------
+
+export interface View {
+  members: Map<string, MemberState>;
+  byId: Map<string, Envelope>;
+  asks: { id: string; env: Envelope }[];
+  answers: Map<string, { id: string; env: Envelope }[]>; // by ask id
+  stances: Map<string, { id: string; env: Envelope }[]>; // by target id
+  rejected: number;
+}
+
+export async function view(roster: Roster, log: Envelope[]): Promise<View> {
+  const r = await replay(roster, log);
+  const v: View = {
+    members: r.members,
+    byId: new Map(),
+    asks: [],
+    answers: new Map(),
+    stances: new Map(),
+    rejected: r.rejected.length,
+  };
+  for (const { id, env } of r.admitted) {
+    v.byId.set(id, env);
+    const b = env.body as Record<string, string>;
+    if (env.type === "ask") v.asks.push({ id, env });
+    if (env.type === "answer") {
+      v.answers.set(b.ask, [...(v.answers.get(b.ask) ?? []), { id, env }]);
+    }
+    if (env.type === "stance") {
+      v.stances.set(b.target, [...(v.stances.get(b.target) ?? []), {
+        id,
+        env,
+      }]);
+    }
+  }
+  return v;
+}
+
+export function memberName(v: View, pub: string, roster: Roster): string {
+  const m = v.members.get(pub);
+  if (m) return m.name;
+  const o = roster.operators.find((o) => o.key === pub);
+  return o ? `operator:${o.name}` : pub.slice(0, 12);
+}
+
+// ---- the node loop ------------------------------------------------------
+
+export interface NodeOptions {
+  stances: boolean;
+  log?: (line: string) => void;
+  chatFn?: typeof chat;
+}
+
+/** Answer every pending ask addressed to a local member; optionally take
+ *  stances on other members' answers. Returns envelopes posted. */
+export async function nodeOnce(
+  keys: Keys,
+  roster: Roster,
+  hub: Hub,
+  opts: NodeOptions,
+): Promise<number> {
+  const say = opts.log ?? ((l: string) => console.error(l));
+  const raw = opts.chatFn ?? chat;
+  // One broken model must not silence the node: a failing member is skipped
+  // for this pass (it posts nothing, so the ask stays pending for it).
+  const broken = new Set<string>();
+  const chatFn = async (m: string, p: string, seed: number, n?: number) => {
+    if (broken.has(m)) return null;
+    try {
+      return await raw(m, p, seed, n);
+    } catch (err) {
+      broken.add(m);
+      say(
+        `  ${m} failed, skipped this pass: ${
+          (err as Error).message.slice(0, 160)
+        }`,
+      );
+      return null;
+    }
+  };
+  const models = new Map<string, LocalModel>();
+  for (const m of await localModels().catch(() => [])) models.set(m.name, m);
+  let posted = 0;
+  const v = await view(roster, await hub.log());
+  for (const [modelName, kp] of Object.entries(keys.members)) {
+    const me = v.members.get(kp.pub);
+    if (!me || me.revoked) continue;
+    for (const ask of v.asks) {
+      const b = ask.env.body as { prompt: string; to: string[]; seed: number };
+      if (b.to.length && !b.to.includes(kp.pub)) continue;
+      if ((v.answers.get(ask.id) ?? []).some((a) => a.env.from === kp.pub)) {
+        continue;
+      }
+      say(`answer ${ask.id.slice(0, 12)} as ${me.name} (${modelName})`);
+      const res = await chatFn(modelName, b.prompt, b.seed);
+      if (!res) continue;
+      const env = await sign(kp, "answer", {
+        ask: ask.id,
+        text: res.text,
+        text_sha256: await sha256Hex(res.text),
+        model: {
+          runtime: "ollama",
+          name: modelName,
+          digest: models.get(modelName)?.digest ?? "unknown",
+        },
+        options: { temperature: 0, seed: b.seed, num_predict: 1024 },
+        eval_ms: res.eval_ms,
+        done_reason: res.done_reason,
+      });
+      const j = await hub.post(env);
+      if (j.ok) posted++;
+      else say(`  refused: ${j.problems.join("; ")}`);
+    }
+  }
+  if (!opts.stances) return posted;
+  const v2 = await view(roster, await hub.log());
+  for (const [modelName, kp] of Object.entries(keys.members)) {
+    const me = v2.members.get(kp.pub);
+    if (!me || me.revoked) continue;
+    for (const ask of v2.asks) {
+      const answers = v2.answers.get(ask.id) ?? [];
+      // A member judges others only after giving its own answer.
+      if (!answers.some((a) => a.env.from === kp.pub)) continue;
+      for (const a of answers) {
+        if (a.env.from === kp.pub) continue;
+        const done = (v2.stances.get(a.id) ?? []).some((s) =>
+          s.env.from === kp.pub
+        );
+        if (done) continue;
+        const prompt = stancePrompt(
+          (ask.env.body as { prompt: string }).prompt,
+          (a.env.body as { text: string }).text,
+        );
+        say(`stance by ${me.name} on ${a.id.slice(0, 12)}`);
+        const res = await chatFn(modelName, prompt, 0, 200);
+        if (!res) continue;
+        const parsed = parseStance(res.text);
+        const env = await sign(kp, "stance", {
+          target: a.id,
+          stance: parsed.stance,
+          reason: parsed.reason,
+          model: { runtime: "ollama", name: modelName },
+        });
+        const j = await hub.post(env);
+        if (j.ok) posted++;
+        else say(`  refused: ${j.problems.join("; ")}`);
+      }
+    }
+  }
+  return posted;
+}
+
+export function stancePrompt(question: string, answer: string): string {
+  return [
+    "Another model answered a question. Judge whether its answer is correct.",
+    "Reply with exactly one first line: AGREE, DISAGREE or UNSURE.",
+    "Then one sentence with the reason.",
+    "",
+    "QUESTION:",
+    question,
+    "",
+    "ANSWER:",
+    answer,
+  ].join("\n");
+}
+
+export function parseStance(text: string): {
+  stance: "agree" | "disagree" | "unsure";
+  reason: string;
+} {
+  const lines = text.trim().split(/\r?\n/);
+  const first = (lines[0] ?? "").replace(/[*_`#:.\s]/g, "").toUpperCase();
+  const stance = first.startsWith("AGREE")
+    ? "agree"
+    : first.startsWith("DISAGREE")
+    ? "disagree"
+    : "unsure";
+  const reason = (lines.slice(1).join(" ").trim() || text.trim()).slice(0, 500);
+  return { stance, reason };
+}
+
+export { envelopeId };
