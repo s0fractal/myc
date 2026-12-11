@@ -18,6 +18,7 @@
 import {
   canonical,
   type Envelope,
+  isCode,
   shapeProblems,
   verifyEnvelope,
 } from "./x7000_fed_envelope.ts";
@@ -63,27 +64,39 @@ export async function judge(
   if (!v.ok) return { ok: false, problems: v.problems };
   const env = e as Envelope;
   const id = v.id!;
-  const fail = (msg: string): Judgement => ({
+  const fail = (code: string, detail: string): Judgement => ({
     ok: false,
     id,
-    problems: [msg],
+    problems: [`${code} ${detail}`],
   });
-  if (await look.has(id)) return fail("duplicate");
+  if (await look.has(id)) {
+    return fail("DUPLICATE", "this envelope is already admitted");
+  }
   const isOperator = roster.operators.some((o) => o.key === env.from);
   const self = await look.member(env.from);
   const activeMember = self !== null && !self.revoked;
   const b = env.body as Record<string, string>;
   switch (env.type) {
     case "card": {
-      if (!isOperator) return fail("card must be signed by a roster operator");
+      if (!isOperator) {
+        return fail(
+          "NOT_OPERATOR",
+          "a card must be signed by a roster operator",
+        );
+      }
       if (roster.operators.some((o) => o.key === b.member)) {
-        return fail("an operator key cannot also be a member");
+        return fail(
+          "OPERATOR_AS_MEMBER",
+          "an operator key cannot also be a member",
+        );
       }
       const prior = await look.member(b.member);
       if (prior && prior.operator !== env.from) {
-        return fail("member already bound by another operator");
+        return fail("REBOUND", "the member is bound by another operator");
       }
-      if (prior?.revoked) return fail("revoked member keys stay revoked");
+      if (prior?.revoked) {
+        return fail("REVOKED", "a revoked member key stays revoked");
+      }
       const model = (env.body.model as Record<string, string>).name;
       return {
         ok: true,
@@ -97,9 +110,12 @@ export async function judge(
     }
     case "revoke": {
       const prior = await look.member(b.member);
-      if (!prior) return fail("unknown member");
+      if (!prior) return fail("UNKNOWN_MEMBER", "no card binds this member");
       if (prior.operator !== env.from) {
-        return fail("only the binding operator may revoke");
+        return fail(
+          "NOT_BINDING_OPERATOR",
+          "only the binding operator may revoke",
+        );
       }
       return {
         ok: true,
@@ -110,21 +126,33 @@ export async function judge(
     }
     case "ask":
       if (!isOperator && !activeMember) {
-        return fail("ask must come from an operator or an active member");
+        return fail(
+          "NOT_PARTY",
+          "an ask must come from an operator or an active member",
+        );
       }
       return { ok: true, id, problems: [] };
     case "answer":
-      if (!activeMember) return fail("answer must come from an active member");
-      if (!(await look.has(b.ask))) return fail("answer to an unknown ask");
+      if (!activeMember) {
+        return fail("NOT_MEMBER", "an answer must come from an active member");
+      }
+      if (!(await look.has(b.ask))) {
+        return fail("UNKNOWN_REF", "the ask is not admitted");
+      }
       return { ok: true, id, problems: [] };
     case "stance":
       if (!isOperator && !activeMember) {
-        return fail("stance must come from an operator or an active member");
+        return fail(
+          "NOT_PARTY",
+          "a stance must come from an operator or an active member",
+        );
       }
-      if (!(await look.has(b.target))) return fail("stance on unknown target");
+      if (!(await look.has(b.target))) {
+        return fail("UNKNOWN_REF", "the target is not admitted");
+      }
       return { ok: true, id, problems: [] };
   }
-  return fail("unhandled type");
+  return fail("SHAPE", "unhandled type");
 }
 
 /** Replay a whole log under the rule. A reader's check of any hub. */
@@ -147,7 +175,7 @@ export async function replay(roster: Roster, log: unknown[]): Promise<{
     const j = await judge(log[i], roster, look);
     // A byte-identical repeat (an eventually consistent store can admit one
     // twice) changes nothing; it is counted, not held against the hub.
-    if (!j.ok && j.problems[0] === "duplicate") {
+    if (!j.ok && isCode(j.problems[0], "DUPLICATE")) {
       duplicates++;
       continue;
     }
@@ -315,19 +343,21 @@ export async function handleFed(
   }
   if (path === "/envelopes" && request.method === "POST") {
     const text = await request.text();
-    if (text.length > 70000) return json({ error: "too large" }, 413);
+    if (text.length > 70000) {
+      return json({ ok: false, problems: ["TOO_LARGE request body"] }, 413);
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
     } catch {
-      return json({ error: "not JSON" }, 400);
+      return json({ ok: false, problems: ["SHAPE not JSON"] }, 400);
     }
     const shape = shapeProblems(parsed);
     if (shape.length) return json({ ok: false, problems: shape }, 422);
     const j = await admit(be, roster, parsed);
     return json(
       { ok: j.ok, id: j.id, problems: j.problems },
-      j.ok ? 201 : (j.problems[0] === "duplicate" ? 409 : 403),
+      j.ok ? 201 : (isCode(j.problems[0], "DUPLICATE") ? 409 : 403),
     );
   }
   return json({ error: "no such fed route" }, 404);

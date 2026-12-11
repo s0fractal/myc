@@ -1,0 +1,13 @@
+{
+ "agent_api": "warrant-agent/3",
+ "workspaces": {
+  "repo": {
+   "operations": [
+    "context",
+    "read",
+    "graph"
+   ],
+   "repo": "."
+  }
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "coverage": ["MUST", "MUST NOT", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "REQUIRED", "RECOMMENDED", "MAY", "OPTIONAL"],
+ "mutants": "tests/mutants.py",
+ "retired": [],
+ "source": "protocols/fed/SPEC.md",
+ "warrant": "claims/1",
+ "witnesses": ["tests/*_test.ts"]
+}

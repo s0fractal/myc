@@ -53,7 +53,9 @@ Deno.test("envelope: sign/verify; any byte change breaks it", async () => {
   const e = await sign(op, "ask", { prompt: "hi", to: [], seed: 1 });
   assert((await verifyEnvelope(e)).ok);
   const t = { ...e, body: { ...e.body, prompt: "hj" } };
-  assertEquals((await verifyEnvelope(t)).problems, ["bad signature"]);
+  assertEquals((await verifyEnvelope(t)).problems, [
+    "BAD_SIGNATURE signature does not verify",
+  ]);
   const extra = { ...e, note: "x" };
   assert(!(await verifyEnvelope(extra)).ok, "extra top-level keys refused");
 });
@@ -76,7 +78,9 @@ Deno.test("admission: only roster operators bind members", async () => {
   });
   assert((await admit(be, roster, card)).ok);
   // same bytes again: duplicate
-  assertEquals((await admit(be, roster, card)).problems, ["duplicate"]);
+  assertEquals((await admit(be, roster, card)).problems, [
+    "DUPLICATE this envelope is already admitted",
+  ]);
 });
 
 Deno.test("admission: answers need an active member and a known ask", async () => {

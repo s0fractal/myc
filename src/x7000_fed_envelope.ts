@@ -119,6 +119,24 @@ export async function generateKeyPair(): Promise<KeyPair> {
   return { pub: toHex(pub), priv: toHex(priv) };
 }
 
+const PKCS8_ED25519 = "302e020100300506032b657004220420";
+
+/** A key pair from a 32-byte seed (64 hex): fixed keys for test vectors. */
+export async function keyPairFromSeed(seed: string): Promise<KeyPair> {
+  if (!/^[0-9a-f]{64}$/.test(seed)) throw new Error("seed must be 64 hex");
+  const priv = PKCS8_ED25519 + seed;
+  const k = await crypto.subtle.importKey(
+    "pkcs8",
+    fromHex(priv) as BufferSource,
+    { name: "Ed25519" },
+    true,
+    ["sign"],
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", k);
+  const x = atob(jwk.x!.replace(/-/g, "+").replace(/_/g, "/") + "=");
+  return { pub: toHex(Uint8Array.from(x, (c) => c.charCodeAt(0))), priv };
+}
+
 export function nowAt(d = new Date()): string {
   return d.toISOString().replace(/\.\d{3}Z$/, "Z");
 }
@@ -166,6 +184,15 @@ export async function envelopeId(env: Envelope): Promise<string> {
 
 /** Structural checks per type. Returns problems; empty means well-formed. */
 export function shapeProblems(e: unknown): string[] {
+  return shapeDetails(e).map((d) => `SHAPE ${d}`);
+}
+
+/** A refusal is `CODE detail`; this says whether one carries `code`. */
+export function isCode(problem: string | undefined, code: string): boolean {
+  return problem === code || (problem ?? "").startsWith(code + " ");
+}
+
+function shapeDetails(e: unknown): string[] {
   const p: string[] = [];
   if (typeof e !== "object" || e === null || Array.isArray(e)) {
     return ["envelope must be an object"];
@@ -257,7 +284,7 @@ export async function verifyEnvelope(e: unknown): Promise<Verified> {
   if (problems.length) return { ok: false, problems };
   const env = e as Envelope;
   if (canonical(env).length > MAX_ENVELOPE_BYTES) {
-    return { ok: false, problems: ["envelope too large"] };
+    return { ok: false, problems: ["TOO_LARGE envelope over 65536 bytes"] };
   }
   let good = false;
   try {
@@ -275,8 +302,13 @@ export async function verifyEnvelope(e: unknown): Promise<Verified> {
       enc.encode(signingText(env)) as BufferSource,
     );
   } catch (err) {
-    return { ok: false, problems: [`verify: ${(err as Error).message}`] };
+    return {
+      ok: false,
+      problems: [`BAD_SIGNATURE ${(err as Error).message}`],
+    };
   }
-  if (!good) return { ok: false, problems: ["bad signature"] };
+  if (!good) {
+    return { ok: false, problems: ["BAD_SIGNATURE signature does not verify"] };
+  }
   return { ok: true, id: await envelopeId(env), problems: [] };
 }

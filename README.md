@@ -20,8 +20,13 @@ log under one admission rule and gets the same membership and the same
 history. First node: eight local ollama models.
 
 ```bash
-deno task fed --help
+deno task fed status --hub https://myc.md
+warrant roadmap view        # the roadmap, as records
+warrant claims view         # the spec's rules, their cases and mutants
 ```
+
+The repository works the way s0fractal/warrant does: [AGENTS.md](AGENTS.md) and
+[docs/REPOSITORY.md](docs/REPOSITORY.md).
 
 The sections below describe the earlier membrane. The four-substrate
 federation it names (trinity, omega, liquid) is **ARCHIVED / NOT CURRENT**

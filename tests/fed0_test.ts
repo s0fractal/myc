@@ -1,0 +1,443 @@
+// tests/fed0_test.ts — myc.fed/0 conformance: one case per rule of
+// protocols/fed/SPEC.md. Each case prints `ok   ID` or `FAIL ID: detail`
+// (the form warrant's claims and mutant harness read); a mutant in
+// tests/mutants.py is killed only by a FAIL of a case it names.
+//
+// The vectors in tests/vectors/fed0.json are fixed keys, envelopes, their
+// canonical bytes, ids and the verdict of every one under the rule, so that
+// another implementation can check itself without this code.
+// MYC_WRITE_VECTORS=1 rewrites them (a change to them is a protocol change).
+
+import {
+  canonical,
+  DOMAIN,
+  type Envelope,
+  envelopeId,
+  fromHex,
+  type KeyPair,
+  keyPairFromSeed,
+  MAX_ENVELOPE_BYTES,
+  sha256Hex,
+  sign,
+  verifyEnvelope,
+} from "../src/x7000_fed_envelope.ts";
+import {
+  handleFed,
+  judge,
+  MemoryBackend,
+  replay,
+  type Roster,
+} from "../src/x7010_fed_hub.ts";
+
+const VECTORS = new URL("./vectors/fed0.json", import.meta.url);
+const failures: string[] = [];
+
+function check(id: string, ok: boolean, detail = ""): void {
+  console.log((ok ? "ok   " : "FAIL ") + id + (ok ? "" : `: ${detail}`));
+  if (!ok) failures.push(id);
+}
+
+const code = (p: string[] | undefined) => (p?.[0] ?? "").split(" ")[0];
+const AT = "2026-12-11T00:00:00Z";
+const model = { runtime: "ollama", name: "m:1", digest: "d" };
+
+async function seedKey(name: string): Promise<KeyPair & { seed: string }> {
+  const seed = await sha256Hex(`myc.fed/0 vector key ${name}`);
+  return { ...(await keyPairFromSeed(seed)), seed };
+}
+
+function rosterOf(...ops: [string, KeyPair][]): Roster {
+  return {
+    v: "myc.fed/0",
+    operators: ops.map(([name, k]) => ({
+      key: k.pub,
+      name,
+      since: "2026-12-11",
+    })),
+  };
+}
+
+/** The vector scenario: a log in order, each entry with its verdict. */
+async function scenario() {
+  const op = await seedKey("op");
+  const stranger = await seedKey("stranger");
+  const m1 = await seedKey("m1");
+  const m2 = await seedKey("m2");
+  const roster = rosterOf(["op", op]);
+  const card = await sign(
+    op,
+    "card",
+    { member: m1.pub, name: "m1", node: "n", model },
+    AT,
+  );
+  const ask = await sign(op, "ask", { prompt: "2+2?", to: [], seed: 7 }, AT);
+  const askId = await envelopeId(ask);
+  const ans = await sign(m1, "answer", {
+    ask: askId,
+    text: "4",
+    text_sha256: await sha256Hex("4"),
+  }, AT);
+  const tampered = { ...ask, body: { ...ask.body, prompt: "2+3?" } };
+  const floaty = JSON.parse(JSON.stringify(ask));
+  floaty.body.seed = 1.5;
+  const log: { note: string; envelope: unknown; verdict: string }[] = [];
+  const add = (note: string, envelope: unknown, verdict: string) =>
+    log.push({ note, envelope, verdict });
+  add("operator binds m1", card, "ADMITTED");
+  add(
+    "a key outside the roster binds m2",
+    await sign(
+      stranger,
+      "card",
+      { member: m2.pub, name: "m2", node: "n", model },
+      AT,
+    ),
+    "NOT_OPERATOR",
+  );
+  add(
+    "operator binds its own key",
+    await sign(op, "card", { member: op.pub, name: "o", node: "n", model }, AT),
+    "OPERATOR_AS_MEMBER",
+  );
+  add("operator asks", ask, "ADMITTED");
+  add("m1 answers", ans, "ADMITTED");
+  add(
+    "unbound m2 answers",
+    await sign(m2, "answer", {
+      ask: askId,
+      text: "5",
+      text_sha256: await sha256Hex("5"),
+    }, AT),
+    "NOT_MEMBER",
+  );
+  add(
+    "m1 takes a stance on its answer",
+    await sign(m1, "stance", {
+      target: await envelopeId(ans),
+      stance: "agree",
+      reason: "2+2 is 4",
+    }, AT),
+    "ADMITTED",
+  );
+  add(
+    "m1 answers an ask never admitted",
+    await sign(m1, "answer", {
+      ask: "f".repeat(64),
+      text: "?",
+      text_sha256: await sha256Hex("?"),
+    }, AT),
+    "UNKNOWN_REF",
+  );
+  add(
+    "a stranger asks",
+    await sign(stranger, "ask", { prompt: "hi", to: [], seed: 0 }, AT),
+    "NOT_PARTY",
+  );
+  add("the same ask again", ask, "DUPLICATE");
+  add("a body byte changed after signing", tampered, "BAD_SIGNATURE");
+  add("a float in the body", floaty, "SHAPE");
+  add(
+    "operator revokes m1",
+    await sign(op, "revoke", { member: m1.pub }, AT),
+    "ADMITTED",
+  );
+  add(
+    "revoked m1 answers",
+    await sign(m1, "answer", {
+      ask: askId,
+      text: "four",
+      text_sha256: await sha256Hex("four"),
+    }, AT),
+    "NOT_MEMBER",
+  );
+  add(
+    "operator binds revoked m1 again",
+    await sign(
+      op,
+      "card",
+      { member: m1.pub, name: "m1b", node: "n", model },
+      "2026-12-11T00:00:01Z",
+    ),
+    "REVOKED",
+  );
+  return { op, stranger, m1, m2, roster, log, ask, card, ans };
+}
+
+/** Verdict of each entry when the whole log replays in order. */
+async function verdicts(roster: Roster, envelopes: unknown[]) {
+  const ids = new Set<string>();
+  const members = new Map();
+  const out: string[] = [];
+  for (const e of envelopes) {
+    const j = await judge(e, roster, {
+      has: (i) => Promise.resolve(ids.has(i)),
+      member: (p) => Promise.resolve(members.get(p) ?? null),
+    });
+    if (j.ok) {
+      ids.add(j.id!);
+      if (j.member) members.set(j.member.pub, j.member.state);
+    }
+    out.push(j.ok ? "ADMITTED" : code(j.problems));
+  }
+  return out;
+}
+
+async function vectorDocument() {
+  const s = await scenario();
+  const canon: { value: unknown; canonical: string }[] = [];
+  for (
+    const value of [
+      { b: 1, a: [true, null, "x"] },
+      { "￿": 1, "\u{1F600}": 2, "é": 3, "Z": 4, "a": 5 },
+      { n: -0, s: 'line\nbreak   "q"' },
+    ]
+  ) canon.push({ value, canonical: canonical(value) });
+  const log = [];
+  const got = await verdicts(s.roster, s.log.map((x) => x.envelope));
+  for (let i = 0; i < s.log.length; i++) {
+    const e = s.log[i].envelope as Envelope;
+    let text = "", id = "";
+    try {
+      text = canonical(e);
+      id = await sha256Hex(text);
+    } catch { /* the float entry has no canonical form */ }
+    log.push({
+      note: s.log[i].note,
+      envelope: e,
+      canonical: text,
+      id,
+      verdict: got[i],
+    });
+  }
+  return {
+    v: "myc.fed/0",
+    what:
+      "Conformance vectors: canonical bytes, envelope ids and the verdict " +
+      "of each envelope when the log replays in order under roster. Keys are " +
+      'Ed25519 from seed = SHA-256("myc.fed/0 vector key <name>").',
+    domain: DOMAIN,
+    keys: Object.fromEntries(
+      (["op", "stranger", "m1", "m2"] as const).map((
+        n,
+      ) => [n, { seed: s[n].seed, pub: s[n].pub }]),
+    ),
+    roster: s.roster,
+    canonical: canon,
+    log,
+  };
+}
+
+async function cases(): Promise<void> {
+  const s = await scenario();
+
+  // --- envelope --------------------------------------------------------
+  check(
+    "CANON-ORDER",
+    canonical({ "￿": 1, "\u{1F600}": 2, "a": 3 }) ===
+      '{"a":3,"\u{1F600}":2,"￿":1}',
+    "keys sort by UTF-16 code units",
+  );
+  let refused = false;
+  try {
+    canonical({ x: 0.5 });
+  } catch {
+    refused = true;
+  }
+  check("CANON-FLOAT", refused, "a float was given canonical bytes");
+  check("CANON-NEGZERO", canonical(-0) === "0", canonical(-0));
+  {
+    // A signature over the canonical bytes without the domain prefix is not
+    // a myc.fed/0 signature.
+    const priv = await crypto.subtle.importKey(
+      "pkcs8",
+      fromHex(s.op.priv) as BufferSource,
+      { name: "Ed25519" },
+      false,
+      ["sign"],
+    );
+    const { sig: _sig, ...unsigned } = s.ask;
+    const raw = new Uint8Array(
+      await crypto.subtle.sign(
+        "Ed25519",
+        priv,
+        new TextEncoder().encode(canonical(unsigned)) as BufferSource,
+      ),
+    );
+    const hex = Array.from(raw, (b) => b.toString(16).padStart(2, "0")).join(
+      "",
+    );
+    const v = await verifyEnvelope({ ...s.ask, sig: hex });
+    check("SIG-DOMAIN", code(v.problems) === "BAD_SIGNATURE", code(v.problems));
+  }
+  {
+    const t = { ...s.ask, body: { ...s.ask.body, prompt: "2+3?" } };
+    const v = await verifyEnvelope(t);
+    check("SIG-TAMPER", code(v.problems) === "BAD_SIGNATURE", code(v.problems));
+  }
+  check(
+    "ID-HASH",
+    (await envelopeId(s.ask)) === (await sha256Hex(canonical(s.ask))),
+  );
+  {
+    const v = await verifyEnvelope({ ...s.ask, extra: 1 });
+    check("SHAPE-KEYS", code(v.problems) === "SHAPE", code(v.problems));
+  }
+  {
+    const big = await sign(s.op, "answer", {
+      ask: "0".repeat(64),
+      text: "x".repeat(MAX_ENVELOPE_BYTES),
+      text_sha256: "0".repeat(64),
+    }, AT);
+    const v = await verifyEnvelope(big);
+    check("SIZE-LIMIT", code(v.problems) === "TOO_LARGE", code(v.problems));
+  }
+  {
+    // One spelling per instant: milliseconds, and anything after the Z, refused.
+    const bad = [];
+    for (const at of ["2026-12-11T00:00:00.000Z", "2026-12-11T00:00:00Zx"]) {
+      const v = await verifyEnvelope({ ...s.ask, at });
+      if (code(v.problems) !== "SHAPE") bad.push(`${at}: ${code(v.problems)}`);
+    }
+    check("AT-FORMAT", bad.length === 0, bad.join("; "));
+  }
+
+  // --- admission -------------------------------------------------------
+  const v = await verdicts(s.roster, s.log.map((x) => x.envelope));
+  const at = (note: string) => v[s.log.findIndex((x) => x.note === note)];
+  check(
+    "CARD-OPERATOR",
+    at("a key outside the roster binds m2") === "NOT_OPERATOR",
+    at("a key outside the roster binds m2"),
+  );
+  check(
+    "CARD-OPERATOR-MEMBER",
+    at("operator binds its own key") === "OPERATOR_AS_MEMBER",
+    at("operator binds its own key"),
+  );
+  {
+    const op2 = s.stranger;
+    const two = rosterOf(["op", s.op], ["op2", op2]);
+    const rebind = await sign(
+      op2,
+      "card",
+      { member: s.m1.pub, name: "x", node: "n", model },
+      AT,
+    );
+    const r = await verdicts(two, [s.card, rebind]);
+    check("CARD-REBIND", r[1] === "REBOUND", r[1]);
+    const rv = await sign(op2, "revoke", { member: s.m1.pub }, AT);
+    const r2 = await verdicts(two, [s.card, rv]);
+    check("REVOKE-OPERATOR", r2[1] === "NOT_BINDING_OPERATOR", r2[1]);
+  }
+  check(
+    "REVOKED-STAYS",
+    at("operator binds revoked m1 again") === "REVOKED",
+    at("operator binds revoked m1 again"),
+  );
+  check(
+    "REVOKED-SILENT",
+    at("revoked m1 answers") === "NOT_MEMBER",
+    at("revoked m1 answers"),
+  );
+  check(
+    "ASK-ROLE",
+    at("a stranger asks") === "NOT_PARTY" && at("operator asks") === "ADMITTED",
+    `${at("a stranger asks")} ${at("operator asks")}`,
+  );
+  check(
+    "ANSWER-ROLE",
+    at("unbound m2 answers") === "NOT_MEMBER" &&
+      at("m1 answers") === "ADMITTED",
+    `${at("unbound m2 answers")} ${at("m1 answers")}`,
+  );
+  check(
+    "ANSWER-REF",
+    at("m1 answers an ask never admitted") === "UNKNOWN_REF",
+    at("m1 answers an ask never admitted"),
+  );
+  {
+    const st = await sign(s.m1, "stance", {
+      target: "e".repeat(64),
+      stance: "agree",
+      reason: "",
+    }, AT);
+    const r = await verdicts(s.roster, [s.card, st]);
+    check("STANCE-REF", r[1] === "UNKNOWN_REF", r[1]);
+    const out = await sign(s.stranger, "stance", {
+      target: await envelopeId(s.ask),
+      stance: "disagree",
+      reason: "",
+    }, AT);
+    const r2 = await verdicts(s.roster, [s.ask, out]);
+    check("STANCE-ROLE", r2[1] === "NOT_PARTY", r2[1]);
+  }
+  {
+    const r = await replay(s.roster, [s.card, s.ask, s.ans, s.ans]);
+    check(
+      "REPLAY-DUP",
+      r.duplicates === 1 && r.rejected.length === 0 && r.admitted.length === 3,
+      JSON.stringify({ d: r.duplicates, rej: r.rejected.length }),
+    );
+    const o = await replay(s.roster, [s.ask, s.ans, s.card]);
+    check(
+      "REPLAY-ORDER",
+      o.rejected.length === 1 && o.rejected[0].index === 1,
+      JSON.stringify(o.rejected),
+    );
+  }
+
+  // --- http ------------------------------------------------------------
+  {
+    const be = new MemoryBackend();
+    const post = (e: unknown) =>
+      handleFed(
+        new Request("https://hub.test/fed/v0/envelopes", {
+          method: "POST",
+          body: JSON.stringify(e),
+        }),
+        be,
+        s.roster,
+      );
+    const a = (await post(s.ask))!.status;
+    const b = (await post(s.ask))!.status;
+    const c = (await post(
+      await sign(s.stranger, "ask", { prompt: "x", to: [], seed: 0 }, AT),
+    ))!.status;
+    check("HTTP-CODES", a === 201 && b === 409 && c === 403, `${a} ${b} ${c}`);
+  }
+
+  // --- vectors ---------------------------------------------------------
+  const doc = await vectorDocument();
+  const text = JSON.stringify(doc, null, 1) + "\n";
+  if (Deno.env.get("MYC_WRITE_VECTORS") === "1") {
+    Deno.writeTextFileSync(VECTORS, text);
+  }
+  const committed = JSON.parse(Deno.readTextFileSync(VECTORS));
+  check(
+    "VEC-BYTES",
+    JSON.stringify(committed.canonical) === JSON.stringify(doc.canonical) &&
+      committed.log.every((
+        x: { canonical: string; id: string },
+        i: number,
+      ) => x.canonical === doc.log[i].canonical && x.id === doc.log[i].id),
+    "canonical bytes or ids differ from tests/vectors/fed0.json",
+  );
+  const replayed = await verdicts(
+    committed.roster,
+    committed.log.map((x: { envelope: unknown }) => x.envelope),
+  );
+  check(
+    "VEC-JUDGE",
+    committed.log.every((x: { verdict: string }, i: number) =>
+      x.verdict === replayed[i]
+    ),
+    `expected ${
+      committed.log.map((x: { verdict: string }) => x.verdict).join(",")
+    } got ${replayed.join(",")}`,
+  );
+}
+
+Deno.test("myc.fed/0 conformance", async () => {
+  await cases();
+  if (failures.length) throw new Error(`FAIL ${failures.join(" ")}`);
+});

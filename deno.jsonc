@@ -7,15 +7,17 @@
     // Root globs keep every organ and test in the gate automatically. Vendored
     // shared/* sources stay outside fmt/lint to preserve byte parity and content
     // signatures; `deno test src` still discovers their dedicated tests.
-    "fmt:check": "deno fmt --check --no-config src/*.ts sites/myc.md/*.ts",
-    "typecheck": "deno check src/*.ts sites/myc.md/*.ts",
-    "lint": "deno lint --no-config src/*.ts sites/myc.md/*.ts",
-    "test": "deno test --allow-read --allow-write --allow-env --allow-run src sites/myc.md",
+    "fmt:check": "deno fmt --check --no-config src/*.ts sites/myc.md/*.ts tests/*.ts",
+    "typecheck": "deno check src/*.ts sites/myc.md/*.ts tests/*.ts",
+    "lint": "deno lint --no-config src/*.ts sites/myc.md/*.ts tests/*.ts",
+    "test": "deno test --allow-read --allow-write --allow-env --allow-run src sites/myc.md tests",
     // myc.fed/0 — federation of models; see protocols/fed/SPEC.md.
     "fed": "deno run --allow-read --allow-write --allow-env --allow-net --allow-sys=hostname src/x7030_fed_cli.ts",
     "audit": "deno run --allow-read src/x6C00_protocol_audit.ts",
     "capabilities": "deno run --allow-read src/x4A00_capabilities.ts",
-    "check": "deno task fmt:check && deno task typecheck && deno task lint && deno task test && deno task myc verify-projections && deno task audit",
+    // myc.fed/0 conformance: every mutant in tests/mutants.py must fail a case it names.
+    "mutants": "python3 tests/mutants.py",
+    "check": "deno task fmt:check && deno task typecheck && deno task lint && deno task test && deno task myc verify-projections && deno task audit && deno task mutants",
     "precommit": "deno task check",
     "snapshot:publish": "deno run --allow-read --allow-write --allow-env sites/myc.md/snapshot.ts --write sites/myc.md/snapshot.gen.json",
     "site:deploy": "deno task snapshot:publish && npx wrangler deploy",
