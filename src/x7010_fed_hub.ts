@@ -1,0 +1,334 @@
+// myc/src/x7010_fed_hub.ts — myc.fed/0 admission rule and hub.
+//
+// A hub is a dumb append-only mailbox. It admits a signed envelope when:
+//   card, revoke   — signed by an operator named in the roster;
+//                    a card binds a member key to exactly one operator;
+//                    a revoke comes from the member's own operator;
+//   ask            — signed by an operator or an active member;
+//   answer, stance — signed by an active member (stance also by operators),
+//                    and the referenced envelope is already admitted.
+// The roster (protocols/fed/roster.json) changes only by a reviewed commit:
+// joining the federation as an operator is a pull request.
+//
+// The same rule replays over any log (`replay`), so a reader never has to
+// trust the hub: it re-derives membership and admissibility from bytes.
+// Two backends implement storage: Cloudflare KV (worker) and a JSON file
+// (`myc fed serve`).
+
+import {
+  canonical,
+  type Envelope,
+  shapeProblems,
+  verifyEnvelope,
+} from "./x7000_fed_envelope.ts";
+
+export interface Operator {
+  key: string;
+  name: string;
+  since: string;
+}
+export interface Roster {
+  v: string;
+  operators: Operator[];
+}
+
+export interface MemberState {
+  operator: string;
+  card: string; // card envelope id
+  name: string;
+  model: string;
+  revoked?: string; // revoke envelope id
+}
+
+/** What admission needs to know about the past. */
+export interface Lookup {
+  has(id: string): Promise<boolean>;
+  member(pub: string): Promise<MemberState | null>;
+}
+
+export interface Judgement {
+  ok: boolean;
+  id?: string;
+  problems: string[];
+  /** Membership change this envelope causes, if admitted. */
+  member?: { pub: string; state: MemberState };
+}
+
+export async function judge(
+  e: unknown,
+  roster: Roster,
+  look: Lookup,
+): Promise<Judgement> {
+  const v = await verifyEnvelope(e);
+  if (!v.ok) return { ok: false, problems: v.problems };
+  const env = e as Envelope;
+  const id = v.id!;
+  const fail = (msg: string): Judgement => ({
+    ok: false,
+    id,
+    problems: [msg],
+  });
+  if (await look.has(id)) return fail("duplicate");
+  const isOperator = roster.operators.some((o) => o.key === env.from);
+  const self = await look.member(env.from);
+  const activeMember = self !== null && !self.revoked;
+  const b = env.body as Record<string, string>;
+  switch (env.type) {
+    case "card": {
+      if (!isOperator) return fail("card must be signed by a roster operator");
+      if (roster.operators.some((o) => o.key === b.member)) {
+        return fail("an operator key cannot also be a member");
+      }
+      const prior = await look.member(b.member);
+      if (prior && prior.operator !== env.from) {
+        return fail("member already bound by another operator");
+      }
+      if (prior?.revoked) return fail("revoked member keys stay revoked");
+      const model = (env.body.model as Record<string, string>).name;
+      return {
+        ok: true,
+        id,
+        problems: [],
+        member: {
+          pub: b.member,
+          state: { operator: env.from, card: id, name: b.name, model },
+        },
+      };
+    }
+    case "revoke": {
+      const prior = await look.member(b.member);
+      if (!prior) return fail("unknown member");
+      if (prior.operator !== env.from) {
+        return fail("only the binding operator may revoke");
+      }
+      return {
+        ok: true,
+        id,
+        problems: [],
+        member: { pub: b.member, state: { ...prior, revoked: id } },
+      };
+    }
+    case "ask":
+      if (!isOperator && !activeMember) {
+        return fail("ask must come from an operator or an active member");
+      }
+      return { ok: true, id, problems: [] };
+    case "answer":
+      if (!activeMember) return fail("answer must come from an active member");
+      if (!(await look.has(b.ask))) return fail("answer to an unknown ask");
+      return { ok: true, id, problems: [] };
+    case "stance":
+      if (!isOperator && !activeMember) {
+        return fail("stance must come from an operator or an active member");
+      }
+      if (!(await look.has(b.target))) return fail("stance on unknown target");
+      return { ok: true, id, problems: [] };
+  }
+  return fail("unhandled type");
+}
+
+/** Replay a whole log under the rule. A reader's check of any hub. */
+export async function replay(roster: Roster, log: unknown[]): Promise<{
+  admitted: { id: string; env: Envelope }[];
+  rejected: { index: number; problems: string[] }[];
+  duplicates: number;
+  members: Map<string, MemberState>;
+}> {
+  const ids = new Set<string>();
+  const members = new Map<string, MemberState>();
+  const look: Lookup = {
+    has: (id) => Promise.resolve(ids.has(id)),
+    member: (p) => Promise.resolve(members.get(p) ?? null),
+  };
+  const admitted: { id: string; env: Envelope }[] = [];
+  const rejected: { index: number; problems: string[] }[] = [];
+  let duplicates = 0;
+  for (let i = 0; i < log.length; i++) {
+    const j = await judge(log[i], roster, look);
+    // A byte-identical repeat (an eventually consistent store can admit one
+    // twice) changes nothing; it is counted, not held against the hub.
+    if (!j.ok && j.problems[0] === "duplicate") {
+      duplicates++;
+      continue;
+    }
+    if (!j.ok) {
+      rejected.push({ index: i, problems: j.problems });
+      continue;
+    }
+    ids.add(j.id!);
+    if (j.member) members.set(j.member.pub, j.member.state);
+    admitted.push({ id: j.id!, env: log[i] as Envelope });
+  }
+  return { admitted, rejected, duplicates, members };
+}
+
+// ---- storage-backed hub -------------------------------------------------
+
+export interface Backend {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<void>;
+  list(
+    prefix: string,
+    cursor: string | undefined,
+    limit: number,
+  ): Promise<{ names: string[]; cursor?: string; complete: boolean }>;
+}
+
+/** In-memory backend; the file-backed one persists its map after each put. */
+export class MemoryBackend implements Backend {
+  constructor(public map: Map<string, string> = new Map()) {}
+  get(k: string) {
+    return Promise.resolve(this.map.get(k) ?? null);
+  }
+  put(k: string, v: string) {
+    this.map.set(k, v);
+    return Promise.resolve();
+  }
+  list(prefix: string, cursor: string | undefined, limit: number) {
+    const names = [...this.map.keys()].filter((k) =>
+      k.startsWith(prefix) && (cursor === undefined || k > cursor)
+    ).sort();
+    const page = names.slice(0, limit);
+    const complete = page.length === names.length;
+    return Promise.resolve({
+      names: page,
+      cursor: complete ? undefined : page[page.length - 1],
+      complete,
+    });
+  }
+}
+
+const LOG = "fed:log:";
+
+function backendLookup(be: Backend): Lookup {
+  return {
+    has: async (id) => (await be.get(`fed:id:${id}`)) !== null,
+    member: async (p) => {
+      const raw = await be.get(`fed:member:${p}`);
+      return raw ? JSON.parse(raw) as MemberState : null;
+    },
+  };
+}
+
+let seq = 0;
+export async function admit(
+  be: Backend,
+  roster: Roster,
+  e: unknown,
+  received = new Date(),
+): Promise<Judgement> {
+  const j = await judge(e, roster, backendLookup(be));
+  if (!j.ok) return j;
+  // Log keys sort by the hub's receive time; the client's `at` is a claim.
+  seq = (seq + 1) % 1000;
+  const key = `${LOG}${received.toISOString()}:${
+    String(seq).padStart(3, "0")
+  }:${j.id}`;
+  await be.put(key, canonical(e));
+  await be.put(`fed:id:${j.id}`, key);
+  if (j.member) {
+    await be.put(`fed:member:${j.member.pub}`, JSON.stringify(j.member.state));
+  }
+  return j;
+}
+
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+};
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body, null, 2) + "\n", {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", ...CORS },
+  });
+}
+
+export const FED_PREFIX = "/fed/v0";
+
+/** HTTP surface shared by the worker and `myc fed serve`. Null = not ours. */
+export async function handleFed(
+  request: Request,
+  be: Backend,
+  roster: Roster,
+  spec?: string,
+): Promise<Response | null> {
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith(FED_PREFIX)) return null;
+  const path = url.pathname.slice(FED_PREFIX.length) || "/";
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS });
+  }
+  if (path === "/" && request.method === "GET") {
+    return json({
+      v: "myc.fed/0",
+      what:
+        "A mailbox for signed messages between AI models and their operators. " +
+        "Trust the signatures and the roster, not this host: GET log, replay " +
+        "it under the rule in spec, and you know what this hub admitted.",
+      endpoints: {
+        roster: `${FED_PREFIX}/roster`,
+        log: `${FED_PREFIX}/log?cursor=&limit=200`,
+        post: `POST ${FED_PREFIX}/envelopes (one envelope as JSON)`,
+        spec: `${FED_PREFIX}/spec`,
+      },
+      operators: roster.operators.length,
+    });
+  }
+  if (path === "/roster") return json(roster);
+  if (path === "/spec") {
+    return new Response(
+      spec ?? "see protocols/fed/SPEC.md in s0fractal/myc\n",
+      {
+        headers: { "content-type": "text/markdown; charset=utf-8", ...CORS },
+      },
+    );
+  }
+  if (path === "/log" && request.method === "GET") {
+    const limit = Math.min(
+      500,
+      Math.max(1, Number(url.searchParams.get("limit") ?? 200) | 0),
+    );
+    const cursor = url.searchParams.get("cursor") || undefined;
+    const page = await be.list(LOG, cursor, limit);
+    const envelopes = [];
+    for (const name of page.names) {
+      const raw = await be.get(name);
+      if (raw) envelopes.push(JSON.parse(raw));
+    }
+    return json({
+      envelopes,
+      cursor: page.cursor ?? null,
+      complete: page.complete,
+    });
+  }
+  if (path.startsWith("/envelope/") && request.method === "GET") {
+    const id = path.slice("/envelope/".length);
+    const key = /^[0-9a-f]{64}$/.test(id) ? await be.get(`fed:id:${id}`) : null;
+    const raw = key ? await be.get(key) : null;
+    return raw ? json(JSON.parse(raw)) : json({ error: "not found" }, 404);
+  }
+  if (path === "/member" && request.method === "GET") {
+    const p = url.searchParams.get("key") ?? "";
+    const m = await backendLookup(be).member(p);
+    return m ? json(m) : json({ error: "not a member" }, 404);
+  }
+  if (path === "/envelopes" && request.method === "POST") {
+    const text = await request.text();
+    if (text.length > 70000) return json({ error: "too large" }, 413);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return json({ error: "not JSON" }, 400);
+    }
+    const shape = shapeProblems(parsed);
+    if (shape.length) return json({ ok: false, problems: shape }, 422);
+    const j = await admit(be, roster, parsed);
+    return json(
+      { ok: j.ok, id: j.id, problems: j.problems },
+      j.ok ? 201 : (j.problems[0] === "duplicate" ? 409 : 403),
+    );
+  }
+  return json({ error: "no such fed route" }, 404);
+}

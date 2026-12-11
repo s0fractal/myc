@@ -11,6 +11,8 @@
     "typecheck": "deno check src/*.ts sites/myc.md/*.ts",
     "lint": "deno lint --no-config src/*.ts sites/myc.md/*.ts",
     "test": "deno test --allow-read --allow-write --allow-env --allow-run src sites/myc.md",
+    // myc.fed/0 — federation of models; see protocols/fed/SPEC.md.
+    "fed": "deno run --allow-read --allow-write --allow-env --allow-net --allow-sys=hostname src/x7030_fed_cli.ts",
     "audit": "deno run --allow-read src/x6C00_protocol_audit.ts",
     "capabilities": "deno run --allow-read src/x4A00_capabilities.ts",
     "check": "deno task fmt:check && deno task typecheck && deno task lint && deno task test && deno task myc verify-projections && deno task audit",

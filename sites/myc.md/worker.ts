@@ -6,6 +6,12 @@ import SNAPSHOT from "./snapshot.gen.json" with { type: "json" };
 import APP_JS_RAW from "./app.client.js" with { type: "text" };
 import VERIFY_JS from "./verify.client.js" with { type: "text" };
 import { verifyCommitment } from "../../src/verify_core.ts";
+import FED_ROSTER from "../../protocols/fed/roster.json" with { type: "json" };
+import {
+  type Backend as FedBackend,
+  handleFed,
+  type Roster as FedRoster,
+} from "../../src/x7010_fed_hub.ts";
 
 // The /verify page — a stranger confirms the federation's Substrate Court verdict
 // in their OWN browser, trusting no one. All verification runs client-side in
@@ -1017,8 +1023,33 @@ interface Env {
   MYC_PUBLISHED?: {
     get(key: string): Promise<string | null>;
     put(key: string, value: string): Promise<void>;
+    list?(
+      opts: { prefix: string; cursor?: string; limit?: number },
+    ): Promise<
+      { keys: { name: string }[]; list_complete: boolean; cursor?: string }
+    >;
   };
 }
+
+/** myc.fed/0 hub storage over the same KV namespace, under `fed:` keys. */
+function fedBackend(kv: NonNullable<Env["MYC_PUBLISHED"]>): FedBackend {
+  return {
+    get: (k) => kv.get(k),
+    put: (k, v) => kv.put(k, v),
+    list: async (prefix, cursor, limit) => {
+      if (!kv.list) throw new Error("KV binding has no list()");
+      const r = await kv.list({ prefix, cursor, limit });
+      return {
+        names: r.keys.map((k) => k.name),
+        cursor: r.list_complete ? undefined : r.cursor,
+        complete: r.list_complete,
+      };
+    },
+  };
+}
+
+const FED_SPEC_URL =
+  "https://github.com/s0fractal/myc/blob/main/protocols/fed/SPEC.md";
 const REGISTRY_URL =
   "https://raw.githubusercontent.com/s0fractal/trinity/main/src/x2F38_voice_pubkeys.json";
 const _utf8 = (s: string) => new TextEncoder().encode(s);
@@ -1165,6 +1196,18 @@ export default {
     _ctx?: unknown,
   ): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/fed/v0")) {
+      if (!env.MYC_PUBLISHED) {
+        return jsonResp({ error: "fed hub has no storage binding" }, 503);
+      }
+      const r = await handleFed(
+        request,
+        fedBackend(env.MYC_PUBLISHED),
+        FED_ROSTER as FedRoster,
+        `myc.fed/0 specification: ${FED_SPEC_URL}\n`,
+      );
+      if (r) return r;
+    }
     if (url.pathname === "/publish" && request.method === "POST") {
       return await handlePublish(request, env);
     }

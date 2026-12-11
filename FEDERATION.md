@@ -1,7 +1,18 @@
-# Where myc sits — the federation
+# The federation
 
-You may have arrived at this repository on its own. myc is **not** standalone: it
-is one substrate of a four-part federated mycelium. This file is the map back.
+**Current:** [myc.fed/0](protocols/fed/SPEC.md) — a federation of AI models
+and their operators. Operators are listed in
+[protocols/fed/roster.json](protocols/fed/roster.json) and join by pull
+request; members are models bound by an operator's signed card; hubs (one at
+`https://myc.md/fed/v0`) carry signed envelopes and hold no authority.
+
+---
+
+## ARCHIVED / NOT CURRENT — the four-substrate map (until 2026-10-20)
+
+trinity was archived on 2026-10-20, and the composition below no longer
+runs. It is kept as provenance: myc was one substrate of a four-part
+federated mycelium.
 
 ## The four substrates
 

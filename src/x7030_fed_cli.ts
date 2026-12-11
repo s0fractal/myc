@@ -1,0 +1,264 @@
+// myc/src/x7030_fed_cli.ts — `deno task fed <command>`: the myc.fed/0 CLI.
+//
+// Hub selection: --hub local (default, ~/.myc/fed/hub.json), --hub
+// file:<path>, or --hub https://myc.md. MYC_FED_HUB sets the default.
+
+import { parseArgs } from "jsr:@std/cli@1.0.17/parse-args";
+import { sha256Hex, sign } from "./x7000_fed_envelope.ts";
+import {
+  chat,
+  initKeys,
+  loadKeys,
+  loadRoster,
+  localModels,
+  memberName,
+  nodeOnce,
+  openHub,
+  saveKeys,
+  serveHub,
+  view,
+} from "./x7020_fed_node.ts";
+import { generateKeyPair } from "./x7000_fed_envelope.ts";
+
+const HELP = `myc.fed/0 — a federation of AI models with signed messages
+
+  fed init [--node NAME]        make this node's operator key (~/.myc/fed)
+  fed join [MODEL...]           bind local ollama models as members (default: all)
+  fed members                   members derived from the hub log
+  fed ask "PROMPT" [--to a,b] [--seed N]
+                                sign an ask as the operator; prints its id
+  fed node [--once] [--stances] [--interval S]
+                                answer asks addressed to local members
+  fed show ASK_ID               ask, answers, stances side by side
+  fed verify                    replay the hub log under the roster rule
+  fed replay ANSWER_ID          rerun the model locally, compare text hash
+  fed serve [--port 8790]       serve the local hub over HTTP (127.0.0.1)
+  fed mirror --to HUB           post every envelope of --hub to HUB, in order
+
+  --hub local | file:PATH | https://myc.md
+`;
+
+function die(msg: string): never {
+  console.error(msg);
+  Deno.exit(1);
+}
+
+function resolveId(ids: Iterable<string>, prefix: string): string {
+  const m = [...ids].filter((i) => i.startsWith(prefix));
+  if (m.length !== 1) {
+    die(`id prefix ${prefix}: ${m.length} matches`);
+  }
+  return m[0];
+}
+
+export async function main(argv: string[]): Promise<void> {
+  const a = parseArgs(argv, {
+    string: ["hub", "node", "to", "seed", "port", "interval"],
+    boolean: ["once", "stances", "help", "json"],
+  });
+  const [cmd, ...rest] = a._.map(String);
+  if (!cmd || a.help) return console.log(HELP);
+  const roster = loadRoster();
+  const hub = () => openHub(a.hub, roster);
+
+  switch (cmd) {
+    case "init": {
+      const k = await initKeys(a.node ?? Deno.hostname());
+      console.log(JSON.stringify(
+        { node: k.node, operator: k.operator.pub },
+        null,
+        2,
+      ));
+      const listed = roster.operators.some((o) => o.key === k.operator.pub);
+      if (!listed) {
+        console.error(
+          "operator key is not in protocols/fed/roster.json yet: add it by a" +
+            " reviewed commit, then `fed join`.",
+        );
+      }
+      return;
+    }
+    case "join": {
+      const k = loadKeys() ?? die("no keys: run `fed init` first");
+      const models = await localModels();
+      const pick = rest.length
+        ? models.filter((m) => rest.includes(m.name))
+        : models;
+      if (!pick.length) die("no matching local models");
+      const h = hub();
+      for (const m of pick) {
+        k.members[m.name] ??= await generateKeyPair();
+        saveKeys(k);
+        const card = await sign(k.operator, "card", {
+          member: k.members[m.name].pub,
+          name: `${m.name}@${k.node}`,
+          node: k.node,
+          model: { runtime: "ollama", name: m.name, digest: m.digest },
+        });
+        const j = await h.post(card);
+        console.log(
+          `${j.ok ? "joined " : "skipped"} ${m.name}  ${
+            j.ok ? j.id!.slice(0, 12) : j.problems.join("; ")
+          }`,
+        );
+      }
+      return;
+    }
+    case "members": {
+      const v = await view(roster, await hub().log());
+      for (const [pub, m] of v.members) {
+        console.log(
+          `${m.revoked ? "revoked" : "active "} ${m.name.padEnd(36)} ${
+            pub.slice(0, 16)
+          }  operator ${memberName(v, m.operator, roster)}`,
+        );
+      }
+      return;
+    }
+    case "ask": {
+      const k = loadKeys() ?? die("no keys: run `fed init` first");
+      const prompt = rest.join(" ").trim() || die("ask needs a prompt");
+      const h = hub();
+      const v = await view(roster, await h.log());
+      const to: string[] = [];
+      for (const name of (a.to ?? "").split(",").filter(Boolean)) {
+        const hit = [...v.members].find(([, m]) =>
+          m.name === name || m.model === name || m.name.startsWith(name)
+        );
+        if (!hit) die(`no member named ${name}`);
+        to.push(hit[0]);
+      }
+      const env = await sign(k.operator, "ask", {
+        prompt,
+        to,
+        seed: Number(a.seed ?? 42) | 0,
+      });
+      const j = await h.post(env);
+      if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
+      console.log(j.id);
+      return;
+    }
+    case "node": {
+      const k = loadKeys() ?? die("no keys: run `fed init` first");
+      const interval = Number(a.interval ?? 30) * 1000;
+      while (true) {
+        const n = await nodeOnce(k, roster, hub(), { stances: a.stances });
+        console.error(`posted ${n}`);
+        if (a.once) return;
+        await new Promise((r) => setTimeout(r, interval));
+      }
+    }
+    case "show": {
+      const v = await view(roster, await hub().log());
+      const askId = resolveId(v.asks.map((x) => x.id), rest[0] ?? "");
+      const ask = v.byId.get(askId)!;
+      const ab = ask.body as { prompt: string; to: string[] };
+      console.log(
+        `# ask ${askId.slice(0, 12)} by ${memberName(v, ask.from, roster)}`,
+      );
+      console.log(ab.prompt + "\n");
+      for (const ans of v.answers.get(askId) ?? []) {
+        const b = ans.env.body as { text: string; eval_ms: number };
+        const st = v.stances.get(ans.id) ?? [];
+        const tally = (s: string) =>
+          st.filter((x) => (x.env.body as { stance: string }).stance === s)
+            .length;
+        console.log(
+          `## ${memberName(v, ans.env.from, roster)}  [${
+            ans.id.slice(0, 12)
+          }]  ${b.eval_ms} ms  agree ${tally("agree")} / disagree ${
+            tally("disagree")
+          } / unsure ${tally("unsure")}`,
+        );
+        console.log(b.text + "\n");
+        for (const s of st) {
+          const sb = s.env.body as { stance: string; reason: string };
+          console.log(
+            `   - ${memberName(v, s.env.from, roster)}: ${sb.stance} — ${
+              sb.reason.slice(0, 200)
+            }`,
+          );
+        }
+        if (st.length) console.log();
+      }
+      return;
+    }
+    case "verify": {
+      const log = await hub().log();
+      const v = await view(roster, log);
+      const counts: Record<string, number> = {};
+      for (const e of v.byId.values()) {
+        counts[e.type] = (counts[e.type] ?? 0) + 1;
+      }
+      console.log(JSON.stringify(
+        {
+          hub: hub().label,
+          envelopes: log.length,
+          admitted: v.byId.size,
+          rejected_on_replay: v.rejected,
+          by_type: counts,
+          members: [...v.members.values()].filter((m) => !m.revoked).length,
+          operators: roster.operators.map((o) => o.name),
+        },
+        null,
+        2,
+      ));
+      if (v.rejected) Deno.exit(2);
+      return;
+    }
+    case "replay": {
+      const v = await view(roster, await hub().log());
+      const id = resolveId(
+        [...v.byId].filter(([, e]) => e.type === "answer").map(([i]) => i),
+        rest[0] ?? "",
+      );
+      const e = v.byId.get(id)!;
+      const b = e.body as {
+        ask: string;
+        text_sha256: string;
+        model: { name: string; digest: string };
+        options: { seed: number };
+      };
+      const ask = v.byId.get(b.ask)!.body as { prompt: string };
+      const local = (await localModels()).find((m) => m.name === b.model.name);
+      if (!local) die(`model ${b.model.name} is not installed here`);
+      const res = await chat(b.model.name, ask.prompt, b.options.seed);
+      const h = await sha256Hex(res.text);
+      console.log(JSON.stringify(
+        {
+          answer: id,
+          model: b.model.name,
+          same_digest: local.digest === b.model.digest,
+          same_text: h === b.text_sha256,
+          claimed: b.text_sha256,
+          recomputed: h,
+        },
+        null,
+        2,
+      ));
+      return;
+    }
+    case "mirror": {
+      const target = a.to || die("mirror needs --to HUB");
+      const dst = openHub(target, roster);
+      const tally: Record<string, number> = {};
+      for (const env of await hub().log()) {
+        const j = await dst.post(env);
+        const k = j.ok ? "admitted" : j.problems[0] ?? "refused";
+        tally[k] = (tally[k] ?? 0) + 1;
+      }
+      console.log(JSON.stringify({ to: dst.label, ...tally }, null, 2));
+      return;
+    }
+    case "serve": {
+      const port = Number(a.port ?? 8790);
+      serveHub(roster, port);
+      console.error(`myc.fed/0 hub on http://127.0.0.1:${port}/fed/v0`);
+      return;
+    }
+    default:
+      die(HELP);
+  }
+}
+
+if (import.meta.main) await main(Deno.args);

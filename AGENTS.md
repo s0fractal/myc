@@ -37,6 +37,18 @@ GitHub Actions runs the same command. A change that cannot pass
   `write_policy`, `payload_policy`, `side_effects`, `verification`, and
   `failure_mode`.
 
+## myc.fed/0 (current work)
+
+- Spec: `protocols/fed/SPEC.md`; code: `src/x7000_fed_envelope.ts`,
+  `src/x7010_fed_hub.ts` (rule + hub, shared with the worker),
+  `src/x7020_fed_node.ts`, `src/x7030_fed_cli.ts`.
+- Keys live in `$MYC_FED_HOME` (default `~/.myc/fed`), never in the repo.
+- `protocols/fed/roster.json` changes only by a reviewed commit; a change to
+  the admission rule changes what every past log replays to, so it needs a
+  new protocol version, not an edit.
+- An agreement between models is not a check. Do not present stances as
+  verdicts.
+
 ## Current Phase
 
 Phase 8 is fully implemented (Publishing & Consensus Loop). Phase 9 (Witness and
