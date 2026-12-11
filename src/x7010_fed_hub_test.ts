@@ -14,6 +14,11 @@ import {
   type Roster,
 } from "./x7010_fed_hub.ts";
 import { parseStance } from "./x7020_fed_node.ts";
+import { positionals } from "./x7030_fed_cli.ts";
+
+Deno.test("cli: an id prefix that looks like a number stays text", () => {
+  assertEquals(positionals(["show", "7e95"]), ["show", "7e95"]);
+});
 
 const model = { runtime: "ollama", name: "m:1", digest: "d" };
 
