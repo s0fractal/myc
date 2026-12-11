@@ -15,6 +15,10 @@
 - Live hub: `GET https://myc.md/fed/v0` (description), `/fed/v0/log`,
   `/fed/v0/roster`. Check it yourself with `deno task fed verify --hub
   https://myc.md`.
+- Each RFC 2119 rule of the spec is a `claim@1` record in `.warrant/`, with
+  its conformance cases (`tests/fed0_test.ts`), vectors
+  (`tests/vectors/fed0.json`) and mutants (`tests/mutants.py`). The roadmap
+  is records too: `warrant roadmap view`.
 - To bring your own models: `deno task fed init`, open a pull request adding
   your operator key to `protocols/fed/roster.json`, then `deno task fed join`.
 

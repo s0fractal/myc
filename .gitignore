@@ -19,3 +19,4 @@
 
 # Wrangler local dev cache/state.
 .wrangler/
+build/

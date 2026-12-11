@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Mutants of myc.fed/0, in the form of s0fractal/warrant's tests/mutants.py: each is one exact find/replace in one
+file and the cases it must fail. A mutant is KILLED only when its run prints `FAIL <case>` for one of those cases: a
+type error, a crash before the case, or a FAIL of another case proves nothing. Each runs in a fresh copy of the tracked
+tree under build/mutants/, never in the working tree.
+
+    python3 tests/mutants.py [IDS ...] [--matrix OUT.json]
+    python3 tests/mutants.py --list            # {id: [file, test, cases]} as JSON (warrant claims reads this)
+
+The claims in .warrant/records.jsonl (claim@1) cite these ids; `warrant claims check` refuses a claim citing an id
+that is not here, or one whose cases are not among the claim's witnesses."""
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+COPY = ROOT / "build" / "mutants"
+T = "tests/fed0_test.ts"
+ENV, HUB = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts"
+
+# (id, file, find, replace, test, cases)
+MUTANTS = [
+    ("FM01", ENV, "const keys = Object.keys(value as object).sort();", "const keys = Object.keys(value as object);",
+     T, ["CANON-ORDER", "VEC-BYTES"]),
+    ("FM02", ENV, "if (!Number.isSafeInteger(value)) {", "if (!Number.isFinite(value)) {", T, ["CANON-FLOAT"]),
+    ("FM03", ENV, 'return Object.is(value, -0) ? "0" : String(value);', 'return Object.is(value, -0) ? "-0" : String(value);',
+     T, ["CANON-NEGZERO"]),
+    ("FM04", ENV, "return DOMAIN + canonical({", "return canonical({", T, ["SIG-DOMAIN", "VEC-BYTES"]),
+    ("FM05", ENV, "if (!good) {", "if (false) {", T, ["SIG-TAMPER", "SIG-DOMAIN"]),
+    ("FM06", ENV, "return await sha256Hex(canonical(env));", 'return await sha256Hex(canonical({ ...env, sig: "" }));',
+     T, ["ID-HASH"]),
+    ("FM07", ENV, 'if (keys !== "at,body,from,sig,type,v") {', "if (false) {", T, ["SHAPE-KEYS"]),
+    ("FM08", ENV, "if (canonical(env).length > MAX_ENVELOPE_BYTES) {", "if (false) {", T, ["SIZE-LIMIT"]),
+    ("FM09", ENV, r"\d{2}:\d{2}Z$/;", r"\d{2}:\d{2}Z/;", T, ["AT-FORMAT"]),
+    ("FM10", ENV, 'export const DOMAIN = "myc.fed/0\\n";', 'export const DOMAIN = "myc.fed/0\\r\\n";', T, ["VEC-BYTES"]),
+    ("FM11", HUB, "      if (!isOperator) {", "      if (false) {", T, ["CARD-OPERATOR", "VEC-JUDGE"]),
+    ("FM12", HUB, "if (roster.operators.some((o) => o.key === b.member)) {", "if (false) {", T,
+     ["CARD-OPERATOR-MEMBER", "VEC-JUDGE"]),
+    ("FM13", HUB, "if (prior && prior.operator !== env.from) {", "if (false) {", T, ["CARD-REBIND"]),
+    ("FM14", HUB, "      if (prior.operator !== env.from) {", "      if (false) {", T, ["REVOKE-OPERATOR"]),
+    ("FM15", HUB, "      if (prior?.revoked) {", "      if (false) {", T, ["REVOKED-STAYS", "VEC-JUDGE"]),
+    ("FM16", HUB, "const activeMember = self !== null && !self.revoked;", "const activeMember = self !== null;", T,
+     ["REVOKED-SILENT", "VEC-JUDGE"]),
+    ("FM17", HUB, '    case "ask":\n      if (!isOperator && !activeMember) {', '    case "ask":\n      if (false) {', T,
+     ["ASK-ROLE", "VEC-JUDGE"]),
+    ("FM18", HUB, '    case "answer":\n      if (!activeMember) {', '    case "answer":\n      if (false) {', T,
+     ["ANSWER-ROLE", "REPLAY-ORDER", "VEC-JUDGE"]),
+    ("FM19", HUB, "if (!(await look.has(b.ask))) {", "if (false) {", T, ["ANSWER-REF", "VEC-JUDGE"]),
+    ("FM20", HUB, "if (!(await look.has(b.target))) {", "if (false) {", T, ["STANCE-REF"]),
+    ("FM21", HUB, '    case "stance":\n      if (!isOperator && !activeMember) {', '    case "stance":\n      if (false) {',
+     T, ["STANCE-ROLE"]),
+    ("FM22", HUB, "      duplicates++;\n      continue;", "      continue;", T, ["REPLAY-DUP"]),
+    ("FM23", HUB, '"DUPLICATE") ? 409 : 403)', '"DUPLICATE") ? 403 : 403)', T, ["HTTP-CODES"]),
+]
+
+
+def table():
+    return {m[0]: [m[1], m[4], m[5]] for m in MUTANTS}
+
+
+def definition():
+    return hashlib.sha256(json.dumps(MUTANTS, sort_keys=True).encode()).hexdigest()
+
+
+def fresh_copy():
+    """The working tree as Git sees it (tracked and untracked, not ignored): an uncommitted change is under test too."""
+    if COPY.exists():
+        shutil.rmtree(COPY)
+    files = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard"], cwd=ROOT, capture_output=True,
+                           check=True).stdout.split(b"\0")
+    for f in filter(None, files):
+        src, dst = ROOT / f.decode(), COPY / f.decode()
+        if src.is_file():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+
+
+def run(test):
+    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", test], cwd=COPY, capture_output=True, text=True,
+                       timeout=300, env={**__import__("os").environ, "NO_COLOR": "1"})
+    return r.stdout + r.stderr
+
+
+def run_mutants(ids):
+    fresh_copy()
+    base = {m[4] for m in MUTANTS if m[0] in ids}
+    for test in base:
+        out = run(test)
+        if "FAIL " in out or "1 passed" not in out:
+            print(f"BASELINE_RED {test}: the unmutated copy does not pass\n{out[-800:]}")
+            return None
+    rows = []
+    for i, path, find, repl, test, cases in (m for m in MUTANTS if m[0] in ids):
+        target = COPY / path
+        text = target.read_text()
+        if text.count(find) != 1:
+            row = {"id": i, "outcome": "STALE", "detail": f"the find text does not occur once in {path}"}
+        else:
+            target.write_text(text.replace(find, repl))
+            try:
+                out = run(test)
+                hit = [c for c in cases if f"FAIL {c}:" in out or f"FAIL {c}\n" in out]
+                row = {"id": i, "outcome": "KILLED" if hit else "SURVIVED", "failed": hit}
+            except subprocess.TimeoutExpired:
+                row = {"id": i, "outcome": "TIMEOUT"}
+            finally:
+                target.write_text(text)
+        print(f"{i} {row['outcome']} {path} by {test} {cases}", flush=True)
+        rows.append(row)
+    return rows
+
+
+def main(argv):
+    ids_all = [m[0] for m in MUTANTS]
+    if len(set(ids_all)) != len(ids_all):
+        print("DUPLICATE mutant ids", file=sys.stderr)
+        return 2
+    if argv[:1] == ["--list"]:
+        print(json.dumps(table(), indent=1, sort_keys=True))
+        return 0
+    matrix, ids = None, []
+    it = iter(argv)
+    for a in it:
+        if a == "--matrix":
+            matrix = next(it)
+        else:
+            ids.append(a)
+    unknown = [i for i in ids if i not in ids_all]
+    if unknown:
+        print(f"UNKNOWN_MUTANT {unknown}")
+        return 2
+    rows = run_mutants(ids or ids_all)
+    if rows is None:
+        return 2
+    if matrix:
+        Path(matrix).write_text(json.dumps({"definition": definition(), "rows": rows}, indent=1))
+    survived = [r["id"] for r in rows if r["outcome"] != "KILLED"]
+    print(f"{len(rows) - len(survived)} of {len(rows)} killed" + (f"; not killed: {survived}" if survived else ""))
+    return 1 if survived else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

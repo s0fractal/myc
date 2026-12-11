@@ -9,6 +9,10 @@ confidence: "high"
 receipt: "file"
 ---
 
+> **ARCHIVED / NOT CURRENT** (2026-12-11). This is the earlier membrane's phase plan. The current roadmap is a
+> set of records in `.warrant/records.jsonl` (goals G1, G2 and their obligations): `warrant roadmap view`.
+> Its retirement is deferred as obligation fd7c5e0b.
+
 # MYC Roadmap
 
 MYC develops as a local-first protocol for honest transformations of thought,

@@ -24,7 +24,8 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
 
   fed init [--node NAME]        make this node's operator key (~/.myc/fed)
   fed join [MODEL...]           bind local ollama models as members (default: all)
-  fed members                   members derived from the hub log
+  fed status [--json]           this node, the hub, its members, what waits
+  fed members [--json]          members derived from the hub log
   fed ask "PROMPT" [--to a,b] [--seed N]
                                 sign an ask as the operator; prints its id
   fed node [--once] [--stances] [--interval S]
@@ -109,8 +110,67 @@ export async function main(argv: string[]): Promise<void> {
       }
       return;
     }
+    case "status": {
+      const k = loadKeys();
+      const h = hub();
+      const log = await h.log();
+      const v = await view(roster, log);
+      const mine = new Set(Object.values(k?.members ?? {}).map((m) => m.pub));
+      const waiting = v.asks.filter((a) => {
+        const to = (a.env.body as { to: string[] }).to;
+        return [...mine].some((pub) =>
+          v.members.get(pub) && !v.members.get(pub)!.revoked &&
+          (to.length === 0 || to.includes(pub)) &&
+          !(v.answers.get(a.id) ?? []).some((x) => x.env.from === pub)
+        );
+      });
+      const s = {
+        hub: h.label,
+        node: k?.node ?? null,
+        operator: k?.operator.pub ?? null,
+        operator_in_roster: !!k &&
+          roster.operators.some((o) => o.key === k.operator.pub),
+        envelopes: log.length,
+        rejected_on_replay: v.rejected,
+        members: [...v.members.values()].filter((m) => !m.revoked).length,
+        members_here: [...mine].filter((p) => v.members.has(p)).length,
+        asks: v.asks.length,
+        asks_waiting_here: waiting.map((a) => a.id),
+      };
+      if (a.json) return console.log(JSON.stringify(s, null, 2));
+      console.log(`hub       ${s.hub}`);
+      console.log(
+        `node      ${s.node ?? "none (fed init)"}${
+          s.operator
+            ? `  operator ${s.operator.slice(0, 16)} ${
+              s.operator_in_roster ? "in roster" : "NOT_IN_ROSTER"
+            }`
+            : ""
+        }`,
+      );
+      console.log(
+        `log       ${s.envelopes} envelopes · rejected on replay ${s.rejected_on_replay}`,
+      );
+      console.log(
+        `members   ${s.members} active · ${s.members_here} on this node`,
+      );
+      console.log(
+        `asks      ${s.asks} · waiting here ${s.asks_waiting_here.length}${
+          s.asks_waiting_here.length ? " (fed node --once)" : ""
+        }`,
+      );
+      if (v.rejected) Deno.exit(2);
+      return;
+    }
     case "members": {
       const v = await view(roster, await hub().log());
+      if (a.json) {
+        return console.log(JSON.stringify(
+          [...v.members].map(([key, m]) => ({ key, ...m })),
+          null,
+          2,
+        ));
+      }
       for (const [pub, m] of v.members) {
         console.log(
           `${m.revoked ? "revoked" : "active "} ${m.name.padEnd(36)} ${
@@ -158,6 +218,23 @@ export async function main(argv: string[]): Promise<void> {
       const askId = resolveId(v.asks.map((x) => x.id), rest[0] ?? "");
       const ask = v.byId.get(askId)!;
       const ab = ask.body as { prompt: string; to: string[] };
+      if (a.json) {
+        return console.log(JSON.stringify(
+          {
+            ask: { id: askId, ...ask },
+            answers: (v.answers.get(askId) ?? []).map((x) => ({
+              id: x.id,
+              ...x.env,
+              stances: (v.stances.get(x.id) ?? []).map((y) => ({
+                id: y.id,
+                ...y.env,
+              })),
+            })),
+          },
+          null,
+          2,
+        ));
+      }
       console.log(
         `# ask ${askId.slice(0, 12)} by ${memberName(v, ask.from, roster)}`,
       );
@@ -249,7 +326,9 @@ export async function main(argv: string[]): Promise<void> {
       const tally: Record<string, number> = {};
       for (const env of await hub().log()) {
         const j = await dst.post(env);
-        const k = j.ok ? "admitted" : j.problems[0] ?? "refused";
+        const k = j.ok
+          ? "ADMITTED"
+          : (j.problems[0] ?? "REFUSED").split(" ")[0];
         tally[k] = (tally[k] ?? 0) + 1;
       }
       console.log(JSON.stringify({ to: dst.label, ...tally }, null, 2));

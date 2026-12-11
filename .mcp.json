@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "warrant": {
+      "command": "warrant-agent-mcp",
+      "args": [
+        "--config",
+        ".warrant/agent.json"
+      ]
+    }
+  }
+}
