@@ -51,9 +51,14 @@ function resolveId(ids: Iterable<string>, prefix: string): string {
   return m[0];
 }
 
+export function positionals(argv: string[]): string[] {
+  return parseArgs(argv, { string: ["_"] })._.map(String);
+}
+
 export async function main(argv: string[]): Promise<void> {
   const a = parseArgs(argv, {
-    string: ["hub", "node", "to", "seed", "port", "interval"],
+    // "_" keeps positionals as text: an id prefix like 7e95 is not a number.
+    string: ["_", "hub", "node", "to", "seed", "port", "interval"],
     boolean: ["once", "stances", "help", "json"],
   });
   const [cmd, ...rest] = a._.map(String);
