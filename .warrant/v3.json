@@ -16,6 +16,9 @@
    "pr/owner": [
     "s0fractal"
    ],
+   "replayer": [
+    "checker sha256:db0077d89e667b13a05f769ccb20356197f767440110bd8bd0bd0e643633fe10"
+   ],
    "roadmap/acceptor": [
     "antigravity",
     "claude",
