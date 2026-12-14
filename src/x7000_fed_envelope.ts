@@ -18,7 +18,16 @@ export const FED_VERSION = "myc.fed/0";
 export const DOMAIN = "myc.fed/0\n";
 export const MAX_ENVELOPE_BYTES = 65536;
 
-export const TYPES = ["card", "ask", "answer", "stance", "revoke"] as const;
+import { challengeShape } from "./x7040_fed_replayer.ts";
+
+export const TYPES = [
+  "card",
+  "ask",
+  "answer",
+  "stance",
+  "revoke",
+  "challenge",
+] as const;
 export type FedType = typeof TYPES[number];
 
 export type Json =
@@ -268,6 +277,9 @@ function shapeDetails(e: unknown): string[] {
       if (!isHex64(body.member)) p.push("revoke.member must be 64 hex");
       break;
     }
+    case "challenge":
+      p.push(...challengeShape(body));
+      break;
   }
   return p;
 }

@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COPY = ROOT / "build" / "mutants"
 T = "tests/fed0_test.ts"
 ENV, HUB, WAR = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts", "src/x7040_fed_warrant.ts"
+RP = "src/x7040_fed_replayer.ts"
 
 # (id, file, find, replace, test, cases)
 MUTANTS = [
@@ -54,17 +55,35 @@ MUTANTS = [
      T, ["STANCE-ROLE"]),
     ("FM22", HUB, "      duplicates++;\n      continue;", "      continue;", T, ["REPLAY-DUP"]),
     ("FM23", HUB, '"DUPLICATE") ? 409 : 403)', '"DUPLICATE") ? 403 : 403)', T, ["HTTP-CODES"]),
-    ("FM24", WAR, 'const WARRANT_SIG_DOMAIN = new TextEncoder().encode("warrant-sig-v3:");',
+    ("FM24", HUB, "if (r.problem) {", "if (r.problem && r.problem.startsWith(\"NEVER\")) {", T, ["CHAL-REPRO"]),
+    ("FM25", RP, "if (!answerText.includes(body.quote)) {", "if (false) {", T, ["CHAL-QUOTE"]),
+    ("FM26", RP, "if (!quotesInteger(body.quote, body.claimed)) {", "if (false) {", T, ["CHAL-CLAIM"]),
+    ("FM27", RP, "if (!askPrompt.includes(body.check.text)) {", "if (false) {", T, ["CHAL-ASK"]),
+    ("FM28", RP, "if (got !== body.expect) {", "if (false) {", T, ["CHAL-REPRO"]),
+    ("FM29", RP, "if (got === body.claimed) {", "if (false) {", T, ["CHAL-CONTRA"]),
+    ("FM30", HUB, 'if (target.type !== "answer") {', "if (false) {", T, ["CHAL-TARGET"]),
+    ("FM31", HUB, 'if (!target) return fail("UNKNOWN_REF", "the target is not admitted");',
+     "if (!target) return { ok: true, id, problems: [] };", T, ["CHAL-REF"]),
+    ("FM32", RP, "i = c.text.indexOf(c.needle, i + c.needle.length);", "i = c.text.indexOf(c.needle, i + 1);",
+     T, ["CHAL-COUNT"]),
+    ("FM33", RP, "const glued = /[0-9A-Za-z_.-]/.test(before) ||", "const glued = /[0-9A-Za-z_]/.test(before) ||",
+     T, ["CHAL-TOKEN"]),
+    ("FM34", RP, "if (!CHECK_OPS.includes(c.op as CheckOp)) {", "if (false) {", T, ["CHAL-OPS"]),
+    ("FM35", HUB, "if (mine >= CHALLENGE_QUOTA.perKeyPerDay) {", "if (false) {", T, ["HTTP-QUOTA"]),
+    ("FM36", HUB, "await countChallenge(be, env.from, day);", "", T, ["HTTP-QUOTA"]),
+    ("FM37", HUB, "// No admission: any key may challenge. What counts is reproduction.",
+     'if (!isOperator && !activeMember) return fail("NOT_PARTY", "members only");', T, ["CHAL-OPEN"]),
+    ("FM38", WAR, 'const WARRANT_SIG_DOMAIN = new TextEncoder().encode("warrant-sig-v3:");',
      'const WARRANT_SIG_DOMAIN = new TextEncoder().encode("warrant-sig-v1:");', T, ["EXPORT-ROUND"]),
-    ("FM25", WAR, "    prev = signed.id;\n    idToRecord.set(item.id, signed.id);",
+    ("FM39", WAR, "    prev = signed.id;\n    idToRecord.set(item.id, signed.id);",
      "    idToRecord.set(item.id, signed.id);", T, ["EXPORT-ROUND"]),
-    ("FM26", WAR, '    case "answer": {\n      const askRec = idToRecord.get(String(b.ask ?? ""));',
+    ("FM40", WAR, '    case "answer": {\n      const askRec = idToRecord.get(String(b.ask ?? ""));',
      '    case "answer": {\n      const askRec = String(b.ask ?? "");', T, ["EXPORT-ROUND"]),
-    ("FM27", WAR, '    (item.env.type === "card" || item.env.type === "revoke") &&\n      parties.has(String(b.member ?? ""))',
+    ("FM41", WAR, '    (item.env.type === "card" || item.env.type === "revoke") &&\n      parties.has(String(b.member ?? ""))',
      "    false", T, ["EXPORT-ROUND"]),
-    ("FM28", WAR, "  const onlyInTarget = [...dstSet].filter((id) => !srcSet.has(id)).sort();",
+    ("FM42", WAR, "  const onlyInTarget = [...dstSet].filter((id) => !srcSet.has(id)).sort();",
      "  const onlyInTarget: string[] = [];", T, ["MIRROR-DIFF"]),
-    ("FM29", WAR, "  const pushed = dryRun\n    ? {}\n    : await postMissing(srcAdmitted, new Set(diff.only_in_source), dstHub);",
+    ("FM43", WAR, "  const pushed = dryRun\n    ? {}\n    : await postMissing(srcAdmitted, new Set(diff.only_in_source), dstHub);",
      "  const pushed = await postMissing(srcAdmitted, new Set(diff.only_in_source), dstHub);", T, ["MIRROR-DIFF"]),
 ]
 
@@ -115,7 +134,10 @@ def run_mutants(ids):
             try:
                 out = run(test)
                 hit = [c for c in cases if f"FAIL {c}:" in out or f"FAIL {c}\n" in out]
-                row = {"id": i, "outcome": "KILLED" if hit else "SURVIVED", "failed": hit}
+                # A mutant that does not compile or load never ran a case: it is BROKEN, not SURVIVED,
+                # and it does not count as killed.
+                broken = not hit and ("Type checking failed" in out or "SyntaxError" in out)
+                row = {"id": i, "outcome": "KILLED" if hit else ("BROKEN" if broken else "SURVIVED"), "failed": hit}
             except subprocess.TimeoutExpired:
                 row = {"id": i, "outcome": "TIMEOUT"}
             finally:

@@ -93,7 +93,7 @@ Deno.test("exportRoundToWarrant verifies cleanly under `warrant status` and CLI 
       { exporterKey: op, actorName: "op", askId },
     );
     assertEquals(summary.exported, 4);
-    assertEquals(summary.schemas, 5);
+    assertEquals(summary.schemas, 6);
     assertEquals(summary.blobs, 4);
 
     const runner = await findWarrantRunner();

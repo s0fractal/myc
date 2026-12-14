@@ -22,6 +22,7 @@ import {
   verifyEnvelope,
 } from "../src/x7000_fed_envelope.ts";
 import {
+  CHALLENGE_QUOTA,
   handleFed,
   judge,
   MemoryBackend,
@@ -35,6 +36,7 @@ import {
   mirrorSync,
   warrantRecordId,
 } from "../src/x7040_fed_warrant.ts";
+import { quotesInteger, runCheck } from "../src/x7040_fed_replayer.ts";
 
 const VECTORS = new URL("./vectors/fed0.json", import.meta.url);
 const failures: string[] = [];
@@ -167,21 +169,121 @@ async function scenario() {
     ),
     "REVOKED",
   );
-  return { op, stranger, m1, m2, roster, log, ask, card, ans };
+  // Challenges: any key, admitted only when the replayer reproduces them.
+  const q = await sign(op, "ask", {
+    prompt: "How many r are in 'strawberry'? (and in 'berry'?)",
+    to: [],
+    seed: 1,
+  }, AT);
+  const qId = await envelopeId(q);
+  const wrong = await sign(m2, "answer", {
+    ask: qId,
+    text: "There are 2 r in it.",
+    text_sha256: await sha256Hex("There are 2 r in it."),
+  }, AT);
+  const wrongId = await envelopeId(wrong);
+  const chal = (body: Record<string, unknown>, by = stranger) =>
+    sign(by, "challenge", {
+      target: wrongId,
+      quote: "2 r",
+      claimed: 2,
+      check: { op: "count", text: "strawberry", needle: "r" },
+      expect: 3,
+      ...body,
+    }, AT);
+  add(
+    "operator binds m2",
+    await sign(op, "card", {
+      member: m2.pub,
+      name: "m2",
+      node: "n",
+      model,
+    }, AT),
+    "ADMITTED",
+  );
+  add("operator asks a checkable question", q, "ADMITTED");
+  add("m2 answers it wrongly", wrong, "ADMITTED");
+  add(
+    "a stranger's challenge the replayer reproduces",
+    await chal({}),
+    "ADMITTED",
+  );
+  add(
+    "a challenge whose check does not give its expect",
+    await chal({ expect: 4 }),
+    "NOT_REPRODUCED",
+  );
+  add(
+    "a challenge quoting text the answer does not contain",
+    await chal({ quote: "3 r" }),
+    "QUOTE_ABSENT",
+  );
+  add(
+    "a challenge whose quote does not state the claimed number",
+    await chal({ claimed: 5 }),
+    "CLAIM_NOT_QUOTED",
+  );
+  add(
+    "a challenge whose check reads text not in the question",
+    await chal({ check: { op: "count", text: "rrr", needle: "r" } }),
+    "CHECK_NOT_IN_ASK",
+  );
+  add(
+    "a challenge whose check agrees with the answer",
+    await chal({
+      check: { op: "count", text: "berry", needle: "r" },
+      expect: 2,
+    }),
+    "NO_CONTRADICTION",
+  );
+  add(
+    "a challenge of an ask, not an answer",
+    await chal({ target: qId }),
+    "NOT_ANSWER",
+  );
+  add(
+    "a challenge of an envelope never admitted",
+    await chal({ target: "e".repeat(64) }),
+    "UNKNOWN_REF",
+  );
+  add(
+    "a stranger takes a stance",
+    await sign(stranger, "stance", {
+      target: wrongId,
+      stance: "disagree",
+      reason: "it is 3",
+    }, AT),
+    "NOT_PARTY",
+  );
+  return {
+    op,
+    stranger,
+    m1,
+    m2,
+    roster,
+    log,
+    ask,
+    card,
+    ans,
+    q,
+    wrong,
+    chal,
+  };
 }
 
 /** Verdict of each entry when the whole log replays in order. */
 async function verdicts(roster: Roster, envelopes: unknown[]) {
-  const ids = new Set<string>();
+  const ids = new Map<string, Envelope>();
   const members = new Map();
   const out: string[] = [];
   for (const e of envelopes) {
     const j = await judge(e, roster, {
       has: (i) => Promise.resolve(ids.has(i)),
+      get: (i) => Promise.resolve(ids.get(i) ?? null),
       member: (p) => Promise.resolve(members.get(p) ?? null),
     });
     if (j.ok) {
-      ids.add(j.id!);
+      ids.set(j.id!, e as Envelope);
       if (j.member) members.set(j.member.pub, j.member.state);
     }
     out.push(j.ok ? "ADMITTED" : code(j.problems));
@@ -393,6 +495,110 @@ async function cases(): Promise<void> {
     );
   }
 
+  // --- challenges ------------------------------------------------------
+  {
+    const vs = await verdicts(s.roster, s.log.map((x) => x.envelope));
+    const at = (note: string) =>
+      vs[s.log.findIndex((x) => x.note.startsWith(note))];
+    const is = (note: string, v: string): [boolean, string] => [
+      at(note) === v,
+      `${at(note)}`,
+    ];
+    check(
+      "CHAL-OPEN",
+      ...is("a stranger's challenge the replayer", "ADMITTED"),
+    );
+    check(
+      "CHAL-REPRO",
+      ...is("a challenge whose check does not give", "NOT_REPRODUCED"),
+    );
+    check("CHAL-QUOTE", ...is("a challenge quoting text", "QUOTE_ABSENT"));
+    check(
+      "CHAL-CLAIM",
+      ...is("a challenge whose quote does not", "CLAIM_NOT_QUOTED"),
+    );
+    check(
+      "CHAL-ASK",
+      ...is("a challenge whose check reads", "CHECK_NOT_IN_ASK"),
+    );
+    check(
+      "CHAL-CONTRA",
+      ...is("a challenge whose check agrees", "NO_CONTRADICTION"),
+    );
+    check("CHAL-TARGET", ...is("a challenge of an ask", "NOT_ANSWER"));
+    check("CHAL-REF", ...is("a challenge of an envelope never", "UNKNOWN_REF"));
+    check("CHAL-PARTY", ...is("a stranger takes a stance", "NOT_PARTY"));
+
+    // A challenge by a key outside the roster changes no membership.
+    const r = await replay(s.roster, s.log.map((x) => x.envelope));
+    check(
+      "CHAL-NO-MEMBERSHIP",
+      !r.members.has(s.stranger.pub) && r.members.size === 2,
+      [...r.members.keys()].map((k) => k.slice(0, 8)).join(","),
+    );
+    // The claimed number must stand as a whole integer in the quote.
+    const tok: [string, number, boolean][] = [
+      ["there are 4 r", 4, true],
+      ["4", 4, true],
+      ["(4)", 4, true],
+      ["it is 4.", 4, true],
+      ["14 r", 4, false],
+      ["41", 4, false],
+      ["4.5", 4, false],
+      ["r4", 4, false],
+      ["-4", 4, false],
+      ["4th", 4, false],
+      ["-4 degrees", -4, true],
+    ];
+    const badTok = tok.filter(([q, n, w]) => quotesInteger(q, n) !== w);
+    check(
+      "CHAL-TOKEN",
+      badTok.length === 0,
+      badTok.map(([q, n]) => `${JSON.stringify(q)}/${n}`).join("; "),
+    );
+    // count: non-overlapping occurrences, left to right.
+    const counts: [string, string, number][] = [
+      ["strawberry raspberry", "r", 6],
+      ["rrr", "rr", 1],
+      ["aaaa", "aa", 2],
+      ["abc", "x", 0],
+      ["😀😀", "😀", 2],
+    ];
+    const badCount = counts.filter(([t, n, w]) =>
+      runCheck({ op: "count", text: t, needle: n }) !== w
+    );
+    check(
+      "CHAL-COUNT",
+      badCount.length === 0,
+      badCount.map(([t, n]) => `${t}/${n}`).join("; "),
+    );
+    // An op the replayer does not know is refused as SHAPE, never run.
+    const signed = JSON.parse(JSON.stringify(await s.chal({})));
+    signed.body.check.op = "eval";
+    const unknownOp = await verifyEnvelope(signed);
+    check(
+      "CHAL-OPS",
+      code(unknownOp.problems) === "SHAPE",
+      code(unknownOp.problems),
+    );
+    // The repository's Warrant profile names this replayer by its digest.
+    const src = Deno.readFileSync(
+      new URL("../src/x7040_fed_replayer.ts", import.meta.url),
+    );
+    const digest = [
+      ...new Uint8Array(await crypto.subtle.digest("SHA-256", src)),
+    ].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const profile = JSON.parse(
+      Deno.readTextFileSync(new URL("../.warrant/v3.json", import.meta.url)),
+    );
+    const replayers: string[] = profile.profile.roles.replayer ?? [];
+    check(
+      "REPLAYER-DIGEST",
+      replayers.includes(`checker sha256:${digest}`),
+      `profile replayer ${JSON.stringify(replayers)}, file ${digest}`,
+    );
+  }
+
   // --- http ------------------------------------------------------------
   {
     const be = new MemoryBackend();
@@ -411,6 +617,40 @@ async function cases(): Promise<void> {
       await sign(s.stranger, "ask", { prompt: "x", to: [], seed: 0 }, AT),
     ))!.status;
     check("HTTP-CODES", a === 201 && b === 409 && c === 403, `${a} ${b} ${c}`);
+  }
+  {
+    // A hub limits challenges per key and per day, counting admitted ones.
+    const be = new MemoryBackend();
+    const post = async (e: unknown) =>
+      (await handleFed(
+        new Request("https://hub.test/fed/v0/envelopes", {
+          method: "POST",
+          body: JSON.stringify(e),
+        }),
+        be,
+        s.roster,
+      ))!.status;
+    for (const e of s.log.slice(0, 18).map((x) => x.envelope)) await post(e);
+    const statuses: number[] = [];
+    // A refused challenge does not count.
+    statuses.push(await post(await s.chal({ expect: 4 })));
+    for (let i = 0; i < CHALLENGE_QUOTA.perKeyPerDay + 1; i++) {
+      // Distinct bytes: each quote names the same claim with a new suffix.
+      statuses.push(await post(await s.chal({ quote: "2 r", n: i })));
+    }
+    const other = await seedKey(`quota other`);
+    statuses.push(await post(await s.chal({ n: 0 }, other)));
+    const want = [
+      403,
+      ...Array(CHALLENGE_QUOTA.perKeyPerDay).fill(201),
+      429,
+      201,
+    ];
+    check(
+      "HTTP-QUOTA",
+      JSON.stringify(statuses) === JSON.stringify(want),
+      statuses.join(","),
+    );
   }
 
   // --- vectors ---------------------------------------------------------

@@ -6,7 +6,9 @@
 //                    a revoke comes from the member's own operator;
 //   ask            — signed by an operator or an active member;
 //   answer, stance — signed by an active member (stance also by operators),
-//                    and the referenced envelope is already admitted.
+//                    and the referenced envelope is already admitted;
+//   challenge      — signed by any key, roster or not, when the replayer
+//                    (x7040) reproduces it against the answer it targets.
 // The roster (protocols/fed/roster.json) changes only by a reviewed commit:
 // joining the federation as an operator is a pull request.
 //
@@ -22,6 +24,7 @@ import {
   shapeProblems,
   verifyEnvelope,
 } from "./x7000_fed_envelope.ts";
+import { reproduce } from "./x7040_fed_replayer.ts";
 
 export interface Operator {
   key: string;
@@ -44,6 +47,8 @@ export interface MemberState {
 /** What admission needs to know about the past. */
 export interface Lookup {
   has(id: string): Promise<boolean>;
+  /** An admitted envelope by id (a challenge reads the answer it targets). */
+  get(id: string): Promise<Envelope | null>;
   member(pub: string): Promise<MemberState | null>;
 }
 
@@ -151,6 +156,28 @@ export async function judge(
         return fail("UNKNOWN_REF", "the target is not admitted");
       }
       return { ok: true, id, problems: [] };
+    case "challenge": {
+      // No admission: any key may challenge. What counts is reproduction.
+      const target = await look.get(b.target);
+      if (!target) return fail("UNKNOWN_REF", "the target is not admitted");
+      if (target.type !== "answer") {
+        return fail("NOT_ANSWER", "a challenge targets an answer");
+      }
+      const tb = target.body as Record<string, unknown>;
+      const ask = await look.get(String(tb.ask));
+      const r = reproduce(
+        env.body as unknown as Parameters<typeof reproduce>[0],
+        String(tb.text ?? ""),
+        String(
+          (ask?.body as Record<string, unknown> | undefined)?.prompt ?? "",
+        ),
+      );
+      if (r.problem) {
+        const [c, ...rest] = r.problem.split(" ");
+        return fail(c, rest.join(" "));
+      }
+      return { ok: true, id, problems: [] };
+    }
   }
   return fail("SHAPE", "unhandled type");
 }
@@ -162,10 +189,11 @@ export async function replay(roster: Roster, log: unknown[]): Promise<{
   duplicates: number;
   members: Map<string, MemberState>;
 }> {
-  const ids = new Set<string>();
+  const ids = new Map<string, Envelope>();
   const members = new Map<string, MemberState>();
   const look: Lookup = {
     has: (id) => Promise.resolve(ids.has(id)),
+    get: (id) => Promise.resolve(ids.get(id) ?? null),
     member: (p) => Promise.resolve(members.get(p) ?? null),
   };
   const admitted: { id: string; env: Envelope }[] = [];
@@ -183,7 +211,7 @@ export async function replay(roster: Roster, log: unknown[]): Promise<{
       rejected.push({ index: i, problems: j.problems });
       continue;
     }
-    ids.add(j.id!);
+    ids.set(j.id!, log[i] as Envelope);
     if (j.member) members.set(j.member.pub, j.member.state);
     admitted.push({ id: j.id!, env: log[i] as Envelope });
   }
@@ -231,6 +259,11 @@ const LOG = "fed:log:";
 function backendLookup(be: Backend): Lookup {
   return {
     has: async (id) => (await be.get(`fed:id:${id}`)) !== null,
+    get: async (id) => {
+      const key = await be.get(`fed:id:${id}`);
+      const raw = key ? await be.get(key) : null;
+      return raw ? JSON.parse(raw) as Envelope : null;
+    },
     member: async (p) => {
       const raw = await be.get(`fed:member:${p}`);
       return raw ? JSON.parse(raw) as MemberState : null;
@@ -258,6 +291,39 @@ export async function admit(
     await be.put(`fed:member:${j.member.pub}`, JSON.stringify(j.member.state));
   }
   return j;
+}
+
+/** A hub's own limit on challenges, because anyone may send one and each
+ * admitted one costs storage writes. Not part of the admission rule: replay
+ * does not apply it, and another hub may choose other numbers. */
+export const CHALLENGE_QUOTA = { perKeyPerDay: 10, allPerDay: 100 } as const;
+
+function quotaKeys(from: string, day: string): [string, string] {
+  return [`fed:quota:challenge:${day}:${from}`, `fed:quota:challenge:${day}`];
+}
+
+/** null = within quota; otherwise the refusal. Counts only admitted ones. */
+export async function challengeQuota(
+  be: Backend,
+  from: string,
+  day: string,
+): Promise<string | null> {
+  const [k, all] = quotaKeys(from, day);
+  const mine = Number(await be.get(k) ?? 0);
+  if (mine >= CHALLENGE_QUOTA.perKeyPerDay) {
+    return `RATE_LIMITED ${CHALLENGE_QUOTA.perKeyPerDay} challenges a day per key`;
+  }
+  const total = Number(await be.get(all) ?? 0);
+  if (total >= CHALLENGE_QUOTA.allPerDay) {
+    return `RATE_LIMITED ${CHALLENGE_QUOTA.allPerDay} challenges a day on this hub`;
+  }
+  return null;
+}
+
+async function countChallenge(be: Backend, from: string, day: string) {
+  for (const k of quotaKeys(from, day)) {
+    await be.put(k, String(Number(await be.get(k) ?? 0) + 1));
+  }
 }
 
 const CORS = {
@@ -298,6 +364,9 @@ export async function handleFed(
         roster: `${FED_PREFIX}/roster`,
         log: `${FED_PREFIX}/log?cursor=&limit=200`,
         post: `POST ${FED_PREFIX}/envelopes (one envelope as JSON)`,
+        challenge:
+          "any key may POST a challenge to an answer; it is stored only when " +
+          "the replayer reproduces it (see /skill.md)",
         spec: `${FED_PREFIX}/spec`,
       },
       operators: roster.operators.length,
@@ -354,7 +423,17 @@ export async function handleFed(
     }
     const shape = shapeProblems(parsed);
     if (shape.length) return json({ ok: false, problems: shape }, 422);
-    const j = await admit(be, roster, parsed);
+    const env = parsed as Envelope;
+    const now = new Date();
+    const day = now.toISOString().slice(0, 10);
+    if (env.type === "challenge") {
+      const limited = await challengeQuota(be, env.from, day);
+      if (limited) return json({ ok: false, problems: [limited] }, 429);
+    }
+    const j = await admit(be, roster, parsed, now);
+    if (j.ok && env.type === "challenge") {
+      await countChallenge(be, env.from, day);
+    }
     return json(
       { ok: j.ok, id: j.id, problems: j.problems },
       j.ok ? 201 : (isCode(j.problems[0], "DUPLICATE") ? 409 : 403),

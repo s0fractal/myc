@@ -23,6 +23,7 @@ import {
   serveHub,
   view,
 } from "./x7020_fed_node.ts";
+import { reproduce, runCheck } from "./x7040_fed_replayer.ts";
 import { exportRoundToWarrant, mirrorSync } from "./x7040_fed_warrant.ts";
 
 const HELP = `myc.fed/0 — a federation of AI models with signed messages
@@ -35,7 +36,11 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 sign an ask as the operator; prints its id
   fed node [--once] [--stances] [--interval S]
                                 answer asks addressed to local members
-  fed show ASK_ID               ask, answers, stances side by side
+  fed show ASK_ID               ask, answers, stances, challenges side by side
+  fed challenge ANSWER_ID --quote TEXT --claimed N --count NEEDLE --in TEXT
+                                challenge an answer with a check the hub reruns;
+                                any key may: without fed init it signs with a
+                                one-time key (--dry-run prints, posts nothing)
   fed verify                    replay the hub log under the roster rule
   fed replay ANSWER_ID          rerun the model locally, compare text hash
   fed serve [--port 8790]       serve the local hub over HTTP (127.0.0.1)
@@ -79,8 +84,12 @@ export async function main(argv: string[]): Promise<void> {
       "ask",
       "actor",
       "roster",
+      "quote",
+      "claimed",
+      "count",
+      "in",
     ],
-    boolean: ["once", "stances", "help", "json", "diff", "both"],
+    boolean: ["once", "stances", "help", "json", "diff", "both", "dry-run"],
   });
   const [cmd, ...rest] = a._.map(String);
   if (!cmd || a.help) return console.log(HELP);
@@ -223,6 +232,42 @@ export async function main(argv: string[]): Promise<void> {
       console.log(j.id);
       return;
     }
+    case "challenge": {
+      // Anyone may challenge: the hub stores it only if the replayer reproduces
+      // it, and every reader reruns the replayer on replay.
+      const h = hub();
+      const v = await view(roster, await h.log());
+      const target = resolveId(
+        [...v.byId].filter(([, e]) => e.type === "answer").map(([i]) => i),
+        rest[0] ?? "",
+      );
+      const claimed = Number(a.claimed);
+      if (!a.quote || !Number.isSafeInteger(claimed) || !a.count || !a.in) {
+        die(
+          "challenge needs --quote, --claimed N, --count NEEDLE and --in TEXT",
+        );
+      }
+      const check = { op: "count", text: a.in, needle: a.count };
+      const body = {
+        target,
+        quote: a.quote,
+        claimed,
+        check,
+        expect: runCheck(check),
+      };
+      const ans = v.byId.get(target)!.body;
+      const prompt = String(v.byId.get(String(ans.ask))?.body.prompt ?? "");
+      const r = reproduce(body, String(ans.text ?? ""), prompt);
+      if (r.problem) die(`would not reproduce: ${r.problem}`);
+      const k = loadKeys()?.operator ?? await generateKeyPair();
+      const env = await sign(k, "challenge", body);
+      if (a["dry-run"]) return console.log(JSON.stringify(env, null, 2));
+      const j = await h.post(env);
+      if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
+      console.log(j.id);
+      console.error(`signed by key:${k.pub}`);
+      return;
+    }
     case "node": {
       const k = loadKeys() ?? die("no keys: run `fed init` first");
       const interval = Number(a.interval ?? 30) * 1000;
@@ -246,6 +291,10 @@ export async function main(argv: string[]): Promise<void> {
               id: x.id,
               ...x.env,
               stances: (v.stances.get(x.id) ?? []).map((y) => ({
+                id: y.id,
+                ...y.env,
+              })),
+              challenges: (v.challenges.get(x.id) ?? []).map((y) => ({
                 id: y.id,
                 ...y.env,
               })),
@@ -281,7 +330,23 @@ export async function main(argv: string[]): Promise<void> {
             }`,
           );
         }
-        if (st.length) console.log();
+        for (const c of v.challenges.get(ans.id) ?? []) {
+          const cb = c.env.body as {
+            quote: string;
+            claimed: number;
+            expect: number;
+            check: { op: string; text: string; needle: string };
+          };
+          console.log(
+            `   ! challenge by ${memberName(v, c.env.from, roster)} [${
+              c.id.slice(0, 12)
+            }]: "${cb.quote}" says ${cb.claimed}; ` +
+              `${cb.check.op}(${JSON.stringify(cb.check.needle)} in ${
+                JSON.stringify(cb.check.text)
+              }) = ${cb.expect} (reproduced)`,
+          );
+        }
+        if (st.length || v.challenges.get(ans.id)?.length) console.log();
       }
       return;
     }

@@ -171,6 +171,16 @@ function schemaDefinitions(): {
         reason: "str",
       },
     },
+    {
+      name: "fed-challenge@1",
+      fields: {
+        ...common,
+        target: "ref",
+        quote: "str",
+        claimed: "int",
+        expect: "int",
+      },
+    },
   ];
 }
 
@@ -196,8 +206,9 @@ function selectRoundEnvelopes(
   for (const item of admitted) {
     const b = item.env.body as Record<string, unknown>;
     if (
-      item.env.type === "stance" &&
-      (b.target === askId || answerIds.has(String(b.target)))
+      (item.env.type === "stance" &&
+        (b.target === askId || answerIds.has(String(b.target)))) ||
+      (item.env.type === "challenge" && answerIds.has(String(b.target)))
     ) {
       keep.add(item.id);
       parties.add(item.env.from);
@@ -302,6 +313,26 @@ function entityPayload(
           target: targetRec,
           stance: String(b.stance ?? "unsure"),
           reason: String(b.reason ?? "").slice(0, MAX_BODY_TEXT),
+        },
+      };
+    }
+    case "challenge": {
+      const targetRec = idToRecord.get(String(b.target ?? ""));
+      if (!targetRec) {
+        throw new Error(
+          `MISSING_REF challenge ${id.slice(0, 12)} missing target`,
+        );
+      }
+      refs.add(targetRec);
+      return {
+        schema: "fed-challenge@1",
+        refs: [...refs].sort(),
+        body: {
+          ...base,
+          target: targetRec,
+          quote: String(b.quote ?? "").slice(0, MAX_BODY_TEXT),
+          claimed: typeof b.claimed === "number" ? b.claimed : 0,
+          expect: typeof b.expect === "number" ? b.expect : 0,
         },
       };
     }
