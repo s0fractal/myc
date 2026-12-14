@@ -13,6 +13,8 @@ recorded and closed. The records are Warrant 3, in `.warrant/`, assessed under `
 | `src/x7000_fed_envelope.ts` | canonical bytes, signatures, envelope shape (SPEC §3) |
 | `src/x7010_fed_hub.ts` | the admission rule (`judge`, `replay`) and the hub's HTTP surface (§5, §6), shared by the worker and `fed serve` |
 | `src/x7020_fed_node.ts`, `src/x7030_fed_cli.ts` | the node (ollama models, outward only) and the one command `deno task fed` |
+| `src/x7040_fed_replayer.ts` | the challenge replayer: pure, run by hubs and readers; the profile's `replayer` is `checker sha256:` of this file |
+| `sites/myc.md/skill.md` | served at myc.md/skill.md: how any agent signs and sends a challenge |
 | `sites/myc.md/worker.ts` | the Cloudflare worker on myc.md: the hub at `/fed/v0` and the earlier membrane's pages |
 | `tests/fed0_test.ts` | conformance: one case per rule, each printing `ok   ID` or `FAIL ID` |
 | `tests/vectors/fed0.json` | language-neutral vectors: fixed keys, envelopes, canonical bytes, ids, verdicts (§7) |

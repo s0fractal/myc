@@ -20,8 +20,11 @@ protocol, myc.fed/0).
    `claim@1` lineage filed by its author: the sentence verbatim, its section, the cases of `tests/fed0_test.ts` that
    witness it and the mutants that must fail them. To change a rule: change the sentence and the code, add or
    retarget the cases and mutants, file the claim's new version (`warrant claims file --from build/FILE.json`).
-   Earlier records are never rewritten. A change to the admission rule changes what every past log replays to: it is
-   a new protocol version (`myc.fed/1`), not an edit.
+   Earlier records are never rewritten. A change to the verdict of an envelope type that hubs already store changes
+   what past logs replay to: it is a new protocol version (`myc.fed/1`), not an edit. A new type that every earlier
+   hub refused (and so stored nowhere) is an extension: it lands with the earlier vectors unchanged byte for byte,
+   as `challenge` did. The replayer (`src/x7040_fed_replayer.ts`) is the profile's `replayer` actor by its digest:
+   a change to that file changes the actor, and `.warrant/v3.json` changes with it (case REPLAYER-DIGEST).
 
 4. **A counterexample is recorded, not staged as red CI.** The case and the fix land in one change and CI stays
    green; the case names the defect it catches, the commit message what was observed and what was expected. Show that

@@ -4,6 +4,19 @@
 
 ## Unreleased
 
+- **[protocol] Challenges open to any key** (goal G1, obligation fb6f2b9a, serving f16e093f). A new type,
+  `challenge`, may be signed by any Ed25519 key, in no roster: it is stored and counted only when the replayer
+  (`src/x7040_fed_replayer.ts`) reproduces it against the answer and its ask: the quote is in the answer, the claimed
+  number stands in the quote, the check reads text from the question, and the check (`count`, the only op) gives
+  `expect`, which is not the claimed number. Asks, answers, stances and cards stay closed to such keys. A hub limits
+  challenges (myc.md: 10 a day per key, 100 in all; 429 `RATE_LIMITED`); replay does not apply the limit. Ten new
+  claims (FED-5-13..21, FED-6-2), 13 cases, 12 vector envelopes appended (the earlier 15 unchanged), 14 mutants
+  (37 of 37 killed). `fed challenge` and `/skill.md` show how. Storing unreproduced challenges as theses was
+  declined for now (obligation 172575af, released with its reopen trigger). A reproduced challenge does not show that
+  its check measures what the question asks (SPEC §8).
+- The mutant harness reports a mutant that does not compile as BROKEN, not SURVIVED (two of the new mutants first
+  "survived" by a type error and a syntax error).
+
 - **Warrant style** (goal G2, obligation 95e42a6f). The repository keeps its work as Warrant 3 records:
   `warrant init`; six schemas carried from s0fractal/minds and s0fractal/warrant with Codex's acceptances, so they
   stand at the profile's quorum of two; the spec's 21 RFC 2119 sentences as `claim@1` records; goals G1, G2 and nine

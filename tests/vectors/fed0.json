@@ -1,353 +1,622 @@
 {
- "v": "myc.fed/0",
- "what": "Conformance vectors: canonical bytes, envelope ids and the verdict of each envelope when the log replays in order under roster. Keys are Ed25519 from seed = SHA-256(\"myc.fed/0 vector key <name>\").",
- "domain": "myc.fed/0\n",
- "keys": {
-  "op": {
-   "seed": "7ec7b1ec15ca8b20b98e15c5da85f840c8b70151b45654875841046a3a303d4a",
-   "pub": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7"
-  },
-  "stranger": {
-   "seed": "c151676702de6eeb0ffdb174a4ba440f1e4197d9f956551872d3d1baa7e84ef3",
-   "pub": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404"
-  },
-  "m1": {
-   "seed": "d07428d8f0a1bfed8d95822865d796461631852e1ff3742dafbd238b0f509088",
-   "pub": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f"
-  },
-  "m2": {
-   "seed": "6b7f15eb545ce15d8575e5e1a349785643ee27f4aaab7589767481ab5f7e01a8",
-   "pub": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386"
-  }
- },
- "roster": {
   "v": "myc.fed/0",
-  "operators": [
-   {
-    "key": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
-    "name": "op",
-    "since": "2026-12-11"
-   }
-  ]
- },
- "canonical": [
-  {
-   "value": {
-    "b": 1,
-    "a": [
-     true,
-     null,
-     "x"
+  "what": "Conformance vectors: canonical bytes, envelope ids and the verdict of each envelope when the log replays in order under roster. Keys are Ed25519 from seed = SHA-256(\"myc.fed/0 vector key <name>\").",
+  "domain": "myc.fed/0\n",
+  "keys": {
+    "op": {
+      "seed": "7ec7b1ec15ca8b20b98e15c5da85f840c8b70151b45654875841046a3a303d4a",
+      "pub": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7"
+    },
+    "stranger": {
+      "seed": "c151676702de6eeb0ffdb174a4ba440f1e4197d9f956551872d3d1baa7e84ef3",
+      "pub": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404"
+    },
+    "m1": {
+      "seed": "d07428d8f0a1bfed8d95822865d796461631852e1ff3742dafbd238b0f509088",
+      "pub": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f"
+    },
+    "m2": {
+      "seed": "6b7f15eb545ce15d8575e5e1a349785643ee27f4aaab7589767481ab5f7e01a8",
+      "pub": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386"
+    }
+  },
+  "roster": {
+    "v": "myc.fed/0",
+    "operators": [
+      {
+        "key": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+        "name": "op",
+        "since": "2026-12-11"
+      }
     ]
-   },
-   "canonical": "{\"a\":[true,null,\"x\"],\"b\":1}"
   },
-  {
-   "value": {
-    "￿": 1,
-    "😀": 2,
-    "é": 3,
-    "Z": 4,
-    "a": 5
-   },
-   "canonical": "{\"Z\":4,\"a\":5,\"é\":3,\"😀\":2,\"￿\":1}"
-  },
-  {
-   "value": {
-    "n": 0,
-    "s": "line\nbreak   \"q\""
-   },
-   "canonical": "{\"n\":0,\"s\":\"line\\nbreak   \\\"q\\\"\"}"
-  }
- ],
- "log": [
-  {
-   "note": "operator binds m1",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "card",
-    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "member": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f",
-     "name": "m1",
-     "node": "n",
-     "model": {
-      "runtime": "ollama",
-      "name": "m:1",
-      "digest": "d"
-     }
+  "canonical": [
+    {
+      "value": {
+        "b": 1,
+        "a": [
+          true,
+          null,
+          "x"
+        ]
+      },
+      "canonical": "{\"a\":[true,null,\"x\"],\"b\":1}"
     },
-    "sig": "fcca4f7f13e0e28d231fdd7ac3c33ec3fc1b06350aedc354e4dd9b015c91ccd94e33ba337831441b6096d7ed96bdcf6c746c365e6c337e6cc8dbc77c904f2b03"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"member\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\",\"model\":{\"digest\":\"d\",\"name\":\"m:1\",\"runtime\":\"ollama\"},\"name\":\"m1\",\"node\":\"n\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"fcca4f7f13e0e28d231fdd7ac3c33ec3fc1b06350aedc354e4dd9b015c91ccd94e33ba337831441b6096d7ed96bdcf6c746c365e6c337e6cc8dbc77c904f2b03\",\"type\":\"card\",\"v\":\"myc.fed/0\"}",
-   "id": "0299119100b4fa10d0d633a1c55d15aa75fc742c41a0e017c551968e3306b201",
-   "verdict": "ADMITTED"
-  },
-  {
-   "note": "a key outside the roster binds m2",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "card",
-    "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "member": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
-     "name": "m2",
-     "node": "n",
-     "model": {
-      "runtime": "ollama",
-      "name": "m:1",
-      "digest": "d"
-     }
+    {
+      "value": {
+        "￿": 1,
+        "😀": 2,
+        "é": 3,
+        "Z": 4,
+        "a": 5
+      },
+      "canonical": "{\"Z\":4,\"a\":5,\"é\":3,\"😀\":2,\"￿\":1}"
     },
-    "sig": "9976f8a1b25cc3a6c6b4c8a4bdfe42abc49eb251afc68e7bee5c4a77611fda7a501a1a89d84f541015b2b256faec094edc7089764fe119019fb5d59d71dba700"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"member\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"model\":{\"digest\":\"d\",\"name\":\"m:1\",\"runtime\":\"ollama\"},\"name\":\"m2\",\"node\":\"n\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"9976f8a1b25cc3a6c6b4c8a4bdfe42abc49eb251afc68e7bee5c4a77611fda7a501a1a89d84f541015b2b256faec094edc7089764fe119019fb5d59d71dba700\",\"type\":\"card\",\"v\":\"myc.fed/0\"}",
-   "id": "e8dba7af241f174cd9954523f50a5e66c9ef3cd056ae27bc878eecb9141a4b80",
-   "verdict": "NOT_OPERATOR"
-  },
-  {
-   "note": "operator binds its own key",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "card",
-    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "member": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
-     "name": "o",
-     "node": "n",
-     "model": {
-      "runtime": "ollama",
-      "name": "m:1",
-      "digest": "d"
-     }
+    {
+      "value": {
+        "n": 0,
+        "s": "line\nbreak   \"q\""
+      },
+      "canonical": "{\"n\":0,\"s\":\"line\\nbreak   \\\"q\\\"\"}"
+    }
+  ],
+  "log": [
+    {
+      "note": "operator binds m1",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "card",
+        "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "member": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f",
+          "name": "m1",
+          "node": "n",
+          "model": {
+            "runtime": "ollama",
+            "name": "m:1",
+            "digest": "d"
+          }
+        },
+        "sig": "fcca4f7f13e0e28d231fdd7ac3c33ec3fc1b06350aedc354e4dd9b015c91ccd94e33ba337831441b6096d7ed96bdcf6c746c365e6c337e6cc8dbc77c904f2b03"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"member\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\",\"model\":{\"digest\":\"d\",\"name\":\"m:1\",\"runtime\":\"ollama\"},\"name\":\"m1\",\"node\":\"n\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"fcca4f7f13e0e28d231fdd7ac3c33ec3fc1b06350aedc354e4dd9b015c91ccd94e33ba337831441b6096d7ed96bdcf6c746c365e6c337e6cc8dbc77c904f2b03\",\"type\":\"card\",\"v\":\"myc.fed/0\"}",
+      "id": "0299119100b4fa10d0d633a1c55d15aa75fc742c41a0e017c551968e3306b201",
+      "verdict": "ADMITTED"
     },
-    "sig": "48deb0b88845ac6321ccb03879665cf054241b277861394ae4b2865245a68fa776b7246f10397658af20c1cfece3c17a3b27cb6c17514c0ffd7bc9d564de9504"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"member\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"model\":{\"digest\":\"d\",\"name\":\"m:1\",\"runtime\":\"ollama\"},\"name\":\"o\",\"node\":\"n\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"48deb0b88845ac6321ccb03879665cf054241b277861394ae4b2865245a68fa776b7246f10397658af20c1cfece3c17a3b27cb6c17514c0ffd7bc9d564de9504\",\"type\":\"card\",\"v\":\"myc.fed/0\"}",
-   "id": "34d4e70afb48d0584837a3ab7db9a05ff8f283d5e04f5f66341379672f18c27a",
-   "verdict": "OPERATOR_AS_MEMBER"
-  },
-  {
-   "note": "operator asks",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "ask",
-    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "prompt": "2+2?",
-     "to": [],
-     "seed": 7
+    {
+      "note": "a key outside the roster binds m2",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "card",
+        "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "member": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+          "name": "m2",
+          "node": "n",
+          "model": {
+            "runtime": "ollama",
+            "name": "m:1",
+            "digest": "d"
+          }
+        },
+        "sig": "9976f8a1b25cc3a6c6b4c8a4bdfe42abc49eb251afc68e7bee5c4a77611fda7a501a1a89d84f541015b2b256faec094edc7089764fe119019fb5d59d71dba700"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"member\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"model\":{\"digest\":\"d\",\"name\":\"m:1\",\"runtime\":\"ollama\"},\"name\":\"m2\",\"node\":\"n\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"9976f8a1b25cc3a6c6b4c8a4bdfe42abc49eb251afc68e7bee5c4a77611fda7a501a1a89d84f541015b2b256faec094edc7089764fe119019fb5d59d71dba700\",\"type\":\"card\",\"v\":\"myc.fed/0\"}",
+      "id": "e8dba7af241f174cd9954523f50a5e66c9ef3cd056ae27bc878eecb9141a4b80",
+      "verdict": "NOT_OPERATOR"
     },
-    "sig": "44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"prompt\":\"2+2?\",\"seed\":7,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
-   "id": "9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601",
-   "verdict": "ADMITTED"
-  },
-  {
-   "note": "m1 answers",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "answer",
-    "from": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "ask": "9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601",
-     "text": "4",
-     "text_sha256": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
+    {
+      "note": "operator binds its own key",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "card",
+        "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "member": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+          "name": "o",
+          "node": "n",
+          "model": {
+            "runtime": "ollama",
+            "name": "m:1",
+            "digest": "d"
+          }
+        },
+        "sig": "48deb0b88845ac6321ccb03879665cf054241b277861394ae4b2865245a68fa776b7246f10397658af20c1cfece3c17a3b27cb6c17514c0ffd7bc9d564de9504"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"member\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"model\":{\"digest\":\"d\",\"name\":\"m:1\",\"runtime\":\"ollama\"},\"name\":\"o\",\"node\":\"n\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"48deb0b88845ac6321ccb03879665cf054241b277861394ae4b2865245a68fa776b7246f10397658af20c1cfece3c17a3b27cb6c17514c0ffd7bc9d564de9504\",\"type\":\"card\",\"v\":\"myc.fed/0\"}",
+      "id": "34d4e70afb48d0584837a3ab7db9a05ff8f283d5e04f5f66341379672f18c27a",
+      "verdict": "OPERATOR_AS_MEMBER"
     },
-    "sig": "a6ff977f5010124eb1b754d413ecfb7df6a50b97864071efac734d76043e2f5ec7bdde4914a0d861f4739899f75d24d6856dcedb4fe64645346c5f6756bd6601"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"ask\":\"9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601\",\"text\":\"4\",\"text_sha256\":\"4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a\"},\"from\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\",\"sig\":\"a6ff977f5010124eb1b754d413ecfb7df6a50b97864071efac734d76043e2f5ec7bdde4914a0d861f4739899f75d24d6856dcedb4fe64645346c5f6756bd6601\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
-   "id": "2e41d1660971c7165d7dd927cc1a27562c1a1819ab8fd293b1c00ee0c1f52e3d",
-   "verdict": "ADMITTED"
-  },
-  {
-   "note": "unbound m2 answers",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "answer",
-    "from": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "ask": "9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601",
-     "text": "5",
-     "text_sha256": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d"
+    {
+      "note": "operator asks",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "ask",
+        "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "prompt": "2+2?",
+          "to": [],
+          "seed": 7
+        },
+        "sig": "44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"prompt\":\"2+2?\",\"seed\":7,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+      "id": "9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601",
+      "verdict": "ADMITTED"
     },
-    "sig": "0ee1ff4ac23ee7573ad715d7159f9909e192e0b1da666246e256fc2713104c1aa6c199c5b20fcaf863638e3d12c210bc89bf41f3f90c09647bdbef026b148b0f"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"ask\":\"9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601\",\"text\":\"5\",\"text_sha256\":\"ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d\"},\"from\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"sig\":\"0ee1ff4ac23ee7573ad715d7159f9909e192e0b1da666246e256fc2713104c1aa6c199c5b20fcaf863638e3d12c210bc89bf41f3f90c09647bdbef026b148b0f\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
-   "id": "5b7ec25e315707cefabfc9265dc520cf9be268231739bf77e65b9e4a23e81fa4",
-   "verdict": "NOT_MEMBER"
-  },
-  {
-   "note": "m1 takes a stance on its answer",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "stance",
-    "from": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "target": "2e41d1660971c7165d7dd927cc1a27562c1a1819ab8fd293b1c00ee0c1f52e3d",
-     "stance": "agree",
-     "reason": "2+2 is 4"
+    {
+      "note": "m1 answers",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "answer",
+        "from": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "ask": "9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601",
+          "text": "4",
+          "text_sha256": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
+        },
+        "sig": "a6ff977f5010124eb1b754d413ecfb7df6a50b97864071efac734d76043e2f5ec7bdde4914a0d861f4739899f75d24d6856dcedb4fe64645346c5f6756bd6601"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"ask\":\"9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601\",\"text\":\"4\",\"text_sha256\":\"4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a\"},\"from\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\",\"sig\":\"a6ff977f5010124eb1b754d413ecfb7df6a50b97864071efac734d76043e2f5ec7bdde4914a0d861f4739899f75d24d6856dcedb4fe64645346c5f6756bd6601\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
+      "id": "2e41d1660971c7165d7dd927cc1a27562c1a1819ab8fd293b1c00ee0c1f52e3d",
+      "verdict": "ADMITTED"
     },
-    "sig": "8e3ebcd3308146386067eade6f465d03a7ec5dca7fb1f07a614d5d8b76b6ee22ddd0806bd2fc57e3e6461276ebf90cbde1bbb6dbca855edceb8e8e78c2c3040e"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"reason\":\"2+2 is 4\",\"stance\":\"agree\",\"target\":\"2e41d1660971c7165d7dd927cc1a27562c1a1819ab8fd293b1c00ee0c1f52e3d\"},\"from\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\",\"sig\":\"8e3ebcd3308146386067eade6f465d03a7ec5dca7fb1f07a614d5d8b76b6ee22ddd0806bd2fc57e3e6461276ebf90cbde1bbb6dbca855edceb8e8e78c2c3040e\",\"type\":\"stance\",\"v\":\"myc.fed/0\"}",
-   "id": "744b47b30b0f7df088e0fd86527b95531174c36d820b1d5137ded271361628cc",
-   "verdict": "ADMITTED"
-  },
-  {
-   "note": "m1 answers an ask never admitted",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "answer",
-    "from": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "ask": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-     "text": "?",
-     "text_sha256": "8a8de823d5ed3e12746a62ef169bcf372be0ca44f0a1236abc35df05d96928e1"
+    {
+      "note": "unbound m2 answers",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "answer",
+        "from": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "ask": "9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601",
+          "text": "5",
+          "text_sha256": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d"
+        },
+        "sig": "0ee1ff4ac23ee7573ad715d7159f9909e192e0b1da666246e256fc2713104c1aa6c199c5b20fcaf863638e3d12c210bc89bf41f3f90c09647bdbef026b148b0f"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"ask\":\"9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601\",\"text\":\"5\",\"text_sha256\":\"ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d\"},\"from\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"sig\":\"0ee1ff4ac23ee7573ad715d7159f9909e192e0b1da666246e256fc2713104c1aa6c199c5b20fcaf863638e3d12c210bc89bf41f3f90c09647bdbef026b148b0f\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
+      "id": "5b7ec25e315707cefabfc9265dc520cf9be268231739bf77e65b9e4a23e81fa4",
+      "verdict": "NOT_MEMBER"
     },
-    "sig": "2d6473632ca4bf7a092ecff3c33c8aa8523009a2e0da472cfa72dc64c6f11f3d8c22a5fc60bb707b1253ec3a7ad477b5c026eabf517b9206ddcf0e8e6953fb0b"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"ask\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"text\":\"?\",\"text_sha256\":\"8a8de823d5ed3e12746a62ef169bcf372be0ca44f0a1236abc35df05d96928e1\"},\"from\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\",\"sig\":\"2d6473632ca4bf7a092ecff3c33c8aa8523009a2e0da472cfa72dc64c6f11f3d8c22a5fc60bb707b1253ec3a7ad477b5c026eabf517b9206ddcf0e8e6953fb0b\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
-   "id": "eb351eb073da44ff5dffeb0c8043a220600e4d3ce6f8893f8850191c1b5e414a",
-   "verdict": "UNKNOWN_REF"
-  },
-  {
-   "note": "a stranger asks",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "ask",
-    "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "prompt": "hi",
-     "to": [],
-     "seed": 0
+    {
+      "note": "m1 takes a stance on its answer",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "stance",
+        "from": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "target": "2e41d1660971c7165d7dd927cc1a27562c1a1819ab8fd293b1c00ee0c1f52e3d",
+          "stance": "agree",
+          "reason": "2+2 is 4"
+        },
+        "sig": "8e3ebcd3308146386067eade6f465d03a7ec5dca7fb1f07a614d5d8b76b6ee22ddd0806bd2fc57e3e6461276ebf90cbde1bbb6dbca855edceb8e8e78c2c3040e"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"reason\":\"2+2 is 4\",\"stance\":\"agree\",\"target\":\"2e41d1660971c7165d7dd927cc1a27562c1a1819ab8fd293b1c00ee0c1f52e3d\"},\"from\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\",\"sig\":\"8e3ebcd3308146386067eade6f465d03a7ec5dca7fb1f07a614d5d8b76b6ee22ddd0806bd2fc57e3e6461276ebf90cbde1bbb6dbca855edceb8e8e78c2c3040e\",\"type\":\"stance\",\"v\":\"myc.fed/0\"}",
+      "id": "744b47b30b0f7df088e0fd86527b95531174c36d820b1d5137ded271361628cc",
+      "verdict": "ADMITTED"
     },
-    "sig": "6c6a98acdd8c2bde8ee6e855581d9c39486bc569fd3418ca90f52b2cad83abbea83cd9c186f2fcf83e5691a723751052d65cd882e17b918220530d218bdb520e"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"prompt\":\"hi\",\"seed\":0,\"to\":[]},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"6c6a98acdd8c2bde8ee6e855581d9c39486bc569fd3418ca90f52b2cad83abbea83cd9c186f2fcf83e5691a723751052d65cd882e17b918220530d218bdb520e\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
-   "id": "16232ad47132a6b669c91602380e1ee650f260ff05d567835fb0fca42f1a8886",
-   "verdict": "NOT_PARTY"
-  },
-  {
-   "note": "the same ask again",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "ask",
-    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "prompt": "2+2?",
-     "to": [],
-     "seed": 7
+    {
+      "note": "m1 answers an ask never admitted",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "answer",
+        "from": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "ask": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "text": "?",
+          "text_sha256": "8a8de823d5ed3e12746a62ef169bcf372be0ca44f0a1236abc35df05d96928e1"
+        },
+        "sig": "2d6473632ca4bf7a092ecff3c33c8aa8523009a2e0da472cfa72dc64c6f11f3d8c22a5fc60bb707b1253ec3a7ad477b5c026eabf517b9206ddcf0e8e6953fb0b"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"ask\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"text\":\"?\",\"text_sha256\":\"8a8de823d5ed3e12746a62ef169bcf372be0ca44f0a1236abc35df05d96928e1\"},\"from\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\",\"sig\":\"2d6473632ca4bf7a092ecff3c33c8aa8523009a2e0da472cfa72dc64c6f11f3d8c22a5fc60bb707b1253ec3a7ad477b5c026eabf517b9206ddcf0e8e6953fb0b\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
+      "id": "eb351eb073da44ff5dffeb0c8043a220600e4d3ce6f8893f8850191c1b5e414a",
+      "verdict": "UNKNOWN_REF"
     },
-    "sig": "44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"prompt\":\"2+2?\",\"seed\":7,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
-   "id": "9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601",
-   "verdict": "DUPLICATE"
-  },
-  {
-   "note": "a body byte changed after signing",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "ask",
-    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "prompt": "2+3?",
-     "to": [],
-     "seed": 7
+    {
+      "note": "a stranger asks",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "ask",
+        "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "prompt": "hi",
+          "to": [],
+          "seed": 0
+        },
+        "sig": "6c6a98acdd8c2bde8ee6e855581d9c39486bc569fd3418ca90f52b2cad83abbea83cd9c186f2fcf83e5691a723751052d65cd882e17b918220530d218bdb520e"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"prompt\":\"hi\",\"seed\":0,\"to\":[]},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"6c6a98acdd8c2bde8ee6e855581d9c39486bc569fd3418ca90f52b2cad83abbea83cd9c186f2fcf83e5691a723751052d65cd882e17b918220530d218bdb520e\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+      "id": "16232ad47132a6b669c91602380e1ee650f260ff05d567835fb0fca42f1a8886",
+      "verdict": "NOT_PARTY"
     },
-    "sig": "44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"prompt\":\"2+3?\",\"seed\":7,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
-   "id": "1fd82bafc3dc5e870b6f52212dc188d64648978adb1b38a35720375a5fc4be39",
-   "verdict": "BAD_SIGNATURE"
-  },
-  {
-   "note": "a float in the body",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "ask",
-    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "prompt": "2+2?",
-     "to": [],
-     "seed": 1.5
+    {
+      "note": "the same ask again",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "ask",
+        "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "prompt": "2+2?",
+          "to": [],
+          "seed": 7
+        },
+        "sig": "44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"prompt\":\"2+2?\",\"seed\":7,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+      "id": "9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601",
+      "verdict": "DUPLICATE"
     },
-    "sig": "44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601"
-   },
-   "canonical": "",
-   "id": "",
-   "verdict": "SHAPE"
-  },
-  {
-   "note": "operator revokes m1",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "revoke",
-    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "member": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f"
+    {
+      "note": "a body byte changed after signing",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "ask",
+        "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "prompt": "2+3?",
+          "to": [],
+          "seed": 7
+        },
+        "sig": "44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"prompt\":\"2+3?\",\"seed\":7,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+      "id": "1fd82bafc3dc5e870b6f52212dc188d64648978adb1b38a35720375a5fc4be39",
+      "verdict": "BAD_SIGNATURE"
     },
-    "sig": "a8538542d7fb1a533fac8391fa711b10fe00afc1d94bfce44a78d2079ec63210421670d7b108090d56c227a77cee4e61f3c26c19620f5f3c58af512fc721e704"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"member\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"a8538542d7fb1a533fac8391fa711b10fe00afc1d94bfce44a78d2079ec63210421670d7b108090d56c227a77cee4e61f3c26c19620f5f3c58af512fc721e704\",\"type\":\"revoke\",\"v\":\"myc.fed/0\"}",
-   "id": "91c43bdd78c3d7d64a3f6c8a3ce99efc6c17dd65376ecc9782f5c2a24116f8d1",
-   "verdict": "ADMITTED"
-  },
-  {
-   "note": "revoked m1 answers",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "answer",
-    "from": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f",
-    "at": "2026-12-11T00:00:00Z",
-    "body": {
-     "ask": "9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601",
-     "text": "four",
-     "text_sha256": "04efaf080f5a3e74e1c29d1ca6a48569382cbbcd324e8d59d2b83ef21c039f00"
+    {
+      "note": "a float in the body",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "ask",
+        "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "prompt": "2+2?",
+          "to": [],
+          "seed": 1.5
+        },
+        "sig": "44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601"
+      },
+      "canonical": "",
+      "id": "",
+      "verdict": "SHAPE"
     },
-    "sig": "e1a0fc32c36ae08c73f4d5abbe1622b56eb1179e9ce03404e43e03110dbd1996f005d4f1bf3656f6891814a9b62a847275b803b37e3633915ac2c7aef155920d"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"ask\":\"9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601\",\"text\":\"four\",\"text_sha256\":\"04efaf080f5a3e74e1c29d1ca6a48569382cbbcd324e8d59d2b83ef21c039f00\"},\"from\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\",\"sig\":\"e1a0fc32c36ae08c73f4d5abbe1622b56eb1179e9ce03404e43e03110dbd1996f005d4f1bf3656f6891814a9b62a847275b803b37e3633915ac2c7aef155920d\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
-   "id": "27b15a9f1ece25ffb675394d604385617773ca7511f70cd76ed1d76ab4d63f99",
-   "verdict": "NOT_MEMBER"
-  },
-  {
-   "note": "operator binds revoked m1 again",
-   "envelope": {
-    "v": "myc.fed/0",
-    "type": "card",
-    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
-    "at": "2026-12-11T00:00:01Z",
-    "body": {
-     "member": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f",
-     "name": "m1b",
-     "node": "n",
-     "model": {
-      "runtime": "ollama",
-      "name": "m:1",
-      "digest": "d"
-     }
+    {
+      "note": "operator revokes m1",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "revoke",
+        "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "member": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f"
+        },
+        "sig": "a8538542d7fb1a533fac8391fa711b10fe00afc1d94bfce44a78d2079ec63210421670d7b108090d56c227a77cee4e61f3c26c19620f5f3c58af512fc721e704"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"member\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"a8538542d7fb1a533fac8391fa711b10fe00afc1d94bfce44a78d2079ec63210421670d7b108090d56c227a77cee4e61f3c26c19620f5f3c58af512fc721e704\",\"type\":\"revoke\",\"v\":\"myc.fed/0\"}",
+      "id": "91c43bdd78c3d7d64a3f6c8a3ce99efc6c17dd65376ecc9782f5c2a24116f8d1",
+      "verdict": "ADMITTED"
     },
-    "sig": "c607130170d129818db5390096c9174dc0043dbfa25eeca5a4a5dfa37bc9ba9268679493efd0adbc148d929eac09fb8387318aa8298b7bf238d1dfb82fa8be0d"
-   },
-   "canonical": "{\"at\":\"2026-12-11T00:00:01Z\",\"body\":{\"member\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\",\"model\":{\"digest\":\"d\",\"name\":\"m:1\",\"runtime\":\"ollama\"},\"name\":\"m1b\",\"node\":\"n\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"c607130170d129818db5390096c9174dc0043dbfa25eeca5a4a5dfa37bc9ba9268679493efd0adbc148d929eac09fb8387318aa8298b7bf238d1dfb82fa8be0d\",\"type\":\"card\",\"v\":\"myc.fed/0\"}",
-   "id": "4f67e49e05e2ee7bee9171088f74306a302d9f607581ad24e23923f8496ce3a6",
-   "verdict": "REVOKED"
-  }
- ]
+    {
+      "note": "revoked m1 answers",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "answer",
+        "from": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "ask": "9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601",
+          "text": "four",
+          "text_sha256": "04efaf080f5a3e74e1c29d1ca6a48569382cbbcd324e8d59d2b83ef21c039f00"
+        },
+        "sig": "e1a0fc32c36ae08c73f4d5abbe1622b56eb1179e9ce03404e43e03110dbd1996f005d4f1bf3656f6891814a9b62a847275b803b37e3633915ac2c7aef155920d"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"ask\":\"9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601\",\"text\":\"four\",\"text_sha256\":\"04efaf080f5a3e74e1c29d1ca6a48569382cbbcd324e8d59d2b83ef21c039f00\"},\"from\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\",\"sig\":\"e1a0fc32c36ae08c73f4d5abbe1622b56eb1179e9ce03404e43e03110dbd1996f005d4f1bf3656f6891814a9b62a847275b803b37e3633915ac2c7aef155920d\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
+      "id": "27b15a9f1ece25ffb675394d604385617773ca7511f70cd76ed1d76ab4d63f99",
+      "verdict": "NOT_MEMBER"
+    },
+    {
+      "note": "operator binds revoked m1 again",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "card",
+        "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+        "at": "2026-12-11T00:00:01Z",
+        "body": {
+          "member": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f",
+          "name": "m1b",
+          "node": "n",
+          "model": {
+            "runtime": "ollama",
+            "name": "m:1",
+            "digest": "d"
+          }
+        },
+        "sig": "c607130170d129818db5390096c9174dc0043dbfa25eeca5a4a5dfa37bc9ba9268679493efd0adbc148d929eac09fb8387318aa8298b7bf238d1dfb82fa8be0d"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:01Z\",\"body\":{\"member\":\"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f\",\"model\":{\"digest\":\"d\",\"name\":\"m:1\",\"runtime\":\"ollama\"},\"name\":\"m1b\",\"node\":\"n\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"c607130170d129818db5390096c9174dc0043dbfa25eeca5a4a5dfa37bc9ba9268679493efd0adbc148d929eac09fb8387318aa8298b7bf238d1dfb82fa8be0d\",\"type\":\"card\",\"v\":\"myc.fed/0\"}",
+      "id": "4f67e49e05e2ee7bee9171088f74306a302d9f607581ad24e23923f8496ce3a6",
+      "verdict": "REVOKED"
+    },
+    {
+      "note": "operator binds m2",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "card",
+        "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "member": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+          "name": "m2",
+          "node": "n",
+          "model": {
+            "runtime": "ollama",
+            "name": "m:1",
+            "digest": "d"
+          }
+        },
+        "sig": "5ec1de8fca5dec595ac08baa2823ce47dd0c526b46e8d3649b3baed358bf6b97fa8e53e1f36d55d556ad9fbb165179829c80f0484426e1fa3d59b5be0c0a2409"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"member\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"model\":{\"digest\":\"d\",\"name\":\"m:1\",\"runtime\":\"ollama\"},\"name\":\"m2\",\"node\":\"n\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"5ec1de8fca5dec595ac08baa2823ce47dd0c526b46e8d3649b3baed358bf6b97fa8e53e1f36d55d556ad9fbb165179829c80f0484426e1fa3d59b5be0c0a2409\",\"type\":\"card\",\"v\":\"myc.fed/0\"}",
+      "id": "ce23465f118da7076f3b4c083a3f5a5517ff5b733746147711a3f4caa2cfa5ef",
+      "verdict": "ADMITTED"
+    },
+    {
+      "note": "operator asks a checkable question",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "ask",
+        "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "prompt": "How many r are in 'strawberry'? (and in 'berry'?)",
+          "to": [],
+          "seed": 1
+        },
+        "sig": "0b629244b8f2748f91782094357b528fe51e5181cad933640a04f0cab9e342557b48959eb2ea9d0c02935d65809813a3c68ba4134a1be11ff55cad629a98310f"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"prompt\":\"How many r are in 'strawberry'? (and in 'berry'?)\",\"seed\":1,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"0b629244b8f2748f91782094357b528fe51e5181cad933640a04f0cab9e342557b48959eb2ea9d0c02935d65809813a3c68ba4134a1be11ff55cad629a98310f\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+      "id": "a0ff397d16d53a8f26d78042339c9c2afb7a1befde77da751f1afa2277c9b0cf",
+      "verdict": "ADMITTED"
+    },
+    {
+      "note": "m2 answers it wrongly",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "answer",
+        "from": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "ask": "a0ff397d16d53a8f26d78042339c9c2afb7a1befde77da751f1afa2277c9b0cf",
+          "text": "There are 2 r in it.",
+          "text_sha256": "87c4fda107216016d27ee2dfd273915fed4eac8b1e37040ffb8f4c0ce361ee5a"
+        },
+        "sig": "353760e9972078f5c4f39f78fec88623fe2b20b676ec4b6bb646c955d83495013a9b641664c9cc4018eeabe42a97033f54ea4d426cf2622bfa97d0d77c02c103"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"ask\":\"a0ff397d16d53a8f26d78042339c9c2afb7a1befde77da751f1afa2277c9b0cf\",\"text\":\"There are 2 r in it.\",\"text_sha256\":\"87c4fda107216016d27ee2dfd273915fed4eac8b1e37040ffb8f4c0ce361ee5a\"},\"from\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"sig\":\"353760e9972078f5c4f39f78fec88623fe2b20b676ec4b6bb646c955d83495013a9b641664c9cc4018eeabe42a97033f54ea4d426cf2622bfa97d0d77c02c103\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
+      "id": "f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7",
+      "verdict": "ADMITTED"
+    },
+    {
+      "note": "a stranger's challenge the replayer reproduces",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "challenge",
+        "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "target": "f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7",
+          "quote": "2 r",
+          "claimed": 2,
+          "check": {
+            "op": "count",
+            "text": "strawberry",
+            "needle": "r"
+          },
+          "expect": 3
+        },
+        "sig": "2002cf2caa3f10c9278c2baf3f863e504e401ced8e7bffcb61702171e4e72f8c474e5135e2fc480dda6a6413b9fe4e2dbe69bb7e3f4e1380677498a77510c008"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":2,\"expect\":3,\"quote\":\"2 r\",\"target\":\"f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"2002cf2caa3f10c9278c2baf3f863e504e401ced8e7bffcb61702171e4e72f8c474e5135e2fc480dda6a6413b9fe4e2dbe69bb7e3f4e1380677498a77510c008\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+      "id": "0c19e517247ca4820bb0b34ec25b435ea7368ec92d871e868319897e20720725",
+      "verdict": "ADMITTED"
+    },
+    {
+      "note": "a challenge whose check does not give its expect",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "challenge",
+        "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "target": "f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7",
+          "quote": "2 r",
+          "claimed": 2,
+          "check": {
+            "op": "count",
+            "text": "strawberry",
+            "needle": "r"
+          },
+          "expect": 4
+        },
+        "sig": "ddd6b37cd4999547c255cd19008c089174569c94625021b8edf64b79f0ae7c9ac3bf2b76c6d5b5d34ee3fc8350232d84beec80ce0f33d4ec0f1ac1cf4c276703"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":2,\"expect\":4,\"quote\":\"2 r\",\"target\":\"f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"ddd6b37cd4999547c255cd19008c089174569c94625021b8edf64b79f0ae7c9ac3bf2b76c6d5b5d34ee3fc8350232d84beec80ce0f33d4ec0f1ac1cf4c276703\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+      "id": "121bfb80b33354d059daeb8c800988b9cafa6d3af7e0df2d6ae83c79ec1c6f95",
+      "verdict": "NOT_REPRODUCED"
+    },
+    {
+      "note": "a challenge quoting text the answer does not contain",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "challenge",
+        "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "target": "f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7",
+          "quote": "3 r",
+          "claimed": 2,
+          "check": {
+            "op": "count",
+            "text": "strawberry",
+            "needle": "r"
+          },
+          "expect": 3
+        },
+        "sig": "a9b0bf4079282cf7dbfb2b0bf512078d73880204b7f728c4047e8fec0d979c68068057af75ecea5e31f790951251d14529122eb82e9962435bd75c5cf750ef00"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":2,\"expect\":3,\"quote\":\"3 r\",\"target\":\"f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"a9b0bf4079282cf7dbfb2b0bf512078d73880204b7f728c4047e8fec0d979c68068057af75ecea5e31f790951251d14529122eb82e9962435bd75c5cf750ef00\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+      "id": "b25d27e8eb987865ce2de963c8acbb42f7052bccb0ef6f55166ec23c9114fb60",
+      "verdict": "QUOTE_ABSENT"
+    },
+    {
+      "note": "a challenge whose quote does not state the claimed number",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "challenge",
+        "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "target": "f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7",
+          "quote": "2 r",
+          "claimed": 5,
+          "check": {
+            "op": "count",
+            "text": "strawberry",
+            "needle": "r"
+          },
+          "expect": 3
+        },
+        "sig": "01b687afe1f5963fa58ba1f4834ac52fb15d0c2d7df4c8b5dda6b502ffea6b765e1a3c3699b7a4edf0b5203139b307753958c18020a888b20df87e2c0fd20605"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":5,\"expect\":3,\"quote\":\"2 r\",\"target\":\"f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"01b687afe1f5963fa58ba1f4834ac52fb15d0c2d7df4c8b5dda6b502ffea6b765e1a3c3699b7a4edf0b5203139b307753958c18020a888b20df87e2c0fd20605\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+      "id": "0fdd2bdb11b274357d1fcc8e5d4628215bbf420e9319262483f5bd592bb21087",
+      "verdict": "CLAIM_NOT_QUOTED"
+    },
+    {
+      "note": "a challenge whose check reads text not in the question",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "challenge",
+        "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "target": "f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7",
+          "quote": "2 r",
+          "claimed": 2,
+          "check": {
+            "op": "count",
+            "text": "rrr",
+            "needle": "r"
+          },
+          "expect": 3
+        },
+        "sig": "769bc9c947d6cd970a9eb3128815238452d42426f1ce72278cd54862774883c6bd5fa3e85f4262d46ddf2dbdbbbd0a1df6dfd9782f44b520f5d80d9ad6c9c10c"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"rrr\"},\"claimed\":2,\"expect\":3,\"quote\":\"2 r\",\"target\":\"f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"769bc9c947d6cd970a9eb3128815238452d42426f1ce72278cd54862774883c6bd5fa3e85f4262d46ddf2dbdbbbd0a1df6dfd9782f44b520f5d80d9ad6c9c10c\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+      "id": "a5d9c8df4764f436697b89c927a2332e9df785d4cf14beedef425782f1bf9b43",
+      "verdict": "CHECK_NOT_IN_ASK"
+    },
+    {
+      "note": "a challenge whose check agrees with the answer",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "challenge",
+        "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "target": "f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7",
+          "quote": "2 r",
+          "claimed": 2,
+          "check": {
+            "op": "count",
+            "text": "berry",
+            "needle": "r"
+          },
+          "expect": 2
+        },
+        "sig": "8028f36ca8c22e00661906e4917f3f990cdcfeb9e2c36f5d5dff251243d3a18dd64ed3f6243c6ae07423bc52a3200d8d1894eef7c4ecd987b3a03964b5e12c00"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"berry\"},\"claimed\":2,\"expect\":2,\"quote\":\"2 r\",\"target\":\"f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"8028f36ca8c22e00661906e4917f3f990cdcfeb9e2c36f5d5dff251243d3a18dd64ed3f6243c6ae07423bc52a3200d8d1894eef7c4ecd987b3a03964b5e12c00\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+      "id": "07ac51e3071370899774dd7a2764584682f576993c28f0272d87e7f430750bcd",
+      "verdict": "NO_CONTRADICTION"
+    },
+    {
+      "note": "a challenge of an ask, not an answer",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "challenge",
+        "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "target": "a0ff397d16d53a8f26d78042339c9c2afb7a1befde77da751f1afa2277c9b0cf",
+          "quote": "2 r",
+          "claimed": 2,
+          "check": {
+            "op": "count",
+            "text": "strawberry",
+            "needle": "r"
+          },
+          "expect": 3
+        },
+        "sig": "acb50ee838766c3ad8d8451b6b93b92c6728312247dc3d22d2d1977b70d46f101d0eb986e5978d1eb59fd0d679cc6957dbbfca807f64529df02520ccec609c09"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":2,\"expect\":3,\"quote\":\"2 r\",\"target\":\"a0ff397d16d53a8f26d78042339c9c2afb7a1befde77da751f1afa2277c9b0cf\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"acb50ee838766c3ad8d8451b6b93b92c6728312247dc3d22d2d1977b70d46f101d0eb986e5978d1eb59fd0d679cc6957dbbfca807f64529df02520ccec609c09\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+      "id": "e712f30d548397518387b34e5a9fd4a2c96e2f58071dbc1943f9e4133b7b33f6",
+      "verdict": "NOT_ANSWER"
+    },
+    {
+      "note": "a challenge of an envelope never admitted",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "challenge",
+        "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "target": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "quote": "2 r",
+          "claimed": 2,
+          "check": {
+            "op": "count",
+            "text": "strawberry",
+            "needle": "r"
+          },
+          "expect": 3
+        },
+        "sig": "4131bd14f36c24298ac247f8e8ef0176b68bcf093da7b18d89e770dd3bb99c2b5f69ebe5a6735e42202cd67f461f393c2a5b0fdbf759109eefb5ac730018300c"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":2,\"expect\":3,\"quote\":\"2 r\",\"target\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"4131bd14f36c24298ac247f8e8ef0176b68bcf093da7b18d89e770dd3bb99c2b5f69ebe5a6735e42202cd67f461f393c2a5b0fdbf759109eefb5ac730018300c\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+      "id": "70a6bc9535cd407fc6e5b92ce29883e558ef1ab0a8001f324c872309a907c1bb",
+      "verdict": "UNKNOWN_REF"
+    },
+    {
+      "note": "a stranger takes a stance",
+      "envelope": {
+        "v": "myc.fed/0",
+        "type": "stance",
+        "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+        "at": "2026-12-11T00:00:00Z",
+        "body": {
+          "target": "f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7",
+          "stance": "disagree",
+          "reason": "it is 3"
+        },
+        "sig": "46e7f8219cc2d9c15a003093536ef3e8807c42016cc130e98984a4fb87ea75d3afe9f20b21592237e13805172481ed45a280077f0b5111d1643c98c8c3cd140a"
+      },
+      "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"reason\":\"it is 3\",\"stance\":\"disagree\",\"target\":\"f7886c9305fa14d36aaada386327b709694eef4812c669bbf68bf1b00f51a7e7\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"46e7f8219cc2d9c15a003093536ef3e8807c42016cc130e98984a4fb87ea75d3afe9f20b21592237e13805172481ed45a280077f0b5111d1643c98c8c3cd140a\",\"type\":\"stance\",\"v\":\"myc.fed/0\"}",
+      "id": "337a32665b30ffef045cc49414a7c3bc58ad8ba5e3fe6d15ec0fe6a152a14ceb",
+      "verdict": "NOT_PARTY"
+    }
+  ]
 }

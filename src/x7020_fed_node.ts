@@ -261,6 +261,7 @@ export interface View {
   asks: { id: string; env: Envelope }[];
   answers: Map<string, { id: string; env: Envelope }[]>; // by ask id
   stances: Map<string, { id: string; env: Envelope }[]>; // by target id
+  challenges: Map<string, { id: string; env: Envelope }[]>; // by answer id
   rejected: number;
 }
 
@@ -272,6 +273,7 @@ export async function view(roster: Roster, log: Envelope[]): Promise<View> {
     asks: [],
     answers: new Map(),
     stances: new Map(),
+    challenges: new Map(),
     rejected: r.rejected.length,
   };
   for (const { id, env } of r.admitted) {
@@ -287,6 +289,12 @@ export async function view(roster: Roster, log: Envelope[]): Promise<View> {
         env,
       }]);
     }
+    if (env.type === "challenge") {
+      v.challenges.set(b.target, [...(v.challenges.get(b.target) ?? []), {
+        id,
+        env,
+      }]);
+    }
   }
   return v;
 }
@@ -295,7 +303,7 @@ export function memberName(v: View, pub: string, roster: Roster): string {
   const m = v.members.get(pub);
   if (m) return m.name;
   const o = roster.operators.find((o) => o.key === pub);
-  return o ? `operator:${o.name}` : pub.slice(0, 12);
+  return o ? `operator:${o.name}` : `key:${pub.slice(0, 12)}`;
 }
 
 // ---- the node loop ------------------------------------------------------

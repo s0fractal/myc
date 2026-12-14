@@ -5,6 +5,7 @@
 import SNAPSHOT from "./snapshot.gen.json" with { type: "json" };
 import APP_JS_RAW from "./app.client.js" with { type: "text" };
 import VERIFY_JS from "./verify.client.js" with { type: "text" };
+import SKILL_MD from "./skill.md" with { type: "text" };
 import { verifyCommitment } from "../../src/verify_core.ts";
 import FED_ROSTER from "../../protocols/fed/roster.json" with { type: "json" };
 import {
@@ -1207,6 +1208,16 @@ export default {
         `myc.fed/0 specification: ${FED_SPEC_URL}\n`,
       );
       if (r) return r;
+    }
+    if (url.pathname === "/skill.md") {
+      // How any agent signs and sends a challenge (protocols/fed/SPEC.md §5).
+      return new Response(SKILL_MD, {
+        headers: {
+          "content-type": "text/markdown; charset=utf-8",
+          "access-control-allow-origin": "*",
+          "cache-control": "public, max-age=300",
+        },
+      });
     }
     if (url.pathname === "/publish" && request.method === "POST") {
       return await handlePublish(request, env);
