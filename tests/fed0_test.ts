@@ -28,6 +28,13 @@ import {
   replay,
   type Roster,
 } from "../src/x7010_fed_hub.ts";
+import { type Hub } from "../src/x7020_fed_node.ts";
+import {
+  buildWarrantExport,
+  mirrorDiff,
+  mirrorSync,
+  warrantRecordId,
+} from "../src/x7040_fed_warrant.ts";
 
 const VECTORS = new URL("./vectors/fed0.json", import.meta.url);
 const failures: string[] = [];
@@ -435,6 +442,175 @@ async function cases(): Promise<void> {
       committed.log.map((x: { verdict: string }) => x.verdict).join(",")
     } got ${replayed.join(",")}`,
   );
+
+  // --- warrant export & bidirectional mirror ---------------------------
+  {
+    const askId = await envelopeId(s.ask);
+    const ansId = await envelopeId(s.ans);
+    const stance = await sign(
+      s.op,
+      "stance",
+      { target: ansId, stance: "agree", reason: "ok" },
+      AT,
+    );
+    const ask2 = await sign(
+      s.op,
+      "ask",
+      { prompt: "3+3?", to: [], seed: 2 },
+      AT,
+    );
+    const badEnv = await sign(
+      s.stranger,
+      "ask",
+      { prompt: "forged", to: [], seed: 3 },
+      AT,
+    );
+    const roundLog: Envelope[] = [s.card, s.ask, ask2, s.ans, stance, badEnv];
+    const exp = await buildWarrantExport(s.roster, roundLog, {
+      exporterKey: s.op,
+      actorName: "op",
+      askId,
+    });
+    const parsed = exp.lines.map((l) =>
+      JSON.parse(l) as {
+        record: {
+          warrant: string;
+          kind: string;
+          prev: string | null;
+          schema: string | null;
+          refs: string[];
+          body: Record<string, unknown>;
+        };
+        sig: { key: string; ed25519: string };
+      }
+    );
+    // Chain prev must stay intact in emission order
+    let prevOk = true;
+    for (let i = 0; i < parsed.length; i++) {
+      if (i === 0 && parsed[i].record.prev !== null) prevOk = false;
+      if (i > 0) {
+        const expectedPrev = await warrantRecordId(
+          parsed[i - 1].record as Parameters<typeof warrantRecordId>[0],
+        );
+        if (parsed[i].record.prev !== expectedPrev) prevOk = false;
+      }
+    }
+    const entities = parsed.filter((x) => x.record.kind === "entity");
+    const exportedIds = entities.map((x) => String(x.record.body.envelope_id));
+    const ask2Id = await envelopeId(ask2);
+    const ansRec = entities.find((x) => x.record.schema === "fed-answer@1");
+    const askRec = entities.find((x) => x.record.schema === "fed-ask@1");
+    const askRecId = askRec
+      ? await warrantRecordId(
+        askRec.record as Parameters<typeof warrantRecordId>[0],
+      )
+      : "";
+    const opPubKey = await crypto.subtle.importKey(
+      "raw",
+      fromHex(s.op.pub) as BufferSource,
+      { name: "Ed25519" },
+      false,
+      ["verify"],
+    );
+    const sigDomain = new TextEncoder().encode("warrant-sig-v3:");
+    let sigsOk = true;
+    for (const p of parsed) {
+      if (p.sig.ed25519.length !== 128 || p.sig.key.length !== 64) {
+        sigsOk = false;
+        break;
+      }
+      const rid = await warrantRecordId(
+        p.record as Parameters<typeof warrantRecordId>[0],
+      );
+      const ridBytes = fromHex(rid);
+      const msg = new Uint8Array(sigDomain.length + ridBytes.length);
+      msg.set(sigDomain, 0);
+      msg.set(ridBytes, sigDomain.length);
+      const ok = await crypto.subtle.verify(
+        "Ed25519",
+        opPubKey,
+        fromHex(p.sig.ed25519) as BufferSource,
+        msg as BufferSource,
+      );
+      if (!ok) sigsOk = false;
+    }
+    check(
+      "EXPORT-ROUND",
+      exp.summary.exported === 4 &&
+        exp.summary.skipped_rejected === 1 &&
+        exp.summary.blobs === 4 &&
+        exportedIds.includes(await envelopeId(s.card)) &&
+        !exportedIds.includes(ask2Id) &&
+        !(await sha256Hex(canonical(badEnv)) in Object.fromEntries(
+          [...exp.blobs.keys()].map((k) => [k, true]),
+        )) &&
+        prevOk &&
+        !!ansRec &&
+        ansRec.record.body.ask === askRecId &&
+        ansRec.record.refs.includes(askRecId) &&
+        sigsOk,
+      JSON.stringify(exp.summary),
+    );
+  }
+  {
+    const ask2 = await sign(
+      s.op,
+      "ask",
+      { prompt: "3+3?", to: [], seed: 2 },
+      AT,
+    );
+    const ask3 = await sign(
+      s.op,
+      "ask",
+      { prompt: "4+4?", to: [], seed: 3 },
+      AT,
+    );
+    const askId2 = await envelopeId(ask2);
+    const askId3 = await envelopeId(ask3);
+    const mkHub = (initial: Envelope[], label: string): Hub => {
+      const data: Envelope[] = [...initial];
+      return {
+        label,
+        log: () => Promise.resolve([...data]),
+        post: async (env) => {
+          const r = await replay(s.roster, [...data, env]);
+          const id = await envelopeId(env);
+          if (r.admitted.some((x) => x.id === id)) {
+            data.push(env);
+            return { ok: true, id, problems: [] };
+          }
+          return { ok: false, id, problems: ["REFUSED"] };
+        },
+      };
+    };
+    const hA = mkHub([s.card, s.ask, ask2], "A");
+    const hB = mkHub([s.card, s.ask, ask3], "B");
+    const d0 = await mirrorDiff(await hA.log(), await hB.log(), s.roster);
+    const dry = await mirrorSync(hA, hB, s.roster, {
+      dryRun: true,
+      both: true,
+    });
+    const dryLenA = (await hA.log()).length;
+    const dryLenB = (await hB.log()).length;
+    const synced = await mirrorSync(hA, hB, s.roster, { both: true });
+    const d1 = await mirrorDiff(await hA.log(), await hB.log(), s.roster);
+    check(
+      "MIRROR-DIFF",
+      d0.diff.only_in_source.length === 1 &&
+        d0.diff.only_in_source[0] === askId2 &&
+        d0.diff.only_in_target.length === 1 &&
+        d0.diff.only_in_target[0] === askId3 &&
+        dry.dry_run &&
+        dryLenA === 3 &&
+        dryLenB === 3 &&
+        synced.pushed_to_target.ADMITTED === 1 &&
+        synced.pulled_to_source.ADMITTED === 1 &&
+        d1.diff.only_in_source.length === 0 &&
+        d1.diff.only_in_target.length === 0 &&
+        d1.diff.shared.length === 4,
+      JSON.stringify({ d0: d0.diff, d1: d1.diff }),
+    );
+  }
 }
 
 Deno.test("myc.fed/0 conformance", async () => {

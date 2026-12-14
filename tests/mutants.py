@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 COPY = ROOT / "build" / "mutants"
 T = "tests/fed0_test.ts"
-ENV, HUB = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts"
+ENV, HUB, WAR = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts", "src/x7040_fed_warrant.ts"
 
 # (id, file, find, replace, test, cases)
 MUTANTS = [
@@ -54,6 +54,18 @@ MUTANTS = [
      T, ["STANCE-ROLE"]),
     ("FM22", HUB, "      duplicates++;\n      continue;", "      continue;", T, ["REPLAY-DUP"]),
     ("FM23", HUB, '"DUPLICATE") ? 409 : 403)', '"DUPLICATE") ? 403 : 403)', T, ["HTTP-CODES"]),
+    ("FM24", WAR, 'const WARRANT_SIG_DOMAIN = new TextEncoder().encode("warrant-sig-v3:");',
+     'const WARRANT_SIG_DOMAIN = new TextEncoder().encode("warrant-sig-v1:");', T, ["EXPORT-ROUND"]),
+    ("FM25", WAR, "    prev = signed.id;\n    idToRecord.set(item.id, signed.id);",
+     "    idToRecord.set(item.id, signed.id);", T, ["EXPORT-ROUND"]),
+    ("FM26", WAR, '    case "answer": {\n      const askRec = idToRecord.get(String(b.ask ?? ""));',
+     '    case "answer": {\n      const askRec = String(b.ask ?? "");', T, ["EXPORT-ROUND"]),
+    ("FM27", WAR, '    (item.env.type === "card" || item.env.type === "revoke") &&\n      parties.has(String(b.member ?? ""))',
+     "    false", T, ["EXPORT-ROUND"]),
+    ("FM28", WAR, "  const onlyInTarget = [...dstSet].filter((id) => !srcSet.has(id)).sort();",
+     "  const onlyInTarget: string[] = [];", T, ["MIRROR-DIFF"]),
+    ("FM29", WAR, "  const pushed = dryRun\n    ? {}\n    : await postMissing(srcAdmitted, new Set(diff.only_in_source), dstHub);",
+     "  const pushed = await postMissing(srcAdmitted, new Set(diff.only_in_source), dstHub);", T, ["MIRROR-DIFF"]),
 ]
 
 
