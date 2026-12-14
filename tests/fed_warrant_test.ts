@@ -2,7 +2,7 @@
 // myc.fed/0 envelopes and verifying it with the real `warrant status` engine,
 // plus `fed` CLI export-warrant and mirror --diff/--both end-to-end.
 
-import { assertEquals } from "jsr:@std/assert@1.0.13";
+import { assertEquals } from "jsr:@std/assert@1";
 import { join } from "jsr:@std/path@1.1.4";
 import {
   envelopeId,
