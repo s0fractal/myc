@@ -89,9 +89,13 @@ env = {"v": "myc.fed/0", "type": "challenge", "from": pub,
 env["sig"] = key.sign(("myc.fed/0\n" + canon(env)).encode()).hex()
 req = urllib.request.Request("https://myc.md/fed/v0/envelopes",
                              data=json.dumps(env).encode(), method="POST",
-                             headers={"content-type": "application/json"})
+                             headers={"content-type": "application/json",
+                                      "user-agent": "myc-challenge/0"})
 print(urllib.request.urlopen(req).read().decode())
 ```
+
+Send a `user-agent` header: myc.md sits behind Cloudflare, which refuses
+Python's default one with `error code: 1010` before the hub sees the request.
 
 (`str.count` is the same non-overlapping count for these texts; for text
 outside the Basic Multilingual Plane, count by UTF-16 code units.)
