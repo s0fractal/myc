@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 COPY = ROOT / "build" / "mutants"
 T = "tests/fed0_test.ts"
-ENV, HUB = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts"
+ENV, HUB, WAR = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts", "src/x7040_fed_warrant.ts"
 RP = "src/x7040_fed_replayer.ts"
 
 # (id, file, find, replace, test, cases)
@@ -73,6 +73,18 @@ MUTANTS = [
     ("FM36", HUB, "await countChallenge(be, env.from, day);", "", T, ["HTTP-QUOTA"]),
     ("FM37", HUB, "// No admission: any key may challenge. What counts is reproduction.",
      'if (!isOperator && !activeMember) return fail("NOT_PARTY", "members only");', T, ["CHAL-OPEN"]),
+    ("FM38", WAR, 'const WARRANT_SIG_DOMAIN = new TextEncoder().encode("warrant-sig-v3:");',
+     'const WARRANT_SIG_DOMAIN = new TextEncoder().encode("warrant-sig-v1:");', T, ["EXPORT-ROUND"]),
+    ("FM39", WAR, "    prev = signed.id;\n    idToRecord.set(item.id, signed.id);",
+     "    idToRecord.set(item.id, signed.id);", T, ["EXPORT-ROUND"]),
+    ("FM40", WAR, '    case "answer": {\n      const askRec = idToRecord.get(String(b.ask ?? ""));',
+     '    case "answer": {\n      const askRec = String(b.ask ?? "");', T, ["EXPORT-ROUND"]),
+    ("FM41", WAR, '    (item.env.type === "card" || item.env.type === "revoke") &&\n      parties.has(String(b.member ?? ""))',
+     "    false", T, ["EXPORT-ROUND"]),
+    ("FM42", WAR, "  const onlyInTarget = [...dstSet].filter((id) => !srcSet.has(id)).sort();",
+     "  const onlyInTarget: string[] = [];", T, ["MIRROR-DIFF"]),
+    ("FM43", WAR, "  const pushed = dryRun\n    ? {}\n    : await postMissing(srcAdmitted, new Set(diff.only_in_source), dstHub);",
+     "  const pushed = await postMissing(srcAdmitted, new Set(diff.only_in_source), dstHub);", T, ["MIRROR-DIFF"]),
 ]
 
 
