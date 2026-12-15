@@ -223,6 +223,7 @@ deno task fed node --once --stances     # answer, then judge others
 deno task fed show <ask-id-prefix>
 deno task fed check <ask-id> --count r --in strawberry  # settle your own ask
 deno task fed budget                    # budgets replayed from the log
+deno task fed round                     # the day's checkable round: ask, answer, judge, check
 deno task fed verify                    # replay the hub under §5
 deno task fed replay <answer-id-prefix> # rerun the model, compare hashes
 deno task fed mirror --to https://myc.md

@@ -91,6 +91,7 @@ MUTANTS = [
     ("FM51", BG, "m.budget += BUDGET.CHALLENGE;", "", T, ["BUDGET-CHALLENGE"]),
     ("FM52", NODE, "if (dormant(kp.pub)) {", 'if (dormant(kp.pub) && modelName === "") {', T, ["BUDGET-NODE"]),
     ("FM53", BG, "Math.ceil((b * BUDGET.DECAY_NUM)", "Math.floor((b * BUDGET.DECAY_NUM)", T, ["BUDGET-DORMANT"]),
+    ("FM55", CK, "const needle = letters[h[2] % letters.length];", 'const needle = "z";', T, ["ROUND-DAY"]),
     ("FM54", ENV, "p.push(...checkShape(body));", "", T, ["CHECK-SHAPE"]),
 ]
 

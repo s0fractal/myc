@@ -7,6 +7,7 @@ import { parseArgs } from "jsr:@std/cli@1.0.17/parse-args";
 import { canonical, type Json, sha256Hex, sign } from "./x7000_fed_envelope.ts";
 import {
   answerVerdict,
+  dailyQuestion,
   reproduceCheck,
   stanceScore,
 } from "./x7050_fed_check.ts";
@@ -45,6 +46,10 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   fed check ASK_ID --count NEEDLE --in TEXT [--dry-run]
                                 settle your own ask: the hub reruns count(NEEDLE
                                 in TEXT), TEXT verbatim from the question
+  fed round [--day YYYY-MM-DD] [--no-node]
+                                a day's round: ask the day's checkable question
+                                (derived from the day), answer and judge with
+                                local members, then post its check
   fed budget [--as-of YYYY-MM-DD] [--json]
                                 every member's budget, replayed from the log
   fed verify                    replay the hub log under the roster rule
@@ -88,8 +93,9 @@ export async function main(argv: string[]): Promise<void> {
       "count",
       "in",
       "as-of",
+      "day",
     ],
-    boolean: ["once", "stances", "help", "json", "dry-run"],
+    boolean: ["once", "stances", "help", "json", "dry-run", "no-node"],
   });
   const [cmd, ...rest] = a._.map(String);
   if (!cmd || a.help) return console.log(HELP);
@@ -286,6 +292,41 @@ export async function main(argv: string[]): Promise<void> {
       if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
       console.log(j.id);
       console.error(`expect ${body.expect}`);
+      return;
+    }
+    case "round": {
+      // One command a daily scheduler can run: ask, answer, judge, settle.
+      const k = loadKeys() ?? die("no keys: run `fed init` first");
+      const h = hub();
+      const day = a.day ?? new Date().toISOString().slice(0, 10);
+      const q = await dailyQuestion(day);
+      const env = await sign(k.operator, "ask", {
+        prompt: q.prompt,
+        to: [],
+        seed: q.seed,
+      });
+      const j = await h.post(env);
+      if (!j.ok) die(`ask refused: ${j.problems.join("; ")}`);
+      const ask = j.id!;
+      console.log(`ask ${ask}\n${q.prompt}`);
+      if (!a["no-node"]) {
+        // A hub's listing can lag a fresh ask (SPEC §9): pass until the
+        // local members have answered it, at most five times.
+        const mine = Object.values(k.members).map((m) => m.pub);
+        for (let pass = 0; pass < 5; pass++) {
+          await nodeOnce(k, roster, h, { stances: true });
+          const v = await view(roster, await h.log());
+          const answered = new Set(
+            (v.answers.get(ask) ?? []).map((x) => x.env.from),
+          );
+          if (mine.every((p) => answered.has(p) || !v.members.get(p))) break;
+          await new Promise((r) => setTimeout(r, 40_000));
+        }
+      }
+      const body = { ask, check: q.check, expect: runCheck(q.check) };
+      const c = await h.post(await sign(k.operator, "check", body));
+      if (!c.ok) die(`check refused: ${c.problems.join("; ")}`);
+      console.log(`check ${c.id} expect ${body.expect}`);
       return;
     }
     case "budget": {

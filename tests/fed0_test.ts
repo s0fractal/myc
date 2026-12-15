@@ -33,6 +33,8 @@ import { nodeOnce } from "../src/x7020_fed_node.ts";
 import { quotesInteger, runCheck } from "../src/x7040_fed_replayer.ts";
 import {
   answerVerdict,
+  dailyQuestion,
+  reproduceCheck,
   stanceScore,
   statedInteger,
 } from "../src/x7050_fed_check.ts";
@@ -768,6 +770,20 @@ async function cases(): Promise<void> {
         !v.ok && code(v.problems) === "SHAPE",
         v.problems.join("; "),
       );
+    }
+    {
+      // A day's round question is derived from the day alone, settles by its
+      // own check, and asks about a letter that occurs.
+      const days = ["2026-12-15", "2026-12-16", "2027-01-01"];
+      const ok = await Promise.all(days.map(async (d) => {
+        const q = await dailyQuestion(d);
+        const again = await dailyQuestion(d);
+        const n = runCheck(q.check);
+        return JSON.stringify(q) === JSON.stringify(again) && n >= 1 &&
+          reproduceCheck({ check: q.check, expect: n }, q.prompt).problem ===
+            null;
+      }));
+      check("ROUND-DAY", ok.every(Boolean), JSON.stringify(ok));
     }
     // Budgets replay from the log alone.
     const adm = (await replay(s.roster, s.log.map((x) => x.envelope)))
