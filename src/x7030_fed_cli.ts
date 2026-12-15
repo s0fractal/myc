@@ -39,11 +39,11 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   fed node [--once] [--stances] [--interval S]
                                 answer asks addressed to local members
   fed show ASK_ID               ask, answers, stances, challenges side by side
-  fed challenge ANSWER_ID --quote TEXT --claimed N --count NEEDLE --in TEXT
+  fed challenge ANSWER_ID --quote TEXT --claimed N (--count NEEDLE --in TEXT | --arith EXPR)
                                 challenge an answer with a check the hub reruns;
                                 any key may: without fed init it signs with a
                                 one-time key (--dry-run prints, posts nothing)
-  fed check ASK_ID --count NEEDLE --in TEXT [--dry-run]
+  fed check ASK_ID (--count NEEDLE --in TEXT | --arith EXPR) [--dry-run]
                                 settle your own ask: the hub reruns count(NEEDLE
                                 in TEXT), TEXT verbatim from the question
   fed round [--day YYYY-MM-DD] [--no-node]
@@ -59,6 +59,21 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
 
   --hub local | file:PATH | https://myc.md
 `;
+
+/** The check the flags name: --count NEEDLE --in TEXT, or --arith EXPR. */
+function checkOf(
+  a: { count?: string; in?: string; arith?: string },
+): { op: string; text: string; needle?: string } | null {
+  if (a.arith) return { op: "arith", text: a.arith };
+  if (a.count && a.in) return { op: "count", text: a.in, needle: a.count };
+  return null;
+}
+
+function fmtCheck(c: { op: string; text: string; needle?: string }): string {
+  return c.op === "arith"
+    ? `arith(${c.text})`
+    : `${c.op}(${JSON.stringify(c.needle)} in ${JSON.stringify(c.text)})`;
+}
 
 function die(msg: string): never {
   console.error(msg);
@@ -92,6 +107,7 @@ export async function main(argv: string[]): Promise<void> {
       "claimed",
       "count",
       "in",
+      "arith",
       "as-of",
       "day",
     ],
@@ -248,12 +264,12 @@ export async function main(argv: string[]): Promise<void> {
         rest[0] ?? "",
       );
       const claimed = Number(a.claimed);
-      if (!a.quote || !Number.isSafeInteger(claimed) || !a.count || !a.in) {
+      if (!a.quote || !Number.isSafeInteger(claimed) || !checkOf(a)) {
         die(
-          "challenge needs --quote, --claimed N, --count NEEDLE and --in TEXT",
+          "challenge needs --quote, --claimed N and --count NEEDLE --in TEXT or --arith EXPR",
         );
       }
-      const check = { op: "count", text: a.in, needle: a.count };
+      const check = checkOf(a)!;
       const body = {
         target,
         quote: a.quote,
@@ -280,8 +296,8 @@ export async function main(argv: string[]): Promise<void> {
       const h = hub();
       const v = await view(roster, await h.log());
       const ask = resolveId(v.asks.map((x) => x.id), rest[0] ?? "");
-      if (!a.count || !a.in) die("check needs --count NEEDLE and --in TEXT");
-      const check = { op: "count", text: a.in, needle: a.count };
+      const check = checkOf(a) ??
+        die("check needs --count NEEDLE --in TEXT or --arith EXPR");
       const body = { ask, check, expect: runCheck(check) };
       const prompt = String(v.byId.get(ask)!.body.prompt ?? "");
       const r = reproduceCheck(body, prompt);
@@ -396,14 +412,14 @@ export async function main(argv: string[]): Promise<void> {
       const cb = chk?.env.body as
         | {
           expect: number;
-          check: { op: string; text: string; needle: string };
+          check: { op: string; text: string; needle?: string };
         }
         | undefined;
       if (cb) {
         console.log(
-          `check [${chk!.id.slice(0, 12)}]: ${cb.check.op}(${
-            JSON.stringify(cb.check.needle)
-          } in ${JSON.stringify(cb.check.text)}) = ${cb.expect}\n`,
+          `check [${chk!.id.slice(0, 12)}]: ${
+            fmtCheck(cb.check)
+          } = ${cb.expect}\n`,
         );
       }
       for (const ans of v.answers.get(askId) ?? []) {
@@ -419,7 +435,7 @@ export async function main(argv: string[]): Promise<void> {
             tally("disagree")
           } / unsure ${tally("unsure")}`,
         );
-        const verdict = cb ? answerVerdict(b.text, cb.expect) : null;
+        const verdict = cb ? answerVerdict(b.text, cb.expect, ab.prompt) : null;
         if (verdict) console.log(`check: ${verdict}`);
         console.log(b.text + "\n");
         for (const s of st) {
@@ -436,15 +452,13 @@ export async function main(argv: string[]): Promise<void> {
             quote: string;
             claimed: number;
             expect: number;
-            check: { op: string; text: string; needle: string };
+            check: { op: string; text: string; needle?: string };
           };
           console.log(
             `   ! challenge by ${memberName(v, c.env.from, roster)} [${
               c.id.slice(0, 12)
             }]: "${cb.quote}" says ${cb.claimed}; ` +
-              `${cb.check.op}(${JSON.stringify(cb.check.needle)} in ${
-                JSON.stringify(cb.check.text)
-              }) = ${cb.expect} (reproduced)`,
+              `${fmtCheck(cb.check)} = ${cb.expect} (reproduced)`,
           );
         }
         if (st.length || v.challenges.get(ans.id)?.length) console.log();

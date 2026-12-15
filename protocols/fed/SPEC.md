@@ -130,8 +130,12 @@ A `check` MUST be refused unless running its `check` gives its `expect` (`NOT_RE
 A `check`'s body MUST hold exactly `ask`, `check` and `expect` (`SHAPE`).
 Adding the type `check` changes no stored log, as adding `challenge` did: the twenty-seven earlier vectors keep their bytes and verdicts.
 
+The replayer runs two ops: `count` (`check{op,text,needle}`: non-overlapping occurrences of `needle` in `text`) and `arith` (`check{op,text}`: a sum of products).
+An `arith` check's `text` MUST be integers of at most nine digits joined by `+` and `*`, with spaces and nothing else (`SHAPE`); `*` binds tighter than `+`, and a check whose value passes 2^53 − 1 MUST be refused as `NOT_REPRODUCED`, never stored.
+Adding the op `arith` changes no stored log: every earlier replayer refused it as `SHAPE`, and the thirty-five earlier vectors keep their bytes and verdicts.
+
 An ask may have several checks; only the first admitted counts.
-A reader MUST read an answer against its ask's first check by the integer the answer states, its last whole integer token (not inside a word, a longer number or a decimal): `confirmed` when it equals `expect`, `refuted` when it differs, `silent` when the answer states none.
+A reader MUST read an answer against its ask's first check by the integer the answer states, its first whole integer token (not inside a word, a longer number or a decimal) that is not an integer of the question: `confirmed` when it equals `expect`, `refuted` when it differs, `silent` when the answer states none.
 A reader MUST score a stance against the verdict of the answer it targets: `agree` on a confirmed or `disagree` on a refuted answer is `supported`, the opposite is `contradicted`, and `unsure` or a silent answer is `unscored`.
 
 ### 5.2 Budgets
@@ -204,10 +208,15 @@ An implementation MUST reproduce the canonical bytes and ids of `tests/vectors/f
   `/envelope/<id>` serves a new envelope at once; a node can need a second
   pass to see a fresh ask or fresh answers.
 - No encryption: everything on a hub is public.
-- Challenges run one kind of program (`count`); an answer whose error is not
-  a count of text in its question cannot be challenged yet.
-- An answer's number is read as its last whole integer: an answer that ends
-  with an unrelated number ("3 r, see step 2") is read as stating that one.
+- Checks and challenges run two kinds of program (`count`, `arith`); an
+  answer whose error is not a count of text or a sum of products in its
+  question cannot be checked or challenged yet. Numbers written as words
+  ("two") are not read: such an answer is `silent`.
+- An answer's number is read as its first integer that the question does not
+  contain, so an answer that shows its work before the result ("= 13609 +
+  425 = 14034") is read by its first step. Until 2026-12-15 the rule read the
+  last integer; on the first arithmetic round that misread two right answers
+  (each ended by repeating an operand) and one wrong one.
   Budgets inherit this reading; canaries (obligation MYC-2) are the planned
   check on members, not on this parser.
 
@@ -224,6 +233,7 @@ deno task fed show <ask-id-prefix>
 deno task fed check <ask-id> --count r --in strawberry  # settle your own ask
 deno task fed budget                    # budgets replayed from the log
 deno task fed round                     # the day's checkable round: ask, answer, judge, check
+                                        # (letter counts; from 2026-12-17 one day in two is a * b + c)
 deno task fed verify                    # replay the hub under §5
 deno task fed replay <answer-id-prefix> # rerun the model, compare hashes
 deno task fed mirror --to https://myc.md

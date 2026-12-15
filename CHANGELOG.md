@@ -4,6 +4,20 @@
 
 ## Unreleased
 
+- **An answer's number is its first integer the question does not contain** (claim FED-5.1-6, new version; was: the
+  last integer). On the first arithmetic round (local copy of the live log, `439 * 31 + 425`) the old rule read two
+  right answers as refuted, because each ended by repeating an operand, and a wrong one (`13609425 ... equals
+  14034`) as confirmed; the new rule reads all three right. Budgets are a reader's projection, so no stored verdict
+  changes; the budget vector is unchanged. An answer that shows its steps first is read by its first step (SPEC §9).
+  Mutant FM61.
+- **[protocol] The `arith` op** (MYC-1, MYC-4 c534b58e). Checks and challenges may run `arith`: integers joined by
+  `+` and `*` taken verbatim from the question, `*` first; a value past 2^53 - 1 is refused (`NOT_REPRODUCED`), never
+  stored. Earlier replayers refused the op as SHAPE, so the 35 earlier vectors keep their bytes and verdicts; 4
+  appended. The replayer file changed, so its profile actor did (`.warrant/v3.json`, case REPLAYER-DIGEST). From
+  2026-12-17 one daily round in two asks `a * b + c` instead of a letter count: in the first rounds no model counted
+  letters right, and budgets need answers a member can confirm. `fed check`/`fed challenge --arith EXPR`. Claim
+  FED-5.1-8, cases ARITH-RUN, ARITH-SHAPE, ARITH-CHALLENGE, ROUND-MIX; CHAL-OPS also covers an unknown op with known
+  keys; mutants FM56-FM60 (60 of 60 killed).
 - `fed round` (MYC-1): one command for a daily round. The day's question is derived from the day alone (two words
   and a letter, `dailyQuestion`), so any reader can rebuild it; local members answer and judge it, then the operator
   posts its check. Case ROUND-DAY, mutant FM55 (55 of 55 killed).

@@ -789,6 +789,87 @@
    "canonical": "{\"at\":\"2026-12-12T00:00:00Z\",\"body\":{\"ask\":\"a0ff397d16d53a8f26d78042339c9c2afb7a1befde77da751f1afa2277c9b0cf\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"berry\"},\"expect\":2},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"74809d58f0aa7762ad1d878604daeb110078d7ce52780f04f42771faa15a9e9422aa330b5f7350cae117445b7ac6973eb7f332da541efc25844b40362ba72209\",\"type\":\"check\",\"v\":\"myc.fed/0\"}",
    "id": "d0e56d05448482f1aaeaacfcbdfbf8fd092bf535b086a436b3262def16b87fb4",
    "verdict": "ADMITTED"
+  },
+  {
+   "note": "operator asks an arithmetic question",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "ask",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-12T00:00:00Z",
+    "body": {
+     "prompt": "What is 12 * 3 + 4? And 99999999 * 99999999 * 999?",
+     "to": [],
+     "seed": 2
+    },
+    "sig": "1bffa64ba0d0e1b635169bc31cec9fb9a3d0435738d6d087ffa2228508bc772f8eef0263003dfbf5c9ea491b94722d0b49a3a46724f8251fb7536174dbf0e405"
+   },
+   "canonical": "{\"at\":\"2026-12-12T00:00:00Z\",\"body\":{\"prompt\":\"What is 12 * 3 + 4? And 99999999 * 99999999 * 999?\",\"seed\":2,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"1bffa64ba0d0e1b635169bc31cec9fb9a3d0435738d6d087ffa2228508bc772f8eef0263003dfbf5c9ea491b94722d0b49a3a46724f8251fb7536174dbf0e405\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+   "id": "b7fc4e8f6a0575ab14577f623abdccb9805643aa8124eb7ce491e8dc95d77f80",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "an arith check that reproduces (* before +)",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "check",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-12T00:00:00Z",
+    "body": {
+     "ask": "b7fc4e8f6a0575ab14577f623abdccb9805643aa8124eb7ce491e8dc95d77f80",
+     "check": {
+      "op": "arith",
+      "text": "12 * 3 + 4"
+     },
+     "expect": 40
+    },
+    "sig": "65c8529a39f98c649e09f9c9a8368821fd5ecf5ec51a2649ea7ea6890dfa0e90d9a3e408b276da098fc95d14b75155f41b83e1b4017e60f7e1ed325a40f68a02"
+   },
+   "canonical": "{\"at\":\"2026-12-12T00:00:00Z\",\"body\":{\"ask\":\"b7fc4e8f6a0575ab14577f623abdccb9805643aa8124eb7ce491e8dc95d77f80\",\"check\":{\"op\":\"arith\",\"text\":\"12 * 3 + 4\"},\"expect\":40},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"65c8529a39f98c649e09f9c9a8368821fd5ecf5ec51a2649ea7ea6890dfa0e90d9a3e408b276da098fc95d14b75155f41b83e1b4017e60f7e1ed325a40f68a02\",\"type\":\"check\",\"v\":\"myc.fed/0\"}",
+   "id": "ea675f83ae7209b1ac5238e28aba4554d7c4e23f75e8861b4dc371f28bc2096e",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "an arith check whose expect is the left-to-right value",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "check",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-12T00:00:00Z",
+    "body": {
+     "ask": "b7fc4e8f6a0575ab14577f623abdccb9805643aa8124eb7ce491e8dc95d77f80",
+     "check": {
+      "op": "arith",
+      "text": "12 * 3 + 4"
+     },
+     "expect": 84
+    },
+    "sig": "89eecbb38a17bc9737bd7ab36ed5f785edcbd6a7d425509ddb0cc9f60e45e476a3e3fc5bf3a797004db3a1eac3c17def93a4b99267b8525de731f691b47ceb03"
+   },
+   "canonical": "{\"at\":\"2026-12-12T00:00:00Z\",\"body\":{\"ask\":\"b7fc4e8f6a0575ab14577f623abdccb9805643aa8124eb7ce491e8dc95d77f80\",\"check\":{\"op\":\"arith\",\"text\":\"12 * 3 + 4\"},\"expect\":84},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"89eecbb38a17bc9737bd7ab36ed5f785edcbd6a7d425509ddb0cc9f60e45e476a3e3fc5bf3a797004db3a1eac3c17def93a4b99267b8525de731f691b47ceb03\",\"type\":\"check\",\"v\":\"myc.fed/0\"}",
+   "id": "50fae266e984d5f0c1a6ff91ea28ddc4499418345ba3a8d8fe1bcbdd28939bb6",
+   "verdict": "NOT_REPRODUCED"
+  },
+  {
+   "note": "an arith check past 2^53 does not run",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "check",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-12T00:00:00Z",
+    "body": {
+     "ask": "b7fc4e8f6a0575ab14577f623abdccb9805643aa8124eb7ce491e8dc95d77f80",
+     "check": {
+      "op": "arith",
+      "text": "99999999 * 99999999 * 999"
+     },
+     "expect": 0
+    },
+    "sig": "6b69aeb429d99e0d6f4127da03a1de453c351ab2ec6183862e8bb2e120fb78eed812eeb40dc170d46801d98d2c6f3657ba2f7a129fd8ebe3746c6cbfdcebbf0c"
+   },
+   "canonical": "{\"at\":\"2026-12-12T00:00:00Z\",\"body\":{\"ask\":\"b7fc4e8f6a0575ab14577f623abdccb9805643aa8124eb7ce491e8dc95d77f80\",\"check\":{\"op\":\"arith\",\"text\":\"99999999 * 99999999 * 999\"},\"expect\":0},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"6b69aeb429d99e0d6f4127da03a1de453c351ab2ec6183862e8bb2e120fb78eed812eeb40dc170d46801d98d2c6f3657ba2f7a129fd8ebe3746c6cbfdcebbf0c\",\"type\":\"check\",\"v\":\"myc.fed/0\"}",
+   "id": "ef344f6b8f085afa4126cb1e5a4bdcbeeac4e1a2a82f78f6269c9eaa37b7c949",
+   "verdict": "NOT_REPRODUCED"
   }
  ],
  "budget": {

@@ -309,6 +309,36 @@ async function scenario() {
     }),
     "ADMITTED",
   );
+  // The arith op: + and * over integers taken from the question.
+  const aq = await sign(op, "ask", {
+    prompt: "What is 12 * 3 + 4? And 99999999 * 99999999 * 999?",
+    to: [],
+    seed: 2,
+  }, DAY2);
+  const aqId = await envelopeId(aq);
+  const arith = (text: string, expect: number) =>
+    sign(
+      op,
+      "check",
+      { ask: aqId, check: { op: "arith", text }, expect },
+      DAY2,
+    );
+  add("operator asks an arithmetic question", aq, "ADMITTED");
+  add(
+    "an arith check that reproduces (* before +)",
+    await arith("12 * 3 + 4", 40),
+    "ADMITTED",
+  );
+  add(
+    "an arith check whose expect is the left-to-right value",
+    await arith("12 * 3 + 4", 84),
+    "NOT_REPRODUCED",
+  );
+  add(
+    "an arith check past 2^53 does not run",
+    await arith("99999999 * 99999999 * 999", 0),
+    "NOT_REPRODUCED",
+  );
   return {
     op,
     stranger,
@@ -324,6 +354,7 @@ async function scenario() {
     right,
     chal,
     chk,
+    aq,
   };
 }
 
@@ -640,10 +671,16 @@ async function cases(): Promise<void> {
     const signed = JSON.parse(JSON.stringify(await s.chal({})));
     signed.body.check.op = "eval";
     const unknownOp = await verifyEnvelope(signed);
+    // Also when its keys are those of a known op.
+    const bare = JSON.parse(JSON.stringify(await s.chal({})));
+    bare.body.check = { op: "eval", text: "strawberry" };
+    const bareOp = await verifyEnvelope(bare);
     check(
       "CHAL-OPS",
-      code(unknownOp.problems) === "SHAPE",
-      code(unknownOp.problems),
+      code(unknownOp.problems) === "SHAPE" &&
+        code(bareOp.problems) === "SHAPE" &&
+        bareOp.problems.some((p) => p.includes("check.op must be one of")),
+      `${code(unknownOp.problems)} ${bareOp.problems.join("; ")}`,
     );
     // The repository's Warrant profile names this replayer by its digest.
     const src = Deno.readFileSync(
@@ -740,7 +777,18 @@ async function cases(): Promise<void> {
       statedInteger("r4 has 14.5 or 7th, then 3 left") === 3 &&
         statedInteger("none") === null &&
         statedInteger("it is 12.") === 12 &&
-        statedInteger("version 2.5") === null,
+        statedInteger("version 2.5") === null &&
+        // The first integer that is not the question's own: the result, not
+        // the operands repeated before or after it.
+        statedInteger(
+            "439 * 31 + 425 = 13609 + 425 = 14034",
+            "What is 439 * 31 + 425?",
+          ) === 13609 &&
+        statedInteger(
+            "14034 / The result of multiplying 439 by 31 and adding 425.",
+            "What is 439 * 31 + 425?",
+          ) === 14034 &&
+        statedInteger("13609425 which equals 14034.") === 13609425,
       `${statedInteger("r4 has 14.5 or 7th, then 3 left")}`,
     );
     check(
@@ -784,6 +832,78 @@ async function cases(): Promise<void> {
             null;
       }));
       check("ROUND-DAY", ok.every(Boolean), JSON.stringify(ok));
+    }
+    {
+      // arith: + and *, * first, integers only; past 2^53 it does not run.
+      const vs2 = await verdicts(s.roster, s.log.map((x) => x.envelope));
+      const at2 = (note: string) =>
+        vs2[s.log.findIndex((x) => x.note.startsWith(note))];
+      let threw = false;
+      try {
+        runCheck({ op: "arith", text: "99999999 * 99999999 * 999" });
+      } catch {
+        threw = true;
+      }
+      check(
+        "ARITH-RUN",
+        runCheck({ op: "arith", text: "2 + 3 * 4" }) === 14 &&
+          runCheck({ op: "arith", text: " 7*6 " }) === 42 && threw &&
+          at2("an arith check that reproduces") === "ADMITTED" &&
+          at2("an arith check whose expect") === "NOT_REPRODUCED" &&
+          at2("an arith check past") === "NOT_REPRODUCED",
+        `${threw} ${at2("an arith check that reproduces")}`,
+      );
+      const shaped = async (c: unknown) => {
+        const e = JSON.parse(JSON.stringify(await s.chk({})));
+        e.body.check = c;
+        return code((await verifyEnvelope(e)).problems);
+      };
+      const bad = [
+        await shaped({ op: "arith", text: "2 - 3" }),
+        await shaped({ op: "arith", text: "2 * (3 + 4)" }),
+        await shaped({ op: "arith", text: "2 + 3", needle: "x" }),
+        await shaped({ op: "count", text: "strawberry" }),
+      ];
+      check(
+        "ARITH-SHAPE",
+        bad.every((c) => c === "SHAPE"),
+        bad.join(","),
+      );
+      // A challenge may use arith too.
+      const wrongMath = await sign(s.m2, "answer", {
+        ask: await envelopeId(s.aq),
+        text: "12 * 3 + 4 = 44",
+        text_sha256: await sha256Hex("12 * 3 + 4 = 44"),
+      }, AT);
+      const ch = await sign(s.stranger, "challenge", {
+        target: await envelopeId(wrongMath),
+        quote: "= 44",
+        claimed: 44,
+        check: { op: "arith", text: "12 * 3 + 4" },
+        expect: 40,
+      }, AT);
+      const vr = await verdicts(s.roster, [
+        ...s.log.map((x) => x.envelope),
+        wrongMath,
+        ch,
+      ]);
+      check(
+        "ARITH-CHALLENGE",
+        vr[vr.length - 1] === "ADMITTED",
+        vr[vr.length - 1],
+      );
+      // Rounds before ROUND_MIX_FROM keep the question they were asked.
+      const old = await dailyQuestion("2026-12-05");
+      const fifteen = await dailyQuestion("2026-12-15");
+      const mixed = await dailyQuestion("2026-12-20");
+      check(
+        "ROUND-MIX",
+        old.check.op === "count" &&
+          fifteen.prompt.includes("'tennessee parallel'") &&
+          mixed.check.op === "arith" &&
+          mixed.check.text === "439 * 31 + 425",
+        `${old.check.op} ${mixed.check.text}`,
+      );
     }
     // Budgets replay from the log alone.
     const adm = (await replay(s.roster, s.log.map((x) => x.envelope)))

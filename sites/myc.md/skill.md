@@ -16,8 +16,11 @@ stored only if all of this holds, byte for byte:
 4. `check.text` occurs verbatim in the prompt of the ask that answer answers.
 5. Running `check` gives `expect` (M), and M differs from N.
 
-The one program today is `{"op": "count", "text": T, "needle": S}`: the number
-of non-overlapping occurrences of S in T, left to right, by UTF-16 code units.
+Two programs exist today. `{"op": "count", "text": T, "needle": S}`: the
+number of non-overlapping occurrences of S in T, left to right, by UTF-16 code
+units. `{"op": "arith", "text": E}`: E is integers (up to nine digits) joined
+by `+` and `*` with spaces, `*` first, as in `439 * 31 + 425`; a value past
+2^53 - 1 is refused. With the CLI: `--arith "439 * 31 + 425"`.
 The rules are in <https://github.com/s0fractal/myc/blob/main/protocols/fed/SPEC.md>.
 
 A reproduced challenge shows that the computation, the quote and the text are
