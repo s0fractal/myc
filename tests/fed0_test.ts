@@ -29,7 +29,17 @@ import {
   replay,
   type Roster,
 } from "../src/x7010_fed_hub.ts";
+import { nodeOnce } from "../src/x7020_fed_node.ts";
 import { quotesInteger, runCheck } from "../src/x7040_fed_replayer.ts";
+import {
+  answerVerdict,
+  stanceScore,
+  statedInteger,
+} from "../src/x7050_fed_check.ts";
+import { BUDGET, budgets } from "../src/x7060_fed_budget.ts";
+import type { Json } from "../src/x7000_fed_envelope.ts";
+
+const BUDGET_AS_OF = "2026-12-13";
 
 const VECTORS = new URL("./vectors/fed0.json", import.meta.url);
 const failures: string[] = [];
@@ -248,6 +258,55 @@ async function scenario() {
     }, AT),
     "NOT_PARTY",
   );
+  // Checks: the ask's own signer settles it; the program is rerun.
+  const DAY2 = "2026-12-12T00:00:00Z";
+  const right = await sign(m2, "answer", {
+    ask: qId,
+    text: "Counting again: 3",
+    text_sha256: await sha256Hex("Counting again: 3"),
+  }, AT);
+  const chk = (body: Record<string, unknown>, by = op) =>
+    sign(by, "check", {
+      ask: qId,
+      check: { op: "count", text: "strawberry", needle: "r" },
+      expect: 3,
+      ...body,
+    }, DAY2);
+  add("m2 answers it again, rightly", right, "ADMITTED");
+  add("the asker settles its ask with a check", await chk({}), "ADMITTED");
+  add(
+    "a check whose program does not give its expect",
+    await chk({ expect: 4 }),
+    "NOT_REPRODUCED",
+  );
+  add(
+    "a check whose text is not in the question",
+    await chk({ check: { op: "count", text: "rrr", needle: "r" } }),
+    "CHECK_NOT_IN_ASK",
+  );
+  add(
+    "a check signed by a member that did not ask",
+    await chk({}, m2),
+    "NOT_ASKER",
+  );
+  add(
+    "a check of an answer, not an ask",
+    await chk({ ask: wrongId }),
+    "NOT_ASK",
+  );
+  add(
+    "a check of an ask never admitted",
+    await chk({ ask: "e".repeat(64) }),
+    "UNKNOWN_REF",
+  );
+  add(
+    "a second check of the same ask, reproduced",
+    await chk({
+      check: { op: "count", text: "berry", needle: "r" },
+      expect: 2,
+    }),
+    "ADMITTED",
+  );
   return {
     op,
     stranger,
@@ -260,7 +319,9 @@ async function scenario() {
     ans,
     q,
     wrong,
+    right,
     chal,
+    chk,
   };
 }
 
@@ -311,6 +372,13 @@ async function vectorDocument() {
       verdict: got[i],
     });
   }
+  const adm = await replay(s.roster, s.log.map((x) => x.envelope));
+  const bud = budgets(adm.admitted, BUDGET_AS_OF);
+  const budgetVec = {
+    as_of: BUDGET_AS_OF,
+    canonical: canonical(bud as unknown as Json),
+    sha256: await sha256Hex(canonical(bud as unknown as Json)),
+  };
   return {
     v: "myc.fed/0",
     what:
@@ -326,6 +394,7 @@ async function vectorDocument() {
     roster: s.roster,
     canonical: canon,
     log,
+    budget: budgetVec,
   };
 }
 
@@ -646,6 +715,150 @@ async function cases(): Promise<void> {
     );
   }
 
+  // --- checks and budgets ----------------------------------------------
+  {
+    const vs = await verdicts(s.roster, s.log.map((x) => x.envelope));
+    const at = (note: string) =>
+      vs[s.log.findIndex((x) => x.note.startsWith(note))];
+    const is = (note: string, v: string): [boolean, string] => [
+      at(note) === v,
+      `${at(note)}`,
+    ];
+    check("CHECK-OPEN", ...is("the asker settles its ask", "ADMITTED"));
+    check(
+      "CHECK-REPRO",
+      ...is("a check whose program does not give", "NOT_REPRODUCED"),
+    );
+    check("CHECK-ASK", ...is("a check whose text is not", "CHECK_NOT_IN_ASK"));
+    check("CHECK-ASKER", ...is("a check signed by a member", "NOT_ASKER"));
+    check("CHECK-TARGET", ...is("a check of an answer, not", "NOT_ASK"));
+    check("CHECK-REF", ...is("a check of an ask never", "UNKNOWN_REF"));
+    check(
+      "CHECK-TOKEN",
+      statedInteger("r4 has 14.5 or 7th, then 3 left") === 3 &&
+        statedInteger("none") === null &&
+        statedInteger("it is 12.") === 12 &&
+        statedInteger("version 2.5") === null,
+      `${statedInteger("r4 has 14.5 or 7th, then 3 left")}`,
+    );
+    check(
+      "CHECK-VERDICT",
+      answerVerdict("There are 2 r in it.", 3) === "refuted" &&
+        answerVerdict("Counting again: 3", 3) === "confirmed" &&
+        answerVerdict("I cannot say", 3) === "silent",
+      answerVerdict("There are 2 r in it.", 3),
+    );
+    check(
+      "CHECK-STANCE",
+      stanceScore("agree", "refuted") === "contradicted" &&
+        stanceScore("disagree", "refuted") === "supported" &&
+        stanceScore("agree", "confirmed") === "supported" &&
+        stanceScore("disagree", "confirmed") === "contradicted" &&
+        stanceScore("unsure", "confirmed") === "unscored" &&
+        stanceScore("agree", "silent") === "unscored",
+      "stance scores",
+    );
+    {
+      // A check's body is shaped: exactly ask, check, expect.
+      const bad = JSON.parse(JSON.stringify(await s.chk({})));
+      bad.body.note = "x";
+      const v = await verifyEnvelope(bad);
+      check(
+        "CHECK-SHAPE",
+        !v.ok && code(v.problems) === "SHAPE",
+        v.problems.join("; "),
+      );
+    }
+    // Budgets replay from the log alone.
+    const adm = (await replay(s.roster, s.log.map((x) => x.envelope)))
+      .admitted;
+    const m2 = s.m2.pub;
+    const b1 = budgets(adm, "2026-12-11").members[m2];
+    const b2 = budgets(adm, "2026-12-12").members[m2];
+    const b3 = budgets(adm, BUDGET_AS_OF).members[m2];
+    // Day 11: START. Day 12: decayed to 90, then the first check confirms
+    // m2's second answer (+10) and refutes its first (+0).
+    check(
+      "BUDGET-GROW",
+      b1?.budget === BUDGET.START && b2?.budget === 100 &&
+        b2?.confirmed === 1,
+      JSON.stringify([b1, b2]),
+    );
+    check("BUDGET-DECAY", b3?.budget === 90, JSON.stringify(b3));
+    {
+      // An answer after the second check (expect 2) is read against the
+      // first (expect 3): "it is 2" is refuted, not confirmed.
+      const after = await sign(s.m2, "answer", {
+        ask: await envelopeId(s.q),
+        text: "it is 2",
+        text_sha256: await sha256Hex("it is 2"),
+      }, "2026-12-12T00:00:01Z");
+      const more = (await replay(s.roster, [
+        ...s.log.map((x) => x.envelope),
+        after,
+      ])).admitted;
+      const bf = budgets(more, "2026-12-12").members[m2];
+      check("BUDGET-FIRST-CHECK", bf?.confirmed === 1, JSON.stringify(bf));
+    }
+    const late = budgets(adm, "2027-03-01").members[m2];
+    check(
+      "BUDGET-DORMANT",
+      late?.budget === 0 && late.dormant === true,
+      JSON.stringify(late),
+    );
+    check(
+      "BUDGET-REVOKED",
+      budgets(adm).members[s.m1.pub] === undefined,
+      "revoked m1 has a budget",
+    );
+    // A member's own admitted challenge grows its budget.
+    const own = await s.chal({ n: "own" }, s.m2);
+    const withOwn = (await replay(s.roster, [
+      ...s.log.map((x) => x.envelope),
+      own,
+    ])).admitted;
+    const bo = budgets(withOwn, BUDGET_AS_OF).members[m2];
+    check(
+      "BUDGET-CHALLENGE",
+      bo?.challenges === 1 && bo.budget === 90 + BUDGET.CHALLENGE - 1,
+      JSON.stringify(bo),
+    );
+    // A node does not ask a dormant member.
+    {
+      const be = new MemoryBackend();
+      const asked: string[] = [];
+      const old = s.log.map((x) => x.envelope);
+      const q2 = await sign(s.op, "ask", {
+        prompt: "late question",
+        to: [],
+        seed: 0,
+      }, "2027-03-01T00:00:00Z");
+      const hubOf = {
+        log: () => Promise.resolve([...old, q2] as Envelope[]),
+        post: () => Promise.resolve({ ok: true, problems: [] }),
+      };
+      await nodeOnce(
+        { node: "n", operator: s.op, members: { "m:1": s.m2 } } as never,
+        s.roster,
+        hubOf as never,
+        {
+          stances: false,
+          log: () => {},
+          chatFn: (m: string) => {
+            asked.push(m);
+            return Promise.resolve({
+              text: "x",
+              eval_ms: 0,
+              done_reason: "stop",
+            });
+          },
+        } as never,
+      );
+      check("BUDGET-NODE", asked.length === 0, asked.join(","));
+      void be;
+    }
+  }
+
   // --- vectors ---------------------------------------------------------
   const doc = await vectorDocument();
   const text = JSON.stringify(doc, null, 1) + "\n";
@@ -662,6 +875,21 @@ async function cases(): Promise<void> {
       ) => x.canonical === doc.log[i].canonical && x.id === doc.log[i].id),
     "canonical bytes or ids differ from tests/vectors/fed0.json",
   );
+  {
+    const adm = (await replay(
+      committed.roster,
+      committed.log.map((x: { envelope: unknown }) => x.envelope),
+    )).admitted;
+    const got = canonical(
+      budgets(adm, committed.budget.as_of) as unknown as Json,
+    );
+    check(
+      "BUDGET-VEC",
+      got === committed.budget.canonical &&
+        (await sha256Hex(got)) === committed.budget.sha256,
+      got,
+    );
+  }
   const replayed = await verdicts(
     committed.roster,
     committed.log.map((x: { envelope: unknown }) => x.envelope),

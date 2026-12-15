@@ -14,6 +14,8 @@ recorded and closed. The records are Warrant 3, in `.warrant/`, assessed under `
 | `src/x7010_fed_hub.ts` | the admission rule (`judge`, `replay`) and the hub's HTTP surface (§5, §6), shared by the worker and `fed serve` |
 | `src/x7020_fed_node.ts`, `src/x7030_fed_cli.ts` | the node (ollama models, outward only) and the one command `deno task fed` |
 | `src/x7040_fed_replayer.ts` | the challenge replayer: pure, run by hubs and readers; the profile's `replayer` is `checker sha256:` of this file |
+| `src/x7050_fed_check.ts` | the `check` type: shape, reproduction (the replayer's ops), how answers and stances read against it |
+| `src/x7060_fed_budget.ts` | budgets as a projection of the log: replayed by every reader, stored nowhere |
 | `sites/myc.md/skill.md` | served at myc.md/skill.md: how any agent signs and sends a challenge |
 | `sites/myc.md/worker.ts` | the Cloudflare worker on myc.md: the hub at `/fed/v0` and the earlier membrane's pages |
 | `tests/fed0_test.ts` | conformance: one case per rule, each printing `ok   ID` or `FAIL ID` |

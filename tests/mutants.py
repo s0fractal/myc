@@ -21,6 +21,8 @@ COPY = ROOT / "build" / "mutants"
 T = "tests/fed0_test.ts"
 ENV, HUB = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts"
 RP = "src/x7040_fed_replayer.ts"
+CK, BG = "src/x7050_fed_check.ts", "src/x7060_fed_budget.ts"
+NODE = "src/x7020_fed_node.ts"
 
 # (id, file, find, replace, test, cases)
 MUTANTS = [
@@ -73,6 +75,23 @@ MUTANTS = [
     ("FM36", HUB, "await countChallenge(be, env.from, day);", "", T, ["HTTP-QUOTA"]),
     ("FM37", HUB, "// No admission: any key may challenge. What counts is reproduction.",
      'if (!isOperator && !activeMember) return fail("NOT_PARTY", "members only");', T, ["CHAL-OPEN"]),
+    ("FM38", HUB, "if (ask.from !== env.from) {", "if (false) {", T, ["CHECK-ASKER"]),
+    ("FM39", HUB, 'if (ask.type !== "ask") return fail("NOT_ASK", "a check targets an ask");', "", T, ["CHECK-TARGET"]),
+    ("FM40", HUB, "if (rc.problem) {", 'if (rc.problem && rc.problem.startsWith("NEVER")) {', T, ["CHECK-REPRO"]),
+    ("FM41", CK, "if (!askPrompt.includes(body.check.text)) {", "if (false) {", T, ["CHECK-ASK"]),
+    ("FM42", CK, "if (got !== body.expect) {", "if (false) {", T, ["CHECK-REPRO"]),
+    ("FM43", CK, "const glued = /[A-Za-z_.-]/.test(before)", "const glued = /[A-Za-z_]/.test(before)", T, ["CHECK-TOKEN"]),
+    ("FM44", CK, 'return n === expect ? "confirmed" : "refuted";', 'return "confirmed";', T, ["CHECK-VERDICT"]),
+    ("FM45", CK, 'if (verdict === "silent" || stance === "unsure") return "unscored";', "", T, ["CHECK-STANCE"]),
+    ("FM46", BG, "for (const m of state.values()) m.budget = decay(m.budget);", "", T, ["BUDGET-DECAY", "BUDGET-VEC"]),
+    ("FM47", BG, "m.budget += BUDGET.ANSWER;", "", T, ["BUDGET-GROW", "BUDGET-VEC"]),
+    ("FM48", BG, "if (expect.has(ask) || !asks.has(ask)) break;", "if (!asks.has(ask)) break;", T, ["BUDGET-FIRST-CHECK"]),
+    ("FM49", BG, "dormant: m.budget <= 0 };", "dormant: false };", T, ["BUDGET-DORMANT"]),
+    ("FM50", BG, "state.delete(String(b.member));", "", T, ["BUDGET-REVOKED"]),
+    ("FM51", BG, "m.budget += BUDGET.CHALLENGE;", "", T, ["BUDGET-CHALLENGE"]),
+    ("FM52", NODE, "if (dormant(kp.pub)) {", 'if (dormant(kp.pub) && modelName === "") {', T, ["BUDGET-NODE"]),
+    ("FM53", BG, "Math.ceil((b * BUDGET.DECAY_NUM)", "Math.floor((b * BUDGET.DECAY_NUM)", T, ["BUDGET-DORMANT"]),
+    ("FM54", ENV, "p.push(...checkShape(body));", "", T, ["CHECK-SHAPE"]),
 ]
 
 
