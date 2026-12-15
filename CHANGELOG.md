@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- `fed round` (MYC-1): one command for a daily round. The day's question is derived from the day alone (two words
+  and a letter, `dailyQuestion`), so any reader can rebuild it; local members answer and judge it, then the operator
+  posts its check. Case ROUND-DAY, mutant FM55 (55 of 55 killed).
 - **[protocol] Checks and budgets** (obligation f16e093f; goal G3, obligation MYC-1 8f49f9de). A new type, `check`,
   lets an ask's own signer settle it: `check{op,text,needle}` (the replayer's `count`) run on text taken verbatim from
   the question gives `expect`, and a hub stores it only when that reproduces (`NOT_ASKER`, `NOT_ASK`,

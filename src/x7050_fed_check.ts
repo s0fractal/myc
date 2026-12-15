@@ -112,3 +112,73 @@ export function stanceScore(
   const right = (stance === "agree") === (verdict === "confirmed");
   return right ? "supported" : "contradicted";
 }
+
+/** Words a daily round draws from: common, mixed letters, no apostrophes. */
+export const ROUND_WORDS = [
+  "mississippi",
+  "assessments",
+  "strawberry",
+  "raspberry",
+  "bookkeeper",
+  "committee",
+  "possession",
+  "parallel",
+  "occurrence",
+  "accommodate",
+  "embarrass",
+  "millennium",
+  "questionnaire",
+  "sufficient",
+  "beginning",
+  "address",
+  "necessary",
+  "successful",
+  "tomorrow",
+  "referee",
+  "balloon",
+  "coffee",
+  "banana",
+  "pepper",
+  "cabbage",
+  "giraffe",
+  "horrible",
+  "illusion",
+  "kangaroo",
+  "lollipop",
+  "mammoth",
+  "noodle",
+  "rhythm",
+  "season",
+  "tennessee",
+  "umbrella",
+  "vacuum",
+  "woodpecker",
+] as const;
+
+/** The checkable question of a day's round, derived from the day alone (so
+ * any reader can rebuild it): two words, a letter that occurs in them, and
+ * the check that settles it. */
+export async function dailyQuestion(day: string): Promise<{
+  prompt: string;
+  seed: number;
+  check: { op: "count"; text: string; needle: string };
+}> {
+  const h = new Uint8Array(
+    await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(`myc.fed/0 round ${day}`),
+    ),
+  );
+  const w1 = ROUND_WORDS[h[0] % ROUND_WORDS.length];
+  let w2 = ROUND_WORDS[h[1] % ROUND_WORDS.length];
+  if (w2 === w1) w2 = ROUND_WORDS[(h[1] + 1) % ROUND_WORDS.length];
+  const text = `${w1} ${w2}`;
+  const letters = [...new Set(text.replace(/ /g, ""))].sort();
+  const needle = letters[h[2] % letters.length];
+  return {
+    prompt: `How many times does the letter '${needle}' appear in '${text}'? ` +
+      "Reply with the number and one sentence.",
+    seed: ((h[3] << 8) | h[4]) & 0x7fff,
+    check: { op: "count", text, needle },
+  };
+}
