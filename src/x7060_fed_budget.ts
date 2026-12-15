@@ -65,9 +65,9 @@ export function budgets(
       for (const m of state.values()) m.budget = decay(m.budget);
     }
   };
-  const credit = (from: string, text: string, exp: number) => {
+  const credit = (from: string, text: string, exp: number, q: string) => {
     const m = state.get(from);
-    if (!m || answerVerdict(text, exp) !== "confirmed") return;
+    if (!m || answerVerdict(text, exp, q) !== "confirmed") return;
     m.budget += BUDGET.ANSWER;
     m.confirmed++;
   };
@@ -100,8 +100,9 @@ export function budgets(
       case "answer": {
         const ask = String(b.ask);
         const exp = expect.get(ask);
-        if (exp !== undefined) credit(env.from, String(b.text), exp);
-        else {
+        if (exp !== undefined) {
+          credit(env.from, String(b.text), exp, asks.get(ask) ?? "");
+        } else {
           pending.set(ask, [...(pending.get(ask) ?? []), {
             from: env.from,
             text: String(b.text),
@@ -114,7 +115,9 @@ export function budgets(
         if (expect.has(ask) || !asks.has(ask)) break; // the first check counts
         const exp = b.expect as number;
         expect.set(ask, exp);
-        for (const a of pending.get(ask) ?? []) credit(a.from, a.text, exp);
+        for (const a of pending.get(ask) ?? []) {
+          credit(a.from, a.text, exp, asks.get(ask)!);
+        }
         pending.delete(ask);
         break;
       }

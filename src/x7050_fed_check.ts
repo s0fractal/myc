@@ -11,12 +11,7 @@
 // no op, so the replayer's digest, and its actor in the profile, stay as they
 // are.
 
-import {
-  CHECK_OPS,
-  type CheckOp,
-  LIMITS,
-  runCheck,
-} from "./x7040_fed_replayer.ts";
+import { checkObjectShape, runCheck } from "./x7040_fed_replayer.ts";
 
 /** Shape problems of a check body (strings, without the SHAPE code). */
 export function checkShape(body: Record<string, unknown>): string[] {
@@ -31,33 +26,16 @@ export function checkShape(body: Record<string, unknown>): string[] {
   if (!Number.isSafeInteger(body.expect)) {
     p.push("check.expect must be an integer");
   }
-  const c = body.check as Record<string, unknown> | undefined;
-  if (typeof c !== "object" || c === null || Array.isArray(c)) {
-    p.push("check.check must be an object");
-    return p;
-  }
-  if (!CHECK_OPS.includes(c.op as CheckOp)) {
-    p.push(`check.check.op must be one of ${CHECK_OPS.join(",")}`);
-    return p;
-  }
-  const ck = Object.keys(c).sort().join(",");
-  if (ck !== "needle,op,text") {
-    p.push(`check.check keys must be needle,op,text (got ${ck})`);
-  }
-  if (
-    typeof c.text !== "string" || c.text.length === 0 ||
-    c.text.length > LIMITS.text
-  ) p.push(`check.check.text required (1..${LIMITS.text})`);
-  if (
-    typeof c.needle !== "string" || c.needle.length === 0 ||
-    c.needle.length > LIMITS.needle
-  ) p.push(`check.check.needle required (1..${LIMITS.needle})`);
+  p.push(...checkObjectShape(body.check, "check"));
   return p;
 }
 
 /** Reproduce a check against its ask. null = reproduces; else `CODE detail`. */
 export function reproduceCheck(
-  body: { expect: number; check: { op: string; text: string; needle: string } },
+  body: {
+    expect: number;
+    check: { op: string; text: string; needle?: string };
+  },
   askPrompt: string,
 ): { problem: string | null; got?: number } {
   if (!askPrompt.includes(body.check.text)) {
@@ -65,7 +43,16 @@ export function reproduceCheck(
       problem: "CHECK_NOT_IN_ASK the check's text is not in the question",
     };
   }
-  const got = runCheck(body.check);
+  let got: number;
+  try {
+    got = runCheck(body.check);
+  } catch (err) {
+    return {
+      problem: `NOT_REPRODUCED the check does not run: ${
+        (err as Error).message
+      }`,
+    };
+  }
   if (got !== body.expect) {
     return {
       problem: `NOT_REPRODUCED the check gives ${got}, not ${body.expect}`,
@@ -75,10 +62,10 @@ export function reproduceCheck(
   return { problem: null, got };
 }
 
-/** The integer an answer states: its last whole integer token (not part of a
- * word, a longer number or a decimal), or null when it states none. */
-export function statedInteger(text: string): number | null {
-  let last: number | null = null;
+/** Whole integer tokens of a text, in order: not part of a word, a longer
+ * number or a decimal ("4" is in "there are 4 r", not in "r4" or "4.5"). */
+export function integerTokens(text: string): number[] {
+  const out: number[] = [];
   for (const m of text.matchAll(/[0-9]+/g)) {
     const i = m.index!;
     const before = text[i - 1] ?? "";
@@ -88,17 +75,29 @@ export function statedInteger(text: string): number | null {
       (after === "." && /[0-9]/.test(next));
     if (glued) continue;
     const n = Number(m[0]);
-    if (Number.isSafeInteger(n)) last = n;
+    if (Number.isSafeInteger(n)) out.push(n);
   }
-  return last;
+  return out;
+}
+
+/** The integer an answer states: its first whole integer token that is not
+ * a number of the question itself (an answer that repeats "439 * 31 + 425"
+ * before or after its result is read by the result), or null. */
+export function statedInteger(text: string, question = ""): number | null {
+  const given = new Set(integerTokens(question));
+  return integerTokens(text).find((n) => !given.has(n)) ?? null;
 }
 
 export type AnswerVerdict = "confirmed" | "refuted" | "silent";
 
 /** An answer read against its ask's check: confirmed when the integer it
  * states is the check's, refuted when it states another, silent otherwise. */
-export function answerVerdict(text: string, expect: number): AnswerVerdict {
-  const n = statedInteger(text);
+export function answerVerdict(
+  text: string,
+  expect: number,
+  question = "",
+): AnswerVerdict {
+  const n = statedInteger(text, question);
   if (n === null) return "silent";
   return n === expect ? "confirmed" : "refuted";
 }
@@ -112,6 +111,10 @@ export function stanceScore(
   const right = (stance === "agree") === (verdict === "confirmed");
   return right ? "supported" : "contradicted";
 }
+
+/** The first day whose round may be arithmetic; earlier days keep the
+ * letter-count question they were asked. */
+export const ROUND_MIX_FROM = "2026-12-17";
 
 /** Words a daily round draws from: common, mixed letters, no apostrophes. */
 export const ROUND_WORDS = [
@@ -161,7 +164,10 @@ export const ROUND_WORDS = [
 export async function dailyQuestion(day: string): Promise<{
   prompt: string;
   seed: number;
-  check: { op: "count"; text: string; needle: string };
+  check: { op: "count"; text: string; needle: string } | {
+    op: "arith";
+    text: string;
+  };
 }> {
   const h = new Uint8Array(
     await crypto.subtle.digest(
@@ -169,6 +175,21 @@ export async function dailyQuestion(day: string): Promise<{
       new TextEncoder().encode(`myc.fed/0 round ${day}`),
     ),
   );
+  const seed = ((h[3] << 8) | h[4]) & 0x7fff;
+  // From ROUND_MIX_FROM on, one day in two (by the day's hash) asks an
+  // arithmetic question instead: a * b + c, settled by the arith op.
+  if (day >= ROUND_MIX_FROM && h[5] % 2 === 0) {
+    const a = 11 + (((h[6] << 8) | h[7]) % 989);
+    const b = 11 + (h[8] % 89);
+    const c = ((h[9] << 8) | h[10]) % 1000;
+    const text = `${a} * ${b} + ${c}`;
+    return {
+      prompt: `What is ${text}? ` +
+        "Reply with the number (digits only, no separators) and one sentence.",
+      seed,
+      check: { op: "arith", text },
+    };
+  }
   const w1 = ROUND_WORDS[h[0] % ROUND_WORDS.length];
   let w2 = ROUND_WORDS[h[1] % ROUND_WORDS.length];
   if (w2 === w1) w2 = ROUND_WORDS[(h[1] + 1) % ROUND_WORDS.length];
@@ -178,7 +199,7 @@ export async function dailyQuestion(day: string): Promise<{
   return {
     prompt: `How many times does the letter '${needle}' appear in '${text}'? ` +
       "Reply with the number and one sentence.",
-    seed: ((h[3] << 8) | h[4]) & 0x7fff,
+    seed,
     check: { op: "count", text, needle },
   };
 }

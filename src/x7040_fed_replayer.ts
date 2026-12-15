@@ -15,14 +15,56 @@
 /** The deterministic programs a challenge may name. A new op is a new type of
  * check: every earlier replayer refuses it (SHAPE), so adding one changes no
  * stored log. */
-export const CHECK_OPS = ["count"] as const;
+export const CHECK_OPS = ["count", "arith"] as const;
 export type CheckOp = typeof CHECK_OPS[number];
 
 export const LIMITS = {
   quote: 400,
   text: 4000,
   needle: 64,
+  arith: 64,
 } as const;
+
+/** An `arith` expression: non-negative integers joined by + and *, spaces
+ * allowed, no parentheses; * binds tighter than +. */
+export const ARITH = /^ *[0-9]{1,9}( *[+*] *[0-9]{1,9})* *$/;
+
+/** Shape problems of a check object `{op, ...}` (as `<what>.check`). */
+export function checkObjectShape(c: unknown, what: string): string[] {
+  const p: string[] = [];
+  if (typeof c !== "object" || c === null || Array.isArray(c)) {
+    return [`${what}.check must be an object`];
+  }
+  const o = c as Record<string, unknown>;
+  if (!CHECK_OPS.includes(o.op as CheckOp)) {
+    return [`${what}.check.op must be one of ${CHECK_OPS.join(",")}`];
+  }
+  const want = o.op === "count" ? "needle,op,text" : "op,text";
+  const keys = Object.keys(o).sort().join(",");
+  if (keys !== want) {
+    p.push(`${what}.check keys must be ${want} (got ${keys})`);
+  }
+  if (o.op === "arith") {
+    if (
+      typeof o.text !== "string" || o.text.length > LIMITS.arith ||
+      !ARITH.test(o.text)
+    ) {
+      p.push(
+        `${what}.check.text must be an arith expression (≤${LIMITS.arith})`,
+      );
+    }
+    return p;
+  }
+  if (
+    typeof o.text !== "string" || o.text.length === 0 ||
+    o.text.length > LIMITS.text
+  ) p.push(`${what}.check.text required (1..${LIMITS.text})`);
+  if (
+    typeof o.needle !== "string" || o.needle.length === 0 ||
+    o.needle.length > LIMITS.needle
+  ) p.push(`${what}.check.needle required (1..${LIMITS.needle})`);
+  return p;
+}
 
 /** Shape problems of a challenge body (strings, without the SHAPE code). */
 export function challengeShape(body: Record<string, unknown>): string[] {
@@ -40,43 +82,38 @@ export function challengeShape(body: Record<string, unknown>): string[] {
   if (!Number.isSafeInteger(body.expect)) {
     p.push("challenge.expect must be an integer");
   }
-  const c = body.check as Record<string, unknown> | undefined;
-  if (typeof c !== "object" || c === null || Array.isArray(c)) {
-    p.push("challenge.check must be an object");
-    return p;
-  }
-  if (!CHECK_OPS.includes(c.op as CheckOp)) {
-    p.push(`challenge.check.op must be one of ${CHECK_OPS.join(",")}`);
-    return p;
-  }
-  const keys = Object.keys(c).sort().join(",");
-  if (keys !== "needle,op,text") {
-    p.push(`challenge.check keys must be needle,op,text (got ${keys})`);
-  }
-  if (
-    typeof c.text !== "string" || c.text.length === 0 ||
-    c.text.length > LIMITS.text
-  ) p.push(`challenge.check.text required (1..${LIMITS.text})`);
-  if (
-    typeof c.needle !== "string" || c.needle.length === 0 ||
-    c.needle.length > LIMITS.needle
-  ) p.push(`challenge.check.needle required (1..${LIMITS.needle})`);
+  p.push(...checkObjectShape(body.check, "challenge"));
   return p;
 }
 
 /** Run a check. `count`: non-overlapping occurrences of needle in text, left
  * to right, compared by UTF-16 code units. */
 export function runCheck(
-  c: { op: string; text: string; needle: string },
+  c: { op: string; text: string; needle?: string },
 ): number {
   switch (c.op) {
     case "count": {
+      const needle = c.needle ?? "";
       let n = 0;
-      for (let i = c.text.indexOf(c.needle); i !== -1;) {
+      for (let i = c.text.indexOf(needle); i !== -1;) {
         n++;
-        i = c.text.indexOf(c.needle, i + c.needle.length);
+        i = c.text.indexOf(needle, i + needle.length);
       }
       return n;
+    }
+    case "arith": {
+      // Sum of products, left to right; refused (thrown) past 2^53.
+      if (!ARITH.test(c.text)) throw new Error("not an arith expression");
+      let sum = 0;
+      for (const term of c.text.split("+")) {
+        let prod = 1;
+        for (const f of term.split("*")) prod *= Number(f.trim());
+        sum += prod;
+        if (!Number.isSafeInteger(prod) || !Number.isSafeInteger(sum)) {
+          throw new Error("arith result is not a safe integer");
+        }
+      }
+      return sum;
     }
   }
   throw new Error(`unknown check op ${c.op}`);
@@ -115,7 +152,7 @@ export function reproduce(
     quote: string;
     claimed: number;
     expect: number;
-    check: { op: string; text: string; needle: string };
+    check: { op: string; text: string; needle?: string };
   },
   answerText: string,
   askPrompt: string,
@@ -133,7 +170,16 @@ export function reproduce(
       problem: "CHECK_NOT_IN_ASK the check's text is not in the question",
     };
   }
-  const got = runCheck(body.check);
+  let got: number;
+  try {
+    got = runCheck(body.check);
+  } catch (err) {
+    return {
+      problem: `NOT_REPRODUCED the check does not run: ${
+        (err as Error).message
+      }`,
+    };
+  }
   if (got !== body.expect) {
     return {
       problem: `NOT_REPRODUCED the check gives ${got}, not ${body.expect}`,
