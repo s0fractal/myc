@@ -6,6 +6,7 @@
 // ~/.myc/fed/keys.json, mode 0600).
 
 import { dirname, fromFileUrl, join } from "jsr:@std/path@1.1.4";
+import { budgets } from "./x7060_fed_budget.ts";
 import {
   type Envelope,
   envelopeId,
@@ -262,6 +263,8 @@ export interface View {
   answers: Map<string, { id: string; env: Envelope }[]>; // by ask id
   stances: Map<string, { id: string; env: Envelope }[]>; // by target id
   challenges: Map<string, { id: string; env: Envelope }[]>; // by answer id
+  checks: Map<string, { id: string; env: Envelope }>; // the first, by ask id
+  admitted: { id: string; env: Envelope }[]; // log order
   rejected: number;
 }
 
@@ -274,6 +277,8 @@ export async function view(roster: Roster, log: Envelope[]): Promise<View> {
     answers: new Map(),
     stances: new Map(),
     challenges: new Map(),
+    checks: new Map(),
+    admitted: r.admitted,
     rejected: r.rejected.length,
   };
   for (const { id, env } of r.admitted) {
@@ -288,6 +293,9 @@ export async function view(roster: Roster, log: Envelope[]): Promise<View> {
         id,
         env,
       }]);
+    }
+    if (env.type === "check" && !v.checks.has(b.ask)) {
+      v.checks.set(b.ask, { id, env });
     }
     if (env.type === "challenge") {
       v.challenges.set(b.target, [...(v.challenges.get(b.target) ?? []), {
@@ -345,9 +353,16 @@ export async function nodeOnce(
   for (const m of await localModels().catch(() => [])) models.set(m.name, m);
   let posted = 0;
   const v = await view(roster, await hub.log());
+  // A member whose budget replays to zero is dormant: it is not asked.
+  const bud = budgets(v.admitted);
+  const dormant = (pub: string) => bud.members[pub]?.dormant === true;
   for (const [modelName, kp] of Object.entries(keys.members)) {
     const me = v.members.get(kp.pub);
     if (!me || me.revoked) continue;
+    if (dormant(kp.pub)) {
+      say(`skip ${me.name}: dormant (budget 0)`);
+      continue;
+    }
     for (const ask of v.asks) {
       const b = ask.env.body as { prompt: string; to: string[]; seed: number };
       if (b.to.length && !b.to.includes(kp.pub)) continue;
@@ -379,7 +394,7 @@ export async function nodeOnce(
   const v2 = await view(roster, await hub.log());
   for (const [modelName, kp] of Object.entries(keys.members)) {
     const me = v2.members.get(kp.pub);
-    if (!me || me.revoked) continue;
+    if (!me || me.revoked || dormant(kp.pub)) continue;
     for (const ask of v2.asks) {
       const answers = v2.answers.get(ask.id) ?? [];
       // A member judges others only after giving its own answer.

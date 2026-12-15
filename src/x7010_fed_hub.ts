@@ -8,7 +8,10 @@
 //   answer, stance — signed by an active member (stance also by operators),
 //                    and the referenced envelope is already admitted;
 //   challenge      — signed by any key, roster or not, when the replayer
-//                    (x7040) reproduces it against the answer it targets.
+//                    (x7040) reproduces it against the answer it targets;
+//   check          — signed by the signer of the ask it settles, when its
+//                    program (x7050, the replayer's ops) gives `expect` on
+//                    text taken verbatim from the question.
 // The roster (protocols/fed/roster.json) changes only by a reviewed commit:
 // joining the federation as an operator is a pull request.
 //
@@ -25,6 +28,7 @@ import {
   verifyEnvelope,
 } from "./x7000_fed_envelope.ts";
 import { reproduce } from "./x7040_fed_replayer.ts";
+import { reproduceCheck } from "./x7050_fed_check.ts";
 
 export interface Operator {
   key: string;
@@ -174,6 +178,24 @@ export async function judge(
       );
       if (r.problem) {
         const [c, ...rest] = r.problem.split(" ");
+        return fail(c, rest.join(" "));
+      }
+      return { ok: true, id, problems: [] };
+    }
+    case "check": {
+      // Only the ask's own signer says what settles its question.
+      const ask = await look.get(b.ask);
+      if (!ask) return fail("UNKNOWN_REF", "the ask is not admitted");
+      if (ask.type !== "ask") return fail("NOT_ASK", "a check targets an ask");
+      if (ask.from !== env.from) {
+        return fail("NOT_ASKER", "a check must be signed by the ask's signer");
+      }
+      const rc = reproduceCheck(
+        env.body as unknown as Parameters<typeof reproduceCheck>[0],
+        String((ask.body as Record<string, unknown>).prompt ?? ""),
+      );
+      if (rc.problem) {
+        const [c, ...rest] = rc.problem.split(" ");
         return fail(c, rest.join(" "));
       }
       return { ok: true, id, problems: [] };
@@ -367,6 +389,8 @@ export async function handleFed(
         challenge:
           "any key may POST a challenge to an answer; it is stored only when " +
           "the replayer reproduces it (see /skill.md)",
+        check: "an ask's signer may POST a check that settles it; budgets " +
+          "(who has done reproduced work) replay from the log",
         spec: `${FED_PREFIX}/spec`,
       },
       operators: roster.operators.length,

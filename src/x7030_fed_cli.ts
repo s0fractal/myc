@@ -4,7 +4,13 @@
 // file:<path>, or --hub https://myc.md. MYC_FED_HUB sets the default.
 
 import { parseArgs } from "jsr:@std/cli@1.0.17/parse-args";
-import { sha256Hex, sign } from "./x7000_fed_envelope.ts";
+import { canonical, type Json, sha256Hex, sign } from "./x7000_fed_envelope.ts";
+import {
+  answerVerdict,
+  reproduceCheck,
+  stanceScore,
+} from "./x7050_fed_check.ts";
+import { budgets } from "./x7060_fed_budget.ts";
 import {
   chat,
   initKeys,
@@ -36,6 +42,11 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 challenge an answer with a check the hub reruns;
                                 any key may: without fed init it signs with a
                                 one-time key (--dry-run prints, posts nothing)
+  fed check ASK_ID --count NEEDLE --in TEXT [--dry-run]
+                                settle your own ask: the hub reruns count(NEEDLE
+                                in TEXT), TEXT verbatim from the question
+  fed budget [--as-of YYYY-MM-DD] [--json]
+                                every member's budget, replayed from the log
   fed verify                    replay the hub log under the roster rule
   fed replay ANSWER_ID          rerun the model locally, compare text hash
   fed serve [--port 8790]       serve the local hub over HTTP (127.0.0.1)
@@ -76,6 +87,7 @@ export async function main(argv: string[]): Promise<void> {
       "claimed",
       "count",
       "in",
+      "as-of",
     ],
     boolean: ["once", "stances", "help", "json", "dry-run"],
   });
@@ -256,6 +268,46 @@ export async function main(argv: string[]): Promise<void> {
       console.error(`signed by key:${k.pub}`);
       return;
     }
+    case "check": {
+      // Settle an ask of this node's operator with a deterministic check.
+      const k = loadKeys() ?? die("no keys: run `fed init` first");
+      const h = hub();
+      const v = await view(roster, await h.log());
+      const ask = resolveId(v.asks.map((x) => x.id), rest[0] ?? "");
+      if (!a.count || !a.in) die("check needs --count NEEDLE and --in TEXT");
+      const check = { op: "count", text: a.in, needle: a.count };
+      const body = { ask, check, expect: runCheck(check) };
+      const prompt = String(v.byId.get(ask)!.body.prompt ?? "");
+      const r = reproduceCheck(body, prompt);
+      if (r.problem) die(`would not reproduce: ${r.problem}`);
+      const env = await sign(k.operator, "check", body);
+      if (a["dry-run"]) return console.log(JSON.stringify(env, null, 2));
+      const j = await h.post(env);
+      if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
+      console.log(j.id);
+      console.error(`expect ${body.expect}`);
+      return;
+    }
+    case "budget": {
+      const v = await view(roster, await hub().log());
+      const b = budgets(v.admitted, a["as-of"]);
+      const bytes = canonical(b as unknown as Json);
+      if (a.json) return console.log(bytes);
+      console.log(
+        `# budgets as of ${b.as_of}  sha256 ${await sha256Hex(bytes)}`,
+      );
+      for (const [pub, m] of Object.entries(b.members)) {
+        console.log(
+          `${String(m.budget).padStart(5)}  ${
+            m.dormant ? "dormant" : "active "
+          }  ` +
+            `confirmed ${m.confirmed}  challenges ${m.challenges}  ${m.name}  ${
+              pub.slice(0, 12)
+            }`,
+        );
+      }
+      return;
+    }
     case "node": {
       const k = loadKeys() ?? die("no keys: run `fed init` first");
       const interval = Number(a.interval ?? 30) * 1000;
@@ -275,6 +327,9 @@ export async function main(argv: string[]): Promise<void> {
         return console.log(JSON.stringify(
           {
             ask: { id: askId, ...ask },
+            check: v.checks.has(askId)
+              ? { id: v.checks.get(askId)!.id, ...v.checks.get(askId)!.env }
+              : null,
             answers: (v.answers.get(askId) ?? []).map((x) => ({
               id: x.id,
               ...x.env,
@@ -296,6 +351,20 @@ export async function main(argv: string[]): Promise<void> {
         `# ask ${askId.slice(0, 12)} by ${memberName(v, ask.from, roster)}`,
       );
       console.log(ab.prompt + "\n");
+      const chk = v.checks.get(askId);
+      const cb = chk?.env.body as
+        | {
+          expect: number;
+          check: { op: string; text: string; needle: string };
+        }
+        | undefined;
+      if (cb) {
+        console.log(
+          `check [${chk!.id.slice(0, 12)}]: ${cb.check.op}(${
+            JSON.stringify(cb.check.needle)
+          } in ${JSON.stringify(cb.check.text)}) = ${cb.expect}\n`,
+        );
+      }
       for (const ans of v.answers.get(askId) ?? []) {
         const b = ans.env.body as { text: string; eval_ms: number };
         const st = v.stances.get(ans.id) ?? [];
@@ -309,13 +378,16 @@ export async function main(argv: string[]): Promise<void> {
             tally("disagree")
           } / unsure ${tally("unsure")}`,
         );
+        const verdict = cb ? answerVerdict(b.text, cb.expect) : null;
+        if (verdict) console.log(`check: ${verdict}`);
         console.log(b.text + "\n");
         for (const s of st) {
           const sb = s.env.body as { stance: string; reason: string };
+          const score = verdict ? ` (${stanceScore(sb.stance, verdict)})` : "";
           console.log(
-            `   - ${memberName(v, s.env.from, roster)}: ${sb.stance} — ${
-              sb.reason.slice(0, 200)
-            }`,
+            `   - ${
+              memberName(v, s.env.from, roster)
+            }: ${sb.stance}${score} — ${sb.reason.slice(0, 200)}`,
           );
         }
         for (const c of v.challenges.get(ans.id) ?? []) {

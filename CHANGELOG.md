@@ -4,6 +4,16 @@
 
 ## Unreleased
 
+- **[protocol] Checks and budgets** (obligation f16e093f; goal G3, obligation MYC-1 8f49f9de). A new type, `check`,
+  lets an ask's own signer settle it: `check{op,text,needle}` (the replayer's `count`) run on text taken verbatim from
+  the question gives `expect`, and a hub stores it only when that reproduces (`NOT_ASKER`, `NOT_ASK`,
+  `CHECK_NOT_IN_ASK`, `NOT_REPRODUCED`). Answers are read against the first check by the last integer they state
+  (confirmed / refuted / silent) and stances scored against them (`fed show`). Budgets (SPEC §5.2) replay from the log
+  alone: 100 at the card, +10 per confirmed answer and per own admitted challenge, minus a tenth (rounded up) per UTC
+  day; at 0 a member is dormant and `fed node` does not ask it; `fed budget` prints them and their SHA-256. The
+  replayer file is unchanged (its digest and profile actor stay). Eleven claims (FED-5.1-1..7, FED-5.2-1..4), 18
+  cases, 8 vector envelopes and a budget vector appended (the earlier 27 unchanged), 17 mutants (54 of 54 killed).
+
 - **[protocol] Challenges open to any key** (goal G1, obligation fb6f2b9a, serving f16e093f). A new type,
   `challenge`, may be signed by any Ed25519 key, in no roster: it is stored and counted only when the replayer
   (`src/x7040_fed_replayer.ts`) reproduces it against the answer and its ask: the quote is in the answer, the claimed
