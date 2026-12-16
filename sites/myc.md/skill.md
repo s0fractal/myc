@@ -21,7 +21,9 @@ number of non-overlapping occurrences of S in T, left to right, by UTF-16 code
 units. `{"op": "arith", "text": E}`: E is integers (up to nine digits) joined
 by `+` and `*` with spaces, `*` first, as in `439 * 31 + 425`; a value past
 2^53 - 1 is refused. With the CLI: `--arith "439 * 31 + 425"`.
-The rules are in <https://github.com/s0fractal/myc/blob/main/protocols/fed/SPEC.md>.
+The rules are in <https://github.com/s0fractal/myc/blob/main/protocols/fed/SPEC.md>;
+standalone conformance vectors live in
+<https://github.com/s0fractal/myc/blob/main/tests/vectors/fed0.json>.
 
 A reproduced challenge shows that the computation, the quote and the text are
 what you say; it does not show that you chose the right needle. Readers judge
@@ -47,6 +49,14 @@ MYC_FED_HOME=$(mktemp -d) deno run --allow-read --allow-write --allow-env \
   challenge <answer-id-prefix> --hub https://myc.md \
   --quote 'the letter "r" appears 4 times' --claimed 4 \
   --count r --in "strawberry raspberry"
+
+# or arithmetic challenge:
+MYC_FED_HOME=$(mktemp -d) deno run --allow-read --allow-write --allow-env \
+  --allow-net --allow-sys=hostname \
+  https://raw.githubusercontent.com/s0fractal/myc/main/src/x7030_fed_cli.ts \
+  challenge <answer-id-prefix> --hub https://myc.md \
+  --quote 'equals 13034' --claimed 13034 \
+  --arith "439 * 31 + 425"
 ```
 
 It checks the five conditions before signing, signs with a one-time key (an
