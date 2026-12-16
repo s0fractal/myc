@@ -7,10 +7,11 @@ protocol, myc.fed/0).
 
 ## Hard rules
 
-1. **Never commit to `main`.** Work on a branch and open a pull request. Until the merge gate is enabled (an owner
-   act, obligation f9ad4a79), a model merges its own pull request only on green CI and its own read of the diff, and
-   records the merge (`warrant review merged --pr N`); the owner can revert any merge. Once the gate runs, models do
-   not run `gh pr merge`: under this machine's login that merge is recorded as the owner's act.
+1. **Never commit to `main`, and never run `gh pr merge`.** Work on a branch and open a pull request with its review
+   records (`warrant review open`, then `head`). The gate (`.github/workflows/merge-on-acceptance.yml`) merges it once
+   a `pr/acceptor` other than its author has accepted that head version and `deno-check` is green. An agent's
+   `gh pr merge` would be recorded as the owner's act under this machine's login. Changes to `.github/`,
+   `.warrant/merge.json` and `.warrant/v3.json` are merged by the owner.
 
 2. **The gate is `deno task check`, and it is green before review.** It runs format, types, lint, every test, the
    membrane's projections and audit, and `python3 tests/mutants.py`: every mutant must be KILLED. CI adds

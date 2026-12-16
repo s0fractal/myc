@@ -1,0 +1,16 @@
+{
+  "gate": "warrant-review/gate@1",
+  "base": "main",
+  "required": [
+    {
+      "check": "deno-check",
+      "workflow": ".github/workflows/check.yml"
+    }
+  ],
+  "hold_label": "hold",
+  "owner_paths": [
+    ".github/",
+    ".warrant/merge.json",
+    ".warrant/v3.json"
+  ]
+}
