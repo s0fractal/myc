@@ -499,12 +499,17 @@ export async function main(argv: string[]): Promise<void> {
         ask: string;
         text_sha256: string;
         model: { name: string; digest: string };
-        options: { seed: number };
+        options: { seed: number; num_predict?: number };
       };
       const ask = v.byId.get(b.ask)!.body as { prompt: string };
       const local = (await localModels()).find((m) => m.name === b.model.name);
       if (!local) die(`model ${b.model.name} is not installed here`);
-      const res = await chat(b.model.name, ask.prompt, b.options.seed);
+      const res = await chat(
+        b.model.name,
+        ask.prompt,
+        b.options.seed,
+        b.options.num_predict,
+      );
       const h = await sha256Hex(res.text);
       console.log(JSON.stringify(
         {

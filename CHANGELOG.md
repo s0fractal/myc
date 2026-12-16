@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+- **A model that thinks past its token limit is asked once more with a larger one** (8192). qwen3-vl:8b thinks even
+  with `think: false`: by 2026-12-16 its 3 answers on myc.md were empty and its 21 stances were `unsure` with no
+  reason, all cut at the limit. With 8192 tokens it answered that day's question right, the only one of the eight
+  members to do so. An answer records the limit it was given under, and `fed replay` uses it. Cases CHAT-THINKING,
+  CHAT-ONCE, CHAT-MUTE; mutants FM62, FM63.
 - **An answer's number is its first integer the question does not contain** (claim FED-5.1-6, new version; was: the
   last integer). On the first arithmetic round (local copy of the live log, `439 * 31 + 425`) the old rule read two
   right answers as refuted, because each ended by repeating an operand, and a wrong one (`13609425 ... equals

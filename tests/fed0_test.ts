@@ -29,7 +29,7 @@ import {
   replay,
   type Roster,
 } from "../src/x7010_fed_hub.ts";
-import { nodeOnce } from "../src/x7020_fed_node.ts";
+import { chat, nodeOnce, THINKING_PREDICT } from "../src/x7020_fed_node.ts";
 import { quotesInteger, runCheck } from "../src/x7040_fed_replayer.ts";
 import {
   answerVerdict,
@@ -986,6 +986,7 @@ async function cases(): Promise<void> {
               text: "x",
               eval_ms: 0,
               done_reason: "stop",
+              num_predict: 1024,
             });
           },
         } as never,
@@ -993,6 +994,49 @@ async function cases(): Promise<void> {
       check("BUDGET-NODE", asked.length === 0, asked.join(","));
       void be;
     }
+  }
+
+  // --- a model that thinks past its limit ------------------------------
+  {
+    // Stands for ollama: no text until the limit reaches `needs` tokens.
+    const real = globalThis.fetch;
+    const limits: number[] = [];
+    const run = async (needs: number, first?: number) => {
+      limits.length = 0;
+      globalThis.fetch = ((_u: unknown, init?: RequestInit) => {
+        const n = JSON.parse(String(init?.body)).options.num_predict;
+        limits.push(n);
+        return Promise.resolve(Response.json(
+          n < needs
+            ? { message: { content: "" }, done_reason: "length" }
+            : { message: { content: " 1 " }, done_reason: "stop" },
+        ));
+      }) as typeof fetch;
+      try {
+        return await chat("m:1", "q", 0, first);
+      } finally {
+        globalThis.fetch = real;
+      }
+    };
+    const slow = await run(4000);
+    check(
+      "CHAT-THINKING",
+      slow.text === "1" && limits.join() === `1024,${THINKING_PREDICT}` &&
+        slow.num_predict === THINKING_PREDICT,
+      JSON.stringify({ slow, limits }),
+    );
+    const quick = await run(1);
+    check(
+      "CHAT-ONCE",
+      quick.num_predict === 1024 && limits.join() === "1024",
+      JSON.stringify({ quick, limits }),
+    );
+    const mute = await run(1e9);
+    check(
+      "CHAT-MUTE",
+      mute.text === "" && mute.done_reason === "length" && limits.length === 2,
+      JSON.stringify({ mute, limits }),
+    );
   }
 
   // --- vectors ---------------------------------------------------------
