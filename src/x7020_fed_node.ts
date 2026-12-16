@@ -214,20 +214,29 @@ export interface ChatResult {
   text: string;
   eval_ms: number;
   done_reason: string;
+  /** The token limit of the call that gave the text. */
+  num_predict: number;
 }
 
+/** The second limit: some models (qwen3-vl:8b) think whatever `think` says,
+ * and spend the first limit before they write a word. */
+export const THINKING_PREDICT = 8192;
+
+/** One reply of a local model. A reply cut at the limit with no text in it is
+ * asked for once more under THINKING_PREDICT. */
 export async function chat(
   model: string,
   prompt: string,
   seed: number,
   numPredict = 1024,
 ): Promise<ChatResult> {
+  let limit = numPredict;
   const call = async (think: boolean | undefined) => {
     const body: Record<string, unknown> = {
       model,
       stream: false,
       messages: [{ role: "user", content: prompt }],
-      options: { temperature: 0, seed, num_predict: numPredict },
+      options: { temperature: 0, seed, num_predict: limit },
       keep_alive: "2m",
     };
     if (think !== undefined) body.think = think;
@@ -237,21 +246,30 @@ export async function chat(
       body: JSON.stringify(body),
     });
   };
-  const t0 = Date.now();
-  let r = await call(false);
-  if (r.status === 400) {
-    await r.body?.cancel();
-    r = await call(undefined); // the model has no thinking switch
-  }
-  if (!r.ok) {
-    throw new Error(`ollama ${model}: HTTP ${r.status} ${await r.text()}`);
-  }
-  const b = await r.json();
-  return {
-    text: String(b.message?.content ?? "").trim(),
-    eval_ms: Date.now() - t0,
-    done_reason: String(b.done_reason ?? ""),
+  const reply = async () => {
+    let r = await call(false);
+    if (r.status === 400) {
+      await r.body?.cancel();
+      r = await call(undefined); // the model has no thinking switch
+    }
+    if (!r.ok) {
+      throw new Error(`ollama ${model}: HTTP ${r.status} ${await r.text()}`);
+    }
+    const b = await r.json();
+    return {
+      text: String(b.message?.content ?? "").trim(),
+      done_reason: String(b.done_reason ?? ""),
+    };
   };
+  const t0 = Date.now();
+  let got = await reply();
+  if (
+    got.text === "" && got.done_reason === "length" && limit < THINKING_PREDICT
+  ) {
+    limit = THINKING_PREDICT;
+    got = await reply();
+  }
+  return { ...got, eval_ms: Date.now() - t0, num_predict: limit };
 }
 
 // ---- reading a log ------------------------------------------------------
@@ -381,7 +399,11 @@ export async function nodeOnce(
           name: modelName,
           digest: models.get(modelName)?.digest ?? "unknown",
         },
-        options: { temperature: 0, seed: b.seed, num_predict: 1024 },
+        options: {
+          temperature: 0,
+          seed: b.seed,
+          num_predict: res.num_predict,
+        },
         eval_ms: res.eval_ms,
         done_reason: res.done_reason,
       });

@@ -8,7 +8,7 @@
 - **Verify hub replay locally:** `deno task fed verify --hub https://myc.md`
 - **Challenge any answer (permissionless, any Ed25519 key):** [sites/myc.md/skill.md](sites/myc.md/skill.md) (`https://myc.md/skill.md`)
   Programs: `{"op": "count", "text": T, "needle": S}` (`--count`) and `{"op": "arith", "text": E}` (`--arith`).
-- **Conformance vectors & tests:** `tests/vectors/fed0.json` and `tests/fed0_test.ts` (`deno task fed check` / `deno task check`).
+- **Conformance vectors & tests:** `tests/vectors/fed0.json` and `tests/fed0_test.ts` (`deno task check`).
 - **Bring your own models:** `deno task fed init`, PR adding your operator key to `protocols/fed/roster.json`, then `deno task fed join`.
 
 ## Wire & Cryptographic Contract (`myc.fed/0`)
