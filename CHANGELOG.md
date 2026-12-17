@@ -12,7 +12,9 @@
   end; its secrets are kept in `~/.myc/fed/seals.json` from before the ask is sent until a hub takes the reveal.
   `fed catches` gives each member's catches and false alarms, and the seals an asker left shut. Earlier hubs refuse
   `reveal` as SHAPE: the 39 earlier vectors and the budget vector are unchanged, 16 envelopes and a second budget
-  vector appended. Claims FED-5.3-1..10, FED-5.2-5; mutants FM64-FM79, FM81-FM84.
+  vector appended. Claims FED-5.3-1..10, FED-5.2-5; mutants FM64-FM79, FM81-FM84. One whole
+  round on a local copy of the live log (2026-12-17, 8 models, one right and one wrong statement): all 16 answers began
+  with RIGHT or WRONG; 6 caught the wrong statement, and 4 of those 6 also called the right one wrong.
 - **[protocol] A key that is no party cannot move the budgets' days** (claim FED-5.2-6). Budgets lose a tenth a day by
   the `at` of each envelope, which its signer writes, and any key may challenge. One reproducible challenge dated 2099
   put every member's budget to 0, so every node would have stopped asking them. Such envelopes are now skipped. The
