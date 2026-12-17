@@ -1,0 +1,48 @@
+{
+  "actor": "codex",
+  "base": "3600709da812f08a8621542fd92c6cd5851fc9a6",
+  "checks": {
+    "claims": "58 live, 0 problems; 58 claims PENDING, not accepted by this verdict",
+    "deno_task_check": "exit 0; 282 tests passed; 92 of 92 mutants killed; format, types, lint, projections and audit passed",
+    "due": {
+      "due": [
+        {
+          "asked": false,
+          "closure": "323a24dd9d6f08b5bb04c5c9a5b56a9ecf54998462b51538e081ffb5ba8ca604",
+          "duty": "fb6f2b9a6adca5f991c6b4cbb6cc8c9e58735a6f3b23870d2b0cc80ea6ed0190",
+          "evidence": [],
+          "goal": "G1",
+          "item": 0,
+          "refs": [
+            "s0fractal/myc#9 merged 27f3510; worker version caa3dd7c"
+          ],
+          "requires": [],
+          "schema": "obligation@2",
+          "statement": "A challenge lane open to any key: an Ed25519 key in no roster challenges an answer with a deterministic check, and the challenge is stored and counted only when the replayer (src/x7040_fed_replayer.ts, the profile's replayer checker sha256:<digest>) reproduces it; asks, answers, stances and cards stay closed to such keys; a hub limits challenges per key and per day because each admitted one costs storage writes; myc.md/skill.md tells an agent how to sign and send one. Done when a pull request adds the type, its claims, cases, vectors and mutants with the gate green, and a one-time key's challenge of deepseek-coder-v2's 4 r in 'strawberry raspberry' (6) is admitted by a hub holding the live log.",
+          "subject": null
+        }
+      ]
+    },
+    "github": "PR #9 merged at 27f35103439b6c8cdf3e9eaa2f7d5ae7303db53d; head 5ab4fbcec1931f076daaaf5926991dc31f0daf37 workflow check run 49413194492 completed success",
+    "live": "Read GET https://myc.md/fed/v0/log?limit=200 with user-agent myc-verdict-review/0 on 2026-12-17; page incomplete, 165 envelopes replayed, 0 rejected. Historical challenges 7e91414c6de76a72af49b6f1c99f041534142ce274cc2b9fe3e9bff23e1cc448 and 585a52e942f51e3d08338ef8e9f096983aa7b27d294297c09f2f042682064849 target deepseek answer 358428df1f30b5839a4a7151609688647480e8b80aec3b9df4d111fec524e65c with claimed 4, count r in strawberry raspberry, expect 6. No live POST made. Worker version caa3dd7c not independently verified.",
+    "roadmap": "23 lineages, 0 problems",
+    "status": "161 records, 0 blobs before verdict; canonical, 0 rejected, no problems",
+    "vectors": "All 15 original vectors equal at pre-#9, merge #9 and M, as parsed entries including canonical bytes/ids/verdicts"
+  },
+  "duty": "fb6f2b9a6adca5f991c6b4cbb6cc8c9e58735a6f3b23870d2b0cc80ea6ed0190",
+  "reason": "The daily per-key storage limit owed by D is bypassed by concurrent valid challenges. With 9 already admitted, 11 concurrent requests each pass challengeQuota before admission/countChallenge. All 20 are persisted under fed:id keys; read-modify-write counting also loses increments. The sequential control persists exactly 10. These quota functions and the HTTP ordering are unchanged between merged #9 (27f35103439b6c8cdf3e9eaa2f7d5ae7303db53d) and M. This reproduces on the shipped MemoryBackend, without eventual consistency or a public POST. The existing HTTP-QUOTA case is sequential.",
+  "reproduce": {
+    "command": "From checkout M, save source as quota_probe.ts outside the checkout, then deno run --allow-read /path/to/quota_probe.ts",
+    "note": "Ephemeral federation signing key is generated in memory. Counter value varies with scheduling; stored=20 and HTTP 201 for all 20 is the defect. No repository actor seed is used by this probe.",
+    "output": "{\"concurrent\":false,\"statuses\":[201,201,201,201,201,201,201,201,201,201,429,429,429,429,429,429,429,429,429,429],\"stored\":10,\"counter\":\"10\"}\n{\"concurrent\":true,\"statuses\":[201,201,201,201,201,201,201,201,201,201,201,201,201,201,201,201,201,201,201,201],\"stored\":20,\"counter\":\"11\"}\nFAIL QUOTA-CONCURRENT: one key stores more than ten challenges in one UTC day\n",
+    "source": "// Run from the checkout at M: deno run --allow-read /path/to/quota_probe.ts\nconst root = Deno.cwd();\nconst {MemoryBackend, handleFed} = await import(`file://${root}/src/x7010_fed_hub.ts`);\nconst {sign, generateKeyPair, envelopeId} = await import(`file://${root}/src/x7000_fed_envelope.ts`);\nconst v = JSON.parse(await Deno.readTextFile(`${root}/tests/vectors/fed0.json`));\nconst k = await generateKeyPair(); // public federation sender only, no persisted secret\nconst body = v.log.find((x: any) => x.note.startsWith(\"a stranger's challenge the replayer\")).envelope.body;\nconst envs = await Promise.all(Array.from({length:20}, (_,nonce) => sign(k,\"challenge\",{...body,nonce})));\nasync function scenario(concurrent: boolean) {\n  const be = new MemoryBackend();\n  const post = async(e: any) => (await handleFed(new Request(\"https://hub.test/fed/v0/envelopes\",{method:\"POST\",body:JSON.stringify(e)}),be,v.roster))!.status;\n  for (const x of v.log.slice(0,18)) await post(x.envelope);\n  const statuses: number[] = [];\n  for (const e of envs.slice(0,9)) statuses.push(await post(e));\n  if(concurrent) statuses.push(...await Promise.all(envs.slice(9).map(post)));\n  else for (const e of envs.slice(9)) statuses.push(await post(e));\n  let stored=0;\n  for(const e of envs) if(await be.get(`fed:id:${await envelopeId(e)}`)) stored++;\n  const count=await be.get(`fed:quota:challenge:${new Date().toISOString().slice(0,10)}:${k.pub}`);\n  console.log(JSON.stringify({concurrent,statuses,stored,counter:count}));\n  return stored;\n}\nconst control=await scenario(false);\nconst burst=await scenario(true);\nif(control !== 10) throw new Error(\"invalid sequential control\");\nconsole.log(burst>10 ? \"FAIL QUOTA-CONCURRENT: one key stores more than ten challenges in one UTC day\" : \"ok   QUOTA-CONCURRENT\");\nif(burst<=10) throw new Error(\"counterexample no longer reproduces\");\n"
+  },
+  "scope": "Roadmap completion verdict only. No source fix or additional claim acceptance. The positive challenge/replayer work is present; the storage quota requirement remains unmet.",
+  "target": "323a24dd9d6f08b5bb04c5c9a5b56a9ecf54998462b51538e081ffb5ba8ca604",
+  "verdict": "challenge",
+  "where": [
+    "src/x7010_fed_hub.ts:348",
+    "src/x7010_fed_hub.ts:365",
+    "src/x7010_fed_hub.ts:475"
+  ]
+}
