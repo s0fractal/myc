@@ -5,17 +5,22 @@
 // numbers byte for byte. A member's budget starts at START when its card is
 // admitted, grows by ANSWER for each of its answers a check confirms and by
 // CHALLENGE for each of its own challenges a hub admitted (admission is
-// reproduction), and loses a tenth of itself, rounded up, at each UTC day
+// reproduction). A sealed ask (x7055), once revealed, adds SEALED to each
+// member that called its statement rightly and takes it from each that did
+// not, so calling them all wrong, or at random, earns nothing on average.
+// A budget loses a tenth of itself, rounded up, at each UTC day
 // boundary the log crosses. It reaches zero after about a month without
 // reproduced work: such a member is dormant and a node does not ask it.
 
 import type { Envelope } from "./x7000_fed_envelope.ts";
-import { answerVerdict } from "./x7050_fed_check.ts";
+import { answerVerdict, isSeal } from "./x7050_fed_check.ts";
+import { SealReader } from "./x7055_fed_seal.ts";
 
 export const BUDGET = {
   START: 100,
   ANSWER: 10,
   CHALLENGE: 10,
+  SEALED: 10,
   /** Each day a budget loses ceil(budget * DECAY_NUM / DECAY_DEN). */
   DECAY_NUM: 1,
   DECAY_DEN: 10,
@@ -55,6 +60,8 @@ export function budgets(
   const asks = new Map<string, string>(); // ask id -> prompt (presence)
   const expect = new Map<string, number>(); // ask id -> first check's expect
   const pending = new Map<string, { from: string; text: string }[]>();
+  const seals = new SealReader();
+  const operators = new Set<string>(); // whoever signed an admitted card
   let day: number | null = null;
   const advance = (to: number) => {
     if (day === null) {
@@ -73,9 +80,19 @@ export function budgets(
   };
   const stop = asOf !== undefined ? dayOf(`${asOf}T00:00:00Z`) : null;
   for (const { id, env } of admitted) {
+    if (env.type === "card") operators.add(env.from);
+    // `at` is the signer's word, and any key may challenge: a key that is no
+    // party earns nothing here and moves nobody's days.
+    if (!operators.has(env.from) && !state.has(env.from)) continue;
     if (stop !== null && dayOf(env.at) > stop) break;
     advance(dayOf(env.at));
     const b = env.body as Record<string, unknown>;
+    for (const { from, outcome } of seals.next(id, env)) {
+      const m = state.get(from);
+      if (!m || outcome === "silent") continue;
+      const won = outcome === "caught" || outcome === "kept";
+      m.budget = Math.max(0, m.budget + (won ? 1 : -1) * BUDGET.SEALED);
+    }
     switch (env.type) {
       case "card": {
         const pub = String(b.member);
@@ -95,7 +112,8 @@ export function budgets(
         state.delete(String(b.member));
         break;
       case "ask":
-        asks.set(id, String(b.prompt));
+        // A sealed ask is settled by its reveal alone, never by a check.
+        if (!isSeal(b.sealed)) asks.set(id, String(b.prompt));
         break;
       case "answer": {
         const ask = String(b.ask);

@@ -7,6 +7,8 @@
 
 import { dirname, fromFileUrl, join } from "jsr:@std/path@1.1.4";
 import { budgets } from "./x7060_fed_budget.ts";
+import { revealBody, type Sealed, sealedQuestion } from "./x7055_fed_seal.ts";
+import { isSeal } from "./x7050_fed_check.ts";
 import {
   type Envelope,
   envelopeId,
@@ -60,6 +62,25 @@ export function saveKeys(k: Keys): void {
   const p = join(fedHome(), "keys.json");
   Deno.writeTextFileSync(p, JSON.stringify(k, null, 2) + "\n", { mode: 0o600 });
   Deno.chmodSync(p, 0o600);
+}
+
+/** Secrets of sealed asks this node has posted and not opened yet, by ask id.
+ * Written before the ask is posted: a round that dies loses no seal. */
+export function loadSeals(): Record<string, Sealed> {
+  try {
+    return JSON.parse(Deno.readTextFileSync(join(fedHome(), "seals.json")));
+  } catch (err) {
+    if (err instanceof Deno.errors.NotFound) return {};
+    throw err;
+  }
+}
+
+export function saveSeals(s: Record<string, Sealed>): void {
+  const p = join(fedHome(), "seals.json");
+  Deno.writeTextFileSync(p + ".new", JSON.stringify(s, null, 2) + "\n", {
+    mode: 0o600,
+  });
+  Deno.renameSync(p + ".new", p);
 }
 
 export async function initKeys(node: string): Promise<Keys> {
@@ -282,6 +303,7 @@ export interface View {
   stances: Map<string, { id: string; env: Envelope }[]>; // by target id
   challenges: Map<string, { id: string; env: Envelope }[]>; // by answer id
   checks: Map<string, { id: string; env: Envelope }>; // the first, by ask id
+  reveals: Map<string, { id: string; env: Envelope }>; // the first, by ask id
   admitted: { id: string; env: Envelope }[]; // log order
   rejected: number;
 }
@@ -296,6 +318,7 @@ export async function view(roster: Roster, log: Envelope[]): Promise<View> {
     stances: new Map(),
     challenges: new Map(),
     checks: new Map(),
+    reveals: new Map(),
     admitted: r.admitted,
     rejected: r.rejected.length,
   };
@@ -314,6 +337,9 @@ export async function view(roster: Roster, log: Envelope[]): Promise<View> {
     }
     if (env.type === "check" && !v.checks.has(b.ask)) {
       v.checks.set(b.ask, { id, env });
+    }
+    if (env.type === "reveal" && !v.reveals.has(b.ask)) {
+      v.reveals.set(b.ask, { id, env });
     }
     if (env.type === "challenge") {
       v.challenges.set(b.target, [...(v.challenges.get(b.target) ?? []), {
@@ -418,6 +444,8 @@ export async function nodeOnce(
     const me = v2.members.get(kp.pub);
     if (!me || me.revoked || dormant(kp.pub)) continue;
     for (const ask of v2.asks) {
+      // A sealed ask is itself a judgement: its answers are not judged again.
+      if (isSeal(ask.env.body.sealed)) continue;
       const answers = v2.answers.get(ask.id) ?? [];
       // A member judges others only after giving its own answer.
       if (!answers.some((a) => a.env.from === kp.pub)) continue;
@@ -448,6 +476,55 @@ export async function nodeOnce(
     }
   }
   return posted;
+}
+
+/** Post `n` sealed asks; each secret is saved before its ask is sent. */
+export async function postSealed(
+  operator: KeyPair,
+  hub: Pick<Hub, "post">,
+  n: number,
+  say: (l: string) => void,
+): Promise<string[]> {
+  const ids: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const q = await sealedQuestion(crypto.getRandomValues(new Uint8Array(32)));
+    const env = await sign(operator, "ask", {
+      prompt: q.prompt,
+      to: [],
+      seed: q.seed,
+      sealed: q.sealed,
+    });
+    const id = await envelopeId(env);
+    saveSeals({ ...loadSeals(), [id]: q.secret });
+    const j = await hub.post(env);
+    if (j.ok) ids.push(id);
+    say(`sealed ask ${id}${j.ok ? "" : ` refused: ${j.problems.join("; ")}`}`);
+  }
+  return ids;
+}
+
+/** Open every seal this node still keeps, whatever it shows. One a hub refuses
+ * stays kept and is tried at the next round. */
+export async function openSeals(
+  operator: KeyPair,
+  hub: Pick<Hub, "post">,
+  say: (l: string) => void,
+): Promise<void> {
+  for (const [ask, secret] of Object.entries(loadSeals())) {
+    const j = await hub.post(
+      await sign(operator, "reveal", revealBody(ask, secret)),
+    );
+    if (j.ok) {
+      const { [ask]: _, ...rest } = loadSeals();
+      saveSeals(rest);
+    }
+    say(
+      `reveal of ${ask.slice(0, 12)}: ` +
+        (j.ok
+          ? `${secret.claimed === secret.expect ? "right" : "wrong"} (${j.id})`
+          : `refused, kept: ${j.problems.join("; ")}`),
+    );
+  }
 }
 
 export function stancePrompt(question: string, answer: string): string {

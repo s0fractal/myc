@@ -22,6 +22,7 @@ T = "tests/fed0_test.ts"
 ENV, HUB = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts"
 RP = "src/x7040_fed_replayer.ts"
 CK, BG = "src/x7050_fed_check.ts", "src/x7060_fed_budget.ts"
+SL = "src/x7055_fed_seal.ts"
 NODE = "src/x7020_fed_node.ts"
 
 # (id, file, find, replace, test, cases)
@@ -103,6 +104,33 @@ MUTANTS = [
      "export const ARITH = /^[0-9 +*()-]+$/;", T, ["ARITH-SHAPE"]),
     ("FM60", CK, "if (day >= ROUND_MIX_FROM && h[5] % 2 === 0) {", "if (h[5] % 2 === 0) {", T, ["ROUND-MIX"]),
     ("FM61", CK, "return integerTokens(text).find((n) => !given.has(n)) ?? null;", "return integerTokens(text).at(-1) ?? null;", T, ["CHECK-TOKEN"]),
+    ("FM64", SL, "if (await sealOf(body) !== ask.sealed) {", "if (false) {", T, ["SEAL-MATCH", "VEC-JUDGE"]),
+    ("FM65", SL, 'if (!isSeal(ask.sealed)) return "NOT_SEALED the ask carries no seal";', "", T, ["SEAL-NONE"]),
+    ("FM66", SL, 'if (!String(ask.prompt ?? "").includes(body.statement)) {', "if (false) {", T, ["SEAL-STATEMENT"]),
+    ("FM67", SL, "if (!quotesInteger(body.statement, body.claimed)) {", "if (false) {", T, ["SEAL-CLAIM"]),
+    ("FM68", SL, "if (!body.statement.includes(body.check.text)) {", "if (false) {", T, ["SEAL-CHECK"]),
+    ("FM69", SL, "if (got !== body.expect) {", "if (false) {", T, ["SEAL-REPRO"]),
+    ("FM70", HUB, "if (sealed.from !== env.from) {", "if (false) {", T, ["SEAL-ASKER"]),
+    ("FM71", HUB, 'if (sealed.type !== "ask") {', "if (false) {", T, ["SEAL-TARGET"]),
+    ("FM72", ENV, "p.push(...revealShape(body));", "", T, ["SEAL-SHAPE"]),
+    ("FM73", SL, r"const w = /\p{L}+/u.exec(text)?.[0].toLowerCase();",
+     r"const w = /\b(right|wrong)\b/i.exec(text)?.[0].toLowerCase();", T, ["SEAL-CALL"]),
+    ("FM74", SL, 'if (env.type === "answer" && !heard.has(env.from)) {', 'if (env.type === "answer") {', T, ["SEAL-FIRST"]),
+    ("FM75", SL, "    this.open.delete(ask);\n", "", T, ["SEAL-FIRST"]),
+    ("FM76", SL, 'return call === "right" ? "kept" : "alarm";', 'return "kept";', T, ["SEAL-OUTCOME", "SEAL-BUDGET"]),
+    ("FM77", BG, "m.budget = Math.max(0, m.budget + (won ? 1 : -1) * BUDGET.SEALED);",
+     "m.budget += (won ? 1 : -1) * BUDGET.SEALED;", T, ["SEAL-FLOOR"]),
+    ("FM78", BG, 'const won = outcome === "caught" || outcome === "kept";', 'const won = outcome === "caught";', T,
+     ["SEAL-BUDGET"]),
+    ("FM79", BG, "if (!isSeal(b.sealed)) asks.set(id, String(b.prompt));", "asks.set(id, String(b.prompt));", T,
+     ["SEAL-ALONE"]),
+    ("FM80", BG, "if (!operators.has(env.from) && !state.has(env.from)) continue;", "", T, ["BUDGET-CLOCK"]),
+    ("FM81", NODE, "if (isSeal(ask.env.body.sealed)) continue;", "", T, ["SEAL-NODE"]),
+    ("FM82", SL, "const claimed = r[8] % 2 === 0 ? expect : expect + (below ? -off : off);",
+     "const claimed = expect + (below ? -off : off);", T, ["SEAL-DRAW"]),
+    ("FM83", SL, "for (const id of reader.open.keys()) {", "for (const id of [] as string[]) {", T, ["CATCHES"]),
+    ("FM84", HUB, 'if (!sealed) return fail("UNKNOWN_REF", "the ask is not admitted");',
+     "if (!sealed) return { ok: true, id, problems: [] };", T, ["SEAL-REF"]),
     ("FM54", ENV, "p.push(...checkShape(body));", "", T, ["CHECK-SHAPE"]),
 ]
 
