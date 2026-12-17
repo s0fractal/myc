@@ -1153,6 +1153,64 @@ async function cases(): Promise<void> {
       ].join();
       check("BUDGET-CHALLENGE", got === "110/1,110/1,100/0,100/0,90/0", got);
     }
+    // A member may ask, and an asker knows the answer: what it says to its own
+    // question, open or sealed, and whom it challenges there pay nothing.
+    {
+      const at = `${DAY4}T00:00:00Z`;
+      const ask = async (by: typeof s.m2, body: Record<string, Json>) =>
+        await sign(by, "ask", {
+          prompt: "How many letters 'r' are in 'strawberry'?",
+          to: [],
+          seed: 7,
+          ...body,
+        }, at);
+      const paid = async (by: typeof s.m2) => {
+        const plain = await ask(by, {});
+        const shut = await ask(by, {
+          prompt: CANARY.statement,
+          sealed: await sealOf(CANARY),
+        });
+        const id = await envelopeId(plain);
+        const sid = await envelopeId(shut);
+        const r = await replay(s.roster, [
+          ...unsealed.map((x) => x.envelope),
+          plain,
+          await s.answer(id, "3", at),
+          await s.chk({ ask: id }, by),
+          shut,
+          await s.answer(sid, "WRONG", at),
+          await s.reveal(sid, CANARY, at, by),
+        ]);
+        const all = r.admitted.length === adm.length + 6;
+        const c = catches(r.admitted).members[m2]?.caught ?? 0;
+        return all
+          ? `${budgets(r.admitted, DAY4).members[m2].budget}/${c}`
+          : "refused";
+      };
+      const m3 = await seedKey("m3");
+      const card3 = await sign(s.op, "card", {
+        member: m3.pub,
+        name: "m3",
+        node: "n",
+        model,
+      }, at);
+      const q3 = await ask(m3, {});
+      const said = await s.answer(await envelopeId(q3), "There are 2 r.", at);
+      const r3 = await replay(s.roster, [
+        ...unsealed.map((x) => x.envelope),
+        card3,
+        q3,
+        said,
+        await s.chal({ target: await envelopeId(said) }, m3, at),
+      ]);
+      const got = [
+        await paid(s.op as typeof s.m2),
+        await paid(s.m2),
+        r3.admitted.length - adm.length,
+        budgets(r3.admitted, DAY4).members[m3.pub].budget,
+      ].join();
+      check("BUDGET-ASKER", got === "92/1,72/0,4,100", got);
+    }
     // A node does not ask a dormant member.
     {
       const be = new MemoryBackend();

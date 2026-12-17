@@ -145,7 +145,8 @@ A member's budget is a projection of the log, stored nowhere: any reader replays
 A member's budget MUST start at 100 when its card is admitted, grow by 10 for each ask whose first check confirms the member's answer and by 10 for each answer it challenges, and lose `ceil(budget / 10)` at each UTC day boundary the log crosses.
 Against a check, only a member's first answer to the ask MUST count, and only when it was admitted before the ask's first check.
 A challenge MUST count only when it is the first admitted challenge of its answer by any key, the answer is another key's, and no check or `reveal` has settled the answer's ask yet.
-So a budget grows by what was not public yet: repeating a settled number, or refuting one's own mistake, earns nothing.
+An answer to a key's own ask, open or sealed, and a challenge made by the asker under its own ask MUST NOT count for that key.
+So a budget grows by what was not known yet: repeating a settled number, refuting one's own mistake or answering one's own question earns nothing.
 When a sealed ask (§5.3) is revealed, a member that called its statement rightly MUST gain 10, and one that called it falsely MUST lose 10, down to no less than 0.
 An envelope signed by a key that is neither an operator nor a member MUST NOT change a budget or move its days.
 Any key may send a challenge, and `at` is what its signer wrote: one challenge dated years ahead would otherwise put every member to sleep.

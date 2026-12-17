@@ -101,19 +101,24 @@ export interface Judged {
 }
 
 /** Reads sealed asks as a log is replayed. An answer counts when it is its
- * member's first to the ask and came before the ask's first reveal: after it,
+ * member's first to the ask, is not the asker's own, and came before the ask's first reveal: after it,
  * everyone knows. Give it every admitted envelope in order. */
 export class SealReader {
-  /** Sealed asks not revealed yet -> each member's first answer. */
-  open = new Map<string, Map<string, string>>();
+  /** Sealed asks not revealed yet: the asker, and each first answer but its. */
+  open = new Map<string, { from: string; heard: Map<string, string> }>();
   /** What the envelope settles: the answers read against a reveal, or []. */
   next(id: string, env: Envelope): Judged[] {
     const b = env.body as Record<string, unknown>;
-    if (env.type === "ask" && isSeal(b.sealed)) this.open.set(id, new Map());
+    if (env.type === "ask" && isSeal(b.sealed)) {
+      this.open.set(id, { from: env.from, heard: new Map() });
+    }
     const ask = String(b.ask);
-    const heard = this.open.get(ask);
-    if (!heard) return [];
-    if (env.type === "answer" && !heard.has(env.from)) {
+    const sealed = this.open.get(ask);
+    if (!sealed) return [];
+    const { from: asker, heard } = sealed;
+    if (
+      env.type === "answer" && env.from !== asker && !heard.has(env.from)
+    ) {
       heard.set(env.from, String(b.text));
     }
     if (env.type !== "reveal") return [];
@@ -140,12 +145,10 @@ export interface Catches {
 /** What every key made of the sealed asks, replayed from admitted envelopes. */
 export function catches(admitted: { id: string; env: Envelope }[]): Catches {
   const reader = new SealReader();
-  const askers = new Map<string, string>();
   const out: Catches = { wrong: 0, right: 0, unopened: {}, members: {} };
   for (const { id, env } of admitted) {
     const was = reader.open.size;
     const judged = reader.next(id, env);
-    if (env.type === "ask") askers.set(id, env.from);
     if (env.type === "reveal" && reader.open.size < was) {
       const b = env.body as unknown as Sealed;
       out[b.claimed !== b.expect ? "wrong" : "right"]++;
@@ -161,8 +164,7 @@ export function catches(admitted: { id: string; env: Envelope }[]): Catches {
       m[j.outcome]++;
     }
   }
-  for (const id of reader.open.keys()) {
-    const from = askers.get(id)!;
+  for (const { from } of reader.open.values()) {
     out.unopened[from] = (out.unopened[from] ?? 0) + 1;
   }
   return out;

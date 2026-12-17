@@ -24,7 +24,8 @@
   member's own mistake. Now a member's first answer before the check counts, and the first challenge of another's
   answer while its question is unsettled. The live budgets keep their bytes; the budget vector of 2026-12-13 changes
   (m2's second answer no longer pays: 90 to 81). Cases BUDGET-FIRST-ANSWER, BUDGET-FIRST-CHECK, BUDGET-CHALLENGE;
-  mutants FM48, FM85-FM88.
+  mutants FM48, FM85-FM88. Nor does a member
+  earn under its own ask, whose answer it knows (claim FED-5.2-9, case BUDGET-ASKER, mutants FM89-FM91).
 - **A model that thinks past its token limit is asked once more with a larger one** (8192). qwen3-vl:8b thinks even
   with `think: false`: by 2026-12-16 its 3 answers on myc.md were empty and its 21 stances were `unsure` with no
   reason, all cut at the limit. With 8192 tokens it answered that day's question right, the only one of the eight

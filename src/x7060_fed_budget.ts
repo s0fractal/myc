@@ -9,7 +9,8 @@
 // first to challenge, before the ask was settled (admission is reproduction).
 // A sealed ask (x7055), once revealed, adds SEALED to each member that called
 // its statement rightly and takes it from each that did not, so calling them
-// all wrong, or at random, earns nothing on average.
+// all wrong, or at random, earns nothing on average. An asker knows the answer:
+// nothing it does under its own ask counts.
 // A budget loses a tenth of itself, rounded up, at each UTC day
 // boundary the log crosses. It reaches zero after about a month without
 // reproduced work: such a member is dormant and a node does not ask it.
@@ -62,7 +63,7 @@ export function budgets(
   // Asks no check has settled yet, with each member's first answer.
   const open = new Map<
     string,
-    { prompt: string; heard: Map<string, string> }
+    { from: string; prompt: string; heard: Map<string, string> }
   >();
   const answers = new Map<string, { from: string; ask: string }>();
   const challenged = new Set<string>(); // answers, by any key
@@ -123,13 +124,19 @@ export function budgets(
       case "ask":
         // A sealed ask is settled by its reveal alone, never by a check.
         if (!isSeal(b.sealed)) {
-          open.set(id, { prompt: String(b.prompt), heard: new Map() });
+          open.set(id, {
+            from: env.from,
+            prompt: String(b.prompt),
+            heard: new Map(),
+          });
         }
         break;
       case "answer": {
         answers.set(id, { from: env.from, ask: String(b.ask) });
-        const heard = open.get(String(b.ask))?.heard;
-        if (heard && !heard.has(env.from)) heard.set(env.from, String(b.text));
+        const q = open.get(String(b.ask));
+        if (q && q.from !== env.from && !q.heard.has(env.from)) {
+          q.heard.set(env.from, String(b.text));
+        }
         break;
       }
       case "check": {
@@ -147,7 +154,8 @@ export function budgets(
         const m = state.get(env.from);
         const a = answers.get(target);
         if (!m || !a || !first || a.from === env.from) break;
-        if (!open.has(a.ask) && !seals.open.has(a.ask)) break; // settled
+        const asker = (open.get(a.ask) ?? seals.open.get(a.ask))?.from;
+        if (!asker || asker === env.from) break; // settled, or its own ask
         m.budget += BUDGET.CHALLENGE;
         m.challenges++;
         break;
