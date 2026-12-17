@@ -375,12 +375,12 @@ async function scenario() {
       sealed: sealed ?? await sealOf(x),
       ...(note ? { note } : {}),
     }, DAY);
-  const answer = async (ask: string, text: string) =>
+  const answer = async (ask: string, text: string, at = DAY) =>
     await sign(
       m2,
       "answer",
       { ask, text, text_sha256: await sha256Hex(text) },
-      DAY,
+      at,
     );
   const reveal = (ask: string, x: Sealed, at = DAY, by = op) =>
     sign(by, "reveal", revealBody(ask, x), at);
@@ -459,6 +459,24 @@ async function scenario() {
     add(`the ask of ${note}`, bad, "ADMITTED");
     add(note, await reveal(await envelopeId(bad), x), verdict);
   }
+  const lastQ = await sign(op, "ask", {
+    prompt: "How many letters 'r' are in 'raspberry'?",
+    to: [],
+    seed: 6,
+  }, DAY);
+  const lastId = await envelopeId(lastQ);
+  add("operator asks one more question", lastQ, "ADMITTED");
+  add("m2 answers it rightly", await answer(lastId, "3"), "ADMITTED");
+  add(
+    "its check confirms that answer",
+    await sign(op, "check", {
+      ask: lastId,
+      check: { op: "count", text: "raspberry", needle: "r" },
+      expect: 3,
+    }, DAY),
+    "ADMITTED",
+  );
+  add("m2 repeats it", await answer(lastId, "Indeed 3"), "ADMITTED");
   return {
     op,
     stranger,
@@ -1038,29 +1056,54 @@ async function cases(): Promise<void> {
     const b1 = budgets(adm, "2026-12-11").members[m2];
     const b2 = budgets(adm, "2026-12-12").members[m2];
     const b3 = budgets(adm, BUDGET_AS_OF).members[m2];
-    // Day 11: START. Day 12: decayed to 90, then the first check confirms
-    // m2's second answer (+10) and refutes its first (+0).
+    // m2's first answer to the question is wrong and its second right: the
+    // first counts, so only the days move its budget.
     check(
-      "BUDGET-GROW",
-      b1?.budget === BUDGET.START && b2?.budget === 100 &&
-        b2?.confirmed === 1,
+      "BUDGET-FIRST-ANSWER",
+      b1?.budget === BUDGET.START && b2?.budget === 90 && b2?.confirmed === 0,
       JSON.stringify([b1, b2]),
     );
-    check("BUDGET-DECAY", b3?.budget === 90, JSON.stringify(b3));
+    check("BUDGET-DECAY", b3?.budget === 81, JSON.stringify(b3));
     {
-      // An answer after the second check (expect 2) is read against the
-      // first (expect 3): "it is 2" is refuted, not confirmed.
-      const after = await sign(s.m2, "answer", {
-        ask: await envelopeId(s.q),
-        text: "it is 2",
-        text_sha256: await sha256Hex("it is 2"),
-      }, "2026-12-12T00:00:01Z");
-      const more = (await replay(s.roster, [
-        ...unsealed.map((x) => x.envelope),
-        after,
-      ])).admitted;
-      const bf = budgets(more, "2026-12-12").members[m2];
-      check("BUDGET-FIRST-CHECK", bf?.confirmed === 1, JSON.stringify(bf));
+      const at = "2026-12-12T00:00:01Z";
+      const q = await sign(s.op, "ask", {
+        prompt: "How many letters 'r' are in 'strawberry'?",
+        to: [],
+        seed: 4,
+      }, at);
+      const id = await envelopeId(q);
+      const says = (text: string) => s.answer(id, text, at);
+      const settle = (text: string, expect: number) =>
+        s.chk({ ask: id, check: { op: "count", text, needle: "r" }, expect });
+      const at12 = async (...more: unknown[]) =>
+        budgets(
+          (await replay(s.roster, [
+            ...unsealed.map((x) => x.envelope),
+            q,
+            ...more,
+          ])).admitted,
+          "2026-12-12",
+        ).members[m2];
+      const three = await settle("strawberry", 3);
+      const berry = await settle("berry", 2);
+      const grown = await at12(await says("3"), three);
+      check(
+        "BUDGET-GROW",
+        grown?.budget === 100 && grown.confirmed === 1,
+        JSON.stringify(grown),
+      );
+      // Once settled, the answer is public: repeating it earns nothing, and a
+      // second check settles nothing.
+      const copied = await at12(three, await says("3"), await says("It is 3"));
+      const again = await at12(await says("3"), three, await says("so: 3"));
+      const second = await at12(await says("2"), three, berry);
+      const lateTwo = await at12(three, await says("2"), berry);
+      check(
+        "BUDGET-FIRST-CHECK",
+        copied?.budget === 90 && again?.budget === 100 &&
+          second?.budget === 90 && lateTwo?.budget === 90,
+        JSON.stringify([copied, again, second, lateTwo]),
+      );
     }
     const late = budgets(adm, "2027-03-01").members[m2];
     check(
@@ -1073,18 +1116,43 @@ async function cases(): Promise<void> {
       budgets(adm).members[s.m1.pub] === undefined,
       "revoked m1 has a budget",
     );
-    // A member's own admitted challenge grows its budget.
-    const own = await s.chal({ n: "own" }, s.m2);
-    const withOwn = (await replay(s.roster, [
-      ...unsealed.map((x) => x.envelope),
-      own,
-    ])).admitted;
-    const bo = budgets(withOwn, BUDGET_AS_OF).members[m2];
-    check(
-      "BUDGET-CHALLENGE",
-      bo?.challenges === 1 && bo.budget === 90 + BUDGET.CHALLENGE - 1,
-      JSON.stringify(bo),
-    );
+    // A challenge pays its member when it is the first of that answer, the
+    // answer is another's, and the question is not settled yet.
+    {
+      const at = "2026-12-12T00:00:01Z";
+      const m3 = await seedKey("m3");
+      const card3 = await sign(s.op, "card", {
+        member: m3.pub,
+        name: "m3",
+        node: "n",
+        model,
+      }, at);
+      const q = await sign(s.op, "ask", {
+        prompt: "How many letters 'r' are in 'strawberry'?",
+        to: [],
+        seed: 5,
+      }, at);
+      const id = await envelopeId(q);
+      const said = await s.answer(id, "There are 2 r in it.", at);
+      const target = await envelopeId(said);
+      const against = (by: typeof m3, n = 0) => s.chal({ target, n }, by, at);
+      const settled = await s.chk({ ask: id });
+      const pay = async (who: typeof m3, ...more: unknown[]) => {
+        const log = [...unsealed.map((x) => x.envelope), card3, q, said];
+        const r = await replay(s.roster, [...log, ...more]);
+        const all = r.admitted.length === adm.length + 3 + more.length;
+        const m = budgets(r.admitted, "2026-12-12").members[who.pub];
+        return all ? `${m?.budget}/${m?.challenges}` : "refused";
+      };
+      const got = [
+        await pay(m3, await against(m3)),
+        await pay(m3, await against(m3), await against(m3, 1)),
+        await pay(m3, await against(s.stranger), await against(m3)),
+        await pay(m3, settled, await against(m3)),
+        await pay(s.m2, await against(s.m2)),
+      ].join();
+      check("BUDGET-CHALLENGE", got === "110/1,110/1,100/0,100/0,90/0", got);
+    }
     // A node does not ask a dormant member.
     {
       const be = new MemoryBackend();

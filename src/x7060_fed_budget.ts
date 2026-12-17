@@ -3,11 +3,13 @@
 // No budget is stored anywhere: each member's budget is replayed from the
 // admitted envelopes in log order, so any reader with the log gets the same
 // numbers byte for byte. A member's budget starts at START when its card is
-// admitted, grows by ANSWER for each of its answers a check confirms and by
-// CHALLENGE for each of its own challenges a hub admitted (admission is
-// reproduction). A sealed ask (x7055), once revealed, adds SEALED to each
-// member that called its statement rightly and takes it from each that did
-// not, so calling them all wrong, or at random, earns nothing on average.
+// admitted and grows by work that was not public when it was done: by ANSWER
+// for each ask whose first check confirms the member's first answer, given
+// before that check; by CHALLENGE for each answer of another that it was the
+// first to challenge, before the ask was settled (admission is reproduction).
+// A sealed ask (x7055), once revealed, adds SEALED to each member that called
+// its statement rightly and takes it from each that did not, so calling them
+// all wrong, or at random, earns nothing on average.
 // A budget loses a tenth of itself, rounded up, at each UTC day
 // boundary the log crosses. It reaches zero after about a month without
 // reproduced work: such a member is dormant and a node does not ask it.
@@ -57,9 +59,13 @@ export function budgets(
 ): Budgets {
   const state = new Map<string, MemberBudget>();
   const revoked = new Set<string>();
-  const asks = new Map<string, string>(); // ask id -> prompt (presence)
-  const expect = new Map<string, number>(); // ask id -> first check's expect
-  const pending = new Map<string, { from: string; text: string }[]>();
+  // Asks no check has settled yet, with each member's first answer.
+  const open = new Map<
+    string,
+    { prompt: string; heard: Map<string, string> }
+  >();
+  const answers = new Map<string, { from: string; ask: string }>();
+  const challenged = new Set<string>(); // answers, by any key
   const seals = new SealReader();
   const operators = new Set<string>(); // whoever signed an admitted card
   let day: number | null = null;
@@ -81,6 +87,9 @@ export function budgets(
   const stop = asOf !== undefined ? dayOf(`${asOf}T00:00:00Z`) : null;
   for (const { id, env } of admitted) {
     if (env.type === "card") operators.add(env.from);
+    const target = env.type === "challenge" ? String(env.body.target) : "";
+    const first = target !== "" && !challenged.has(target);
+    if (first) challenged.add(target);
     // `at` is the signer's word, and any key may challenge: a key that is no
     // party earns nothing here and moves nobody's days.
     if (!operators.has(env.from) && !state.has(env.from)) continue;
@@ -113,38 +122,34 @@ export function budgets(
         break;
       case "ask":
         // A sealed ask is settled by its reveal alone, never by a check.
-        if (!isSeal(b.sealed)) asks.set(id, String(b.prompt));
+        if (!isSeal(b.sealed)) {
+          open.set(id, { prompt: String(b.prompt), heard: new Map() });
+        }
         break;
       case "answer": {
-        const ask = String(b.ask);
-        const exp = expect.get(ask);
-        if (exp !== undefined) {
-          credit(env.from, String(b.text), exp, asks.get(ask) ?? "");
-        } else {
-          pending.set(ask, [...(pending.get(ask) ?? []), {
-            from: env.from,
-            text: String(b.text),
-          }]);
-        }
+        answers.set(id, { from: env.from, ask: String(b.ask) });
+        const heard = open.get(String(b.ask))?.heard;
+        if (heard && !heard.has(env.from)) heard.set(env.from, String(b.text));
         break;
       }
       case "check": {
-        const ask = String(b.ask);
-        if (expect.has(ask) || !asks.has(ask)) break; // the first check counts
-        const exp = b.expect as number;
-        expect.set(ask, exp);
-        for (const a of pending.get(ask) ?? []) {
-          credit(a.from, a.text, exp, asks.get(ask)!);
+        // The first check settles the ask. Its number is public from then on:
+        // an answer that comes later, or again, earns nothing.
+        const ask = open.get(String(b.ask));
+        if (!ask) break;
+        open.delete(String(b.ask));
+        for (const [from, text] of ask.heard) {
+          credit(from, text, b.expect as number, ask.prompt);
         }
-        pending.delete(ask);
         break;
       }
       case "challenge": {
         const m = state.get(env.from);
-        if (m) {
-          m.budget += BUDGET.CHALLENGE;
-          m.challenges++;
-        }
+        const a = answers.get(target);
+        if (!m || !a || !first || a.from === env.from) break;
+        if (!open.has(a.ask) && !seals.open.has(a.ask)) break; // settled
+        m.budget += BUDGET.CHALLENGE;
+        m.challenges++;
         break;
       }
     }

@@ -1233,16 +1233,92 @@
    "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"b32f381c679009b02563914c91ff2b05fc7025591d469f35677f2e0c90a56ccd\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":4,\"expect\":2,\"salt\":\"0123456789abcdef0123456789abcdef\",\"statement\":\"'strawberry' has 4 letters 'r'\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"0192584c0e5eaf5110697c4428721936fa0119caea78a6a0a64650ba7f7d53c8725ad272a238cc15936a52684da2c56c8f1d299368c629e70f4076999d23bd01\",\"type\":\"reveal\",\"v\":\"myc.fed/0\"}",
    "id": "621b8b68fcaf7eb1a56d3817ac6e9a91c3a9973a82f52c81142ab052bbc05822",
    "verdict": "NOT_REPRODUCED"
+  },
+  {
+   "note": "operator asks one more question",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "ask",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "prompt": "How many letters 'r' are in 'raspberry'?",
+     "to": [],
+     "seed": 6
+    },
+    "sig": "52328bd8c372a3cba38fa93c2a6a6d8e36b4225816abb0e4d7b40cc39c886d7f08dbc5c6ae231f5ae9f6e43df0253f34419c10af9d4ac1377d59757891843b06"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"prompt\":\"How many letters 'r' are in 'raspberry'?\",\"seed\":6,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"52328bd8c372a3cba38fa93c2a6a6d8e36b4225816abb0e4d7b40cc39c886d7f08dbc5c6ae231f5ae9f6e43df0253f34419c10af9d4ac1377d59757891843b06\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+   "id": "46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "m2 answers it rightly",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "answer",
+    "from": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f",
+     "text": "3",
+     "text_sha256": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"
+    },
+    "sig": "1c491377d20189914cb4a64d45805e365d183e17611711d6ada22aa0b9d329ceb67707ba9eec22c3dc08e6d6d12bf38b69bcc6edcf3a8d938a7f540efb4b0f02"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f\",\"text\":\"3\",\"text_sha256\":\"4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce\"},\"from\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"sig\":\"1c491377d20189914cb4a64d45805e365d183e17611711d6ada22aa0b9d329ceb67707ba9eec22c3dc08e6d6d12bf38b69bcc6edcf3a8d938a7f540efb4b0f02\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
+   "id": "e14789ad4419658c04313c52350f8958d599b2d58db6c227d5b865a9d96f71e7",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "its check confirms that answer",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "check",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f",
+     "check": {
+      "op": "count",
+      "text": "raspberry",
+      "needle": "r"
+     },
+     "expect": 3
+    },
+    "sig": "7fbed81f0c9a461807ecdf8ab0a75966215adfe05afa6ad17f7183358309ebb479a301859401b52b59de66c7bc29cf28892788b08ce576a7ce898513f5aa350b"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"raspberry\"},\"expect\":3},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"7fbed81f0c9a461807ecdf8ab0a75966215adfe05afa6ad17f7183358309ebb479a301859401b52b59de66c7bc29cf28892788b08ce576a7ce898513f5aa350b\",\"type\":\"check\",\"v\":\"myc.fed/0\"}",
+   "id": "6e163fd5cb9b0d32e231a91f220b977fb27ae12e87d37b7152a123eb38f3d291",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "m2 repeats it",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "answer",
+    "from": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f",
+     "text": "Indeed 3",
+     "text_sha256": "7044d61e78ec44885528965552f9ed437a7a9071463c0a43fb24e684836e0659"
+    },
+    "sig": "47f14761356b672f935048574fdbbcb8fde7c9bc365c16fac12bd598e73dff8cccd30f658ffa5c567d23c056ae51ef17a45c5477ccda587aa45f0c6f1666620d"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f\",\"text\":\"Indeed 3\",\"text_sha256\":\"7044d61e78ec44885528965552f9ed437a7a9071463c0a43fb24e684836e0659\"},\"from\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"sig\":\"47f14761356b672f935048574fdbbcb8fde7c9bc365c16fac12bd598e73dff8cccd30f658ffa5c567d23c056ae51ef17a45c5477ccda587aa45f0c6f1666620d\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
+   "id": "042c50cec80aeb92606c1516d4b0024b68aeb490c264321995883d2ae15ab380",
+   "verdict": "ADMITTED"
   }
  ],
  "budget": {
   "as_of": "2026-12-13",
-  "canonical": "{\"as_of\":\"2026-12-13\",\"members\":{\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\":{\"budget\":90,\"challenges\":0,\"confirmed\":1,\"dormant\":false,\"name\":\"m2\"}}}",
-  "sha256": "2769551dc9318c7f3b566efd63dd4730d84a2aa53ddfc4a2e22e2e5c96d5d5b5"
+  "canonical": "{\"as_of\":\"2026-12-13\",\"members\":{\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\":{\"budget\":81,\"challenges\":0,\"confirmed\":0,\"dormant\":false,\"name\":\"m2\"}}}",
+  "sha256": "fb1f2d60f836b78530fed8f85992d3a7547af4aaeb81b97a561c5753c36c81b2"
  },
  "budget_sealed": {
   "as_of": "2026-12-14",
-  "canonical": "{\"as_of\":\"2026-12-14\",\"members\":{\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\":{\"budget\":91,\"challenges\":0,\"confirmed\":1,\"dormant\":false,\"name\":\"m2\"}}}",
-  "sha256": "66e0f08f6d575ca861f3e59ad74a4e8044e0cc58e43898c6a41b02f60784fa8c"
+  "canonical": "{\"as_of\":\"2026-12-14\",\"members\":{\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\":{\"budget\":92,\"challenges\":0,\"confirmed\":1,\"dormant\":false,\"name\":\"m2\"}}}",
+  "sha256": "99258a13493c9a045b327e022c2da8208f9b311548fc5cc7cf642b0dab1b3cd4"
  }
 }

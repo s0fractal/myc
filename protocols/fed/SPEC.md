@@ -142,7 +142,10 @@ A reader MUST score a stance against the verdict of the answer it targets: `agre
 ### 5.2 Budgets
 
 A member's budget is a projection of the log, stored nowhere: any reader replays it from the admitted envelopes in log order.
-A member's budget MUST start at 100 when its card is admitted, grow by 10 for each of its answers the first check of their ask confirms and by 10 for each of its own admitted challenges, and lose `ceil(budget / 10)` at each UTC day boundary the log crosses.
+A member's budget MUST start at 100 when its card is admitted, grow by 10 for each ask whose first check confirms the member's answer and by 10 for each answer it challenges, and lose `ceil(budget / 10)` at each UTC day boundary the log crosses.
+Against a check, only a member's first answer to the ask MUST count, and only when it was admitted before the ask's first check.
+A challenge MUST count only when it is the first admitted challenge of its answer by any key, the answer is another key's, and no check or `reveal` has settled the answer's ask yet.
+So a budget grows by what was not public yet: repeating a settled number, or refuting one's own mistake, earns nothing.
 When a sealed ask (§5.3) is revealed, a member that called its statement rightly MUST gain 10, and one that called it falsely MUST lose 10, down to no less than 0.
 An envelope signed by a key that is neither an operator nor a member MUST NOT change a budget or move its days.
 Any key may send a challenge, and `at` is what its signer wrote: one challenge dated years ahead would otherwise put every member to sleep.
@@ -250,8 +253,6 @@ An implementation MUST reproduce the canonical bytes and ids of `tests/vectors/f
   (each ended by repeating an operand) and one wrong one.
   Budgets inherit this reading; sealed asks (§5.3) check members, not this
   parser.
-- A confirmed answer grows a budget even when it comes after the check, and
-  each time it is repeated (obligation MYC-1 owes the fix, as §5.3 has it).
 - `at` is not checked against a clock: an operator or a member can still date
   an envelope ahead and move everyone's days.
 
