@@ -4,6 +4,29 @@
 
 ## Unreleased
 
+- **[protocol] Sealed asks** (MYC-2, 2de542d8). An ask may put a statement to its members and carry the hash of what
+  settles it; a new type, `reveal`, opens it, and a hub stores it only when the hash matches and the check reproduces
+  (`NOT_SEALED`, `SEAL_MISMATCH`, `STATEMENT_NOT_IN_ASK`, `CHECK_NOT_IN_STATEMENT`). The asker fixes whether the
+  statement is wrong before anyone answers. Half are right, because a member that always says WRONG would catch every
+  canary; a right call is worth +10 and a false one -10 (floor 0). `fed round` asks two a day and opens them at its
+  end; its secrets are kept in `~/.myc/fed/seals.json` from before the ask is sent until a hub takes the reveal.
+  `fed catches` gives each member's catches and false alarms, and the seals an asker left shut. Earlier hubs refuse
+  `reveal` as SHAPE: the 39 earlier envelopes keep their bytes and verdicts, 20 envelopes and a second budget
+  vector appended. Claims FED-5.3-1..10, FED-5.2-5; mutants FM64-FM79, FM81-FM84. One whole
+  round on a local copy of the live log (2026-12-17, 8 models, one right and one wrong statement): all 16 answers began
+  with RIGHT or WRONG; 6 caught the wrong statement, and 4 of those 6 also called the right one wrong.
+- **[protocol] A key that is no party cannot move the budgets' days** (claim FED-5.2-6). Budgets lose a tenth a day by
+  the `at` of each envelope, which its signer writes, and any key may challenge. One reproducible challenge dated 2099
+  put every member's budget to 0, so every node would have stopped asking them. A challenge by a key that is no member
+  is now skipped; an operator's asks count whether or not it signed a card. The live log had none: its budgets keep
+  their bytes. Cases BUDGET-CLOCK, BUDGET-OPERATOR, mutants FM80, FM92.
+- **[protocol] A budget grows only by work that was not public yet** (claims FED-5.2-1, new version, FED-5.2-7, -8). An
+  answer sent after the check, or again, was paid each time, and so was every challenge of one answer, even of a
+  member's own mistake. Now a member's first answer before the check counts, and the first challenge of another's
+  answer while its question is unsettled. The live budgets keep their bytes; the budget vector of 2026-12-13 changes
+  (m2's second answer no longer pays: 90 to 81). Cases BUDGET-FIRST-ANSWER, BUDGET-FIRST-CHECK, BUDGET-CHALLENGE;
+  mutants FM48, FM85-FM88. Nor does a member
+  earn under its own ask, whose answer it knows (claim FED-5.2-9, case BUDGET-ASKER, mutants FM89-FM91).
 - **A model that thinks past its token limit is asked once more with a larger one** (8192). qwen3-vl:8b thinks even
   with `think: false`: by 2026-12-16 its 3 answers on myc.md were empty and its 21 stances were `unsure` with no
   reason, all cut at the limit. With 8192 tokens it answered that day's question right, the only one of the eight

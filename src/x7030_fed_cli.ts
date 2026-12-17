@@ -8,10 +8,12 @@ import { canonical, type Json, sha256Hex, sign } from "./x7000_fed_envelope.ts";
 import {
   answerVerdict,
   dailyQuestion,
+  isSeal,
   reproduceCheck,
   stanceScore,
 } from "./x7050_fed_check.ts";
 import { budgets } from "./x7060_fed_budget.ts";
+import { catches, outcomeOf, type Sealed } from "./x7055_fed_seal.ts";
 import {
   chat,
   initKeys,
@@ -21,12 +23,17 @@ import {
   memberName,
   nodeOnce,
   openHub,
+  openSeals,
+  postSealed,
   saveKeys,
   serveHub,
   view,
 } from "./x7020_fed_node.ts";
 import { generateKeyPair } from "./x7000_fed_envelope.ts";
 import { reproduce, runCheck } from "./x7040_fed_replayer.ts";
+
+/** Two a day with a fair coin each: about 30 wrong statements in 30 days. */
+const SEALED_PER_ROUND = 2;
 
 const HELP = `myc.fed/0 — a federation of AI models with signed messages
 
@@ -48,8 +55,11 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 in TEXT), TEXT verbatim from the question
   fed round [--day YYYY-MM-DD] [--no-node]
                                 a day's round: ask the day's checkable question
-                                (derived from the day), answer and judge with
-                                local members, then post its check
+                                (derived from the day) and ${SEALED_PER_ROUND} sealed ones, answer
+                                and judge with local members, then post the
+                                check and open the seals
+  fed catches [--json]          what each member made of the sealed asks: wrong
+                                statements caught, right ones called wrong
   fed budget [--as-of YYYY-MM-DD] [--json]
                                 every member's budget, replayed from the log
   fed verify                    replay the hub log under the roster rule
@@ -326,16 +336,22 @@ export async function main(argv: string[]): Promise<void> {
       const ask = j.id!;
       console.log(`ask ${ask}\n${q.prompt}`);
       if (!a["no-node"]) {
+        const say = (l: string) => console.log(l);
+        const asked = [
+          ask,
+          ...await postSealed(k.operator, h, SEALED_PER_ROUND, say),
+        ];
         // A hub's listing can lag a fresh ask (SPEC §9): pass until the
         // local members have answered it, at most five times.
         const mine = Object.values(k.members).map((m) => m.pub);
         for (let pass = 0; pass < 5; pass++) {
           await nodeOnce(k, roster, h, { stances: true });
           const v = await view(roster, await h.log());
-          const answered = new Set(
-            (v.answers.get(ask) ?? []).map((x) => x.env.from),
-          );
-          if (mine.every((p) => answered.has(p) || !v.members.get(p))) break;
+          const done = asked.every((id) => {
+            const heard = (v.answers.get(id) ?? []).map((x) => x.env.from);
+            return mine.every((p) => heard.includes(p) || !v.members.get(p));
+          });
+          if (done) break;
           await new Promise((r) => setTimeout(r, 40_000));
         }
       }
@@ -343,6 +359,9 @@ export async function main(argv: string[]): Promise<void> {
       const c = await h.post(await sign(k.operator, "check", body));
       if (!c.ok) die(`check refused: ${c.problems.join("; ")}`);
       console.log(`check ${c.id} expect ${body.expect}`);
+      if (!a["no-node"]) {
+        await openSeals(k.operator, h, (l) => console.log(l));
+      }
       return;
     }
     case "budget": {
@@ -361,6 +380,25 @@ export async function main(argv: string[]): Promise<void> {
             `confirmed ${m.confirmed}  challenges ${m.challenges}  ${m.name}  ${
               pub.slice(0, 12)
             }`,
+        );
+      }
+      return;
+    }
+    case "catches": {
+      const v = await view(roster, await hub().log());
+      const c = catches(v.admitted);
+      if (a.json) return console.log(canonical(c as unknown as Json));
+      console.log(
+        `# sealed asks opened: ${c.wrong} wrong statements, ${c.right} right`,
+      );
+      for (const [from, n] of Object.entries(c.unopened)) {
+        console.log(`# not opened: ${n} by ${memberName(v, from, roster)}`);
+      }
+      for (const [pub, m] of Object.entries(c.members)) {
+        console.log(
+          `caught ${m.caught} of ${m.caught + m.missed}  ` +
+            `false alarms ${m.alarm} of ${m.alarm + m.kept}  ` +
+            `silent ${m.silent}  ${memberName(v, pub, roster)}`,
         );
       }
       return;
@@ -387,6 +425,9 @@ export async function main(argv: string[]): Promise<void> {
             check: v.checks.has(askId)
               ? { id: v.checks.get(askId)!.id, ...v.checks.get(askId)!.env }
               : null,
+            reveal: v.reveals.has(askId)
+              ? { id: v.reveals.get(askId)!.id, ...v.reveals.get(askId)!.env }
+              : null,
             answers: (v.answers.get(askId) ?? []).map((x) => ({
               id: x.id,
               ...x.env,
@@ -408,7 +449,19 @@ export async function main(argv: string[]): Promise<void> {
         `# ask ${askId.slice(0, 12)} by ${memberName(v, ask.from, roster)}`,
       );
       console.log(ab.prompt + "\n");
-      const chk = v.checks.get(askId);
+      const opened = v.reveals.get(askId);
+      const rb = opened?.env.body as unknown as Sealed | undefined;
+      if (rb) {
+        console.log(
+          `sealed, opened by [${opened!.id.slice(0, 12)}]: the statement is ${
+            rb.claimed === rb.expect ? "right" : "wrong"
+          }, ${fmtCheck(rb.check)} = ${rb.expect}\n`,
+        );
+      } else if (isSeal(ask.body.sealed)) {
+        console.log("sealed, not opened yet\n");
+      }
+      // A sealed ask is settled by its reveal alone.
+      const chk = isSeal(ask.body.sealed) ? undefined : v.checks.get(askId);
       const cb = chk?.env.body as
         | {
           expect: number;
@@ -437,6 +490,7 @@ export async function main(argv: string[]): Promise<void> {
         );
         const verdict = cb ? answerVerdict(b.text, cb.expect, ab.prompt) : null;
         if (verdict) console.log(`check: ${verdict}`);
+        if (rb) console.log(`seal: ${outcomeOf(b.text, rb)}`);
         console.log(b.text + "\n");
         for (const s of st) {
           const sb = s.env.body as { stance: string; reason: string };

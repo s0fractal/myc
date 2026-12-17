@@ -22,6 +22,7 @@ T = "tests/fed0_test.ts"
 ENV, HUB = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts"
 RP = "src/x7040_fed_replayer.ts"
 CK, BG = "src/x7050_fed_check.ts", "src/x7060_fed_budget.ts"
+SL = "src/x7055_fed_seal.ts"
 NODE = "src/x7020_fed_node.ts"
 
 # (id, file, find, replace, test, cases)
@@ -85,7 +86,7 @@ MUTANTS = [
     ("FM45", CK, 'if (verdict === "silent" || stance === "unsure") return "unscored";', "", T, ["CHECK-STANCE"]),
     ("FM46", BG, "for (const m of state.values()) m.budget = decay(m.budget);", "", T, ["BUDGET-DECAY", "BUDGET-VEC"]),
     ("FM47", BG, "m.budget += BUDGET.ANSWER;", "", T, ["BUDGET-GROW", "BUDGET-VEC"]),
-    ("FM48", BG, "if (expect.has(ask) || !asks.has(ask)) break;", "if (!asks.has(ask)) break;", T, ["BUDGET-FIRST-CHECK"]),
+    ("FM48", BG, "open.delete(String(b.ask));", "", T, ["BUDGET-FIRST-CHECK"]),
     ("FM49", BG, "dormant: m.budget <= 0 };", "dormant: false };", T, ["BUDGET-DORMANT"]),
     ("FM50", BG, "state.delete(String(b.member));", "", T, ["BUDGET-REVOKED"]),
     ("FM51", BG, "m.budget += BUDGET.CHALLENGE;", "", T, ["BUDGET-CHALLENGE"]),
@@ -103,6 +104,46 @@ MUTANTS = [
      "export const ARITH = /^[0-9 +*()-]+$/;", T, ["ARITH-SHAPE"]),
     ("FM60", CK, "if (day >= ROUND_MIX_FROM && h[5] % 2 === 0) {", "if (h[5] % 2 === 0) {", T, ["ROUND-MIX"]),
     ("FM61", CK, "return integerTokens(text).find((n) => !given.has(n)) ?? null;", "return integerTokens(text).at(-1) ?? null;", T, ["CHECK-TOKEN"]),
+    ("FM64", SL, "if (await sealOf(body) !== ask.sealed) {", "if (false) {", T, ["SEAL-MATCH", "VEC-JUDGE"]),
+    ("FM65", SL, 'if (!isSeal(ask.sealed)) return "NOT_SEALED the ask carries no seal";', "", T, ["SEAL-NONE"]),
+    ("FM66", SL, 'if (!String(ask.prompt ?? "").includes(body.statement)) {', "if (false) {", T, ["SEAL-STATEMENT"]),
+    ("FM67", SL, "if (!quotesInteger(body.statement, body.claimed)) {", "if (false) {", T, ["SEAL-CLAIM"]),
+    ("FM68", SL, "if (!body.statement.includes(body.check.text)) {", "if (false) {", T, ["SEAL-CHECK"]),
+    ("FM69", SL, "if (got !== body.expect) {", "if (false) {", T, ["SEAL-REPRO"]),
+    ("FM70", HUB, "if (sealed.from !== env.from) {", "if (false) {", T, ["SEAL-ASKER"]),
+    ("FM71", HUB, 'if (sealed.type !== "ask") {', "if (false) {", T, ["SEAL-TARGET"]),
+    ("FM72", ENV, "p.push(...revealShape(body));", "", T, ["SEAL-SHAPE"]),
+    ("FM73", SL, r"const w = /\p{L}+/u.exec(text)?.[0].toLowerCase();",
+     r"const w = /\b(right|wrong)\b/i.exec(text)?.[0].toLowerCase();", T, ["SEAL-CALL"]),
+    ("FM74", SL, 'env.type === "answer" && env.from !== asker && !heard.has(env.from)', 'env.type === "answer" && env.from !== asker', T, ["SEAL-FIRST"]),
+    ("FM75", SL, "    this.open.delete(ask);\n", "", T, ["SEAL-FIRST"]),
+    ("FM76", SL, 'return call === "right" ? "kept" : "alarm";', 'return "kept";', T, ["SEAL-OUTCOME", "SEAL-BUDGET"]),
+    ("FM77", BG, "m.budget = Math.max(0, m.budget + (won ? 1 : -1) * BUDGET.SEALED);",
+     "m.budget += (won ? 1 : -1) * BUDGET.SEALED;", T, ["SEAL-FLOOR"]),
+    ("FM78", BG, 'const won = outcome === "caught" || outcome === "kept";', 'const won = outcome === "caught";', T,
+     ["SEAL-BUDGET"]),
+    ("FM79", BG, "if (!isSeal(b.sealed)) {", "if (true) {", T,
+     ["SEAL-ALONE"]),
+    ("FM80", BG, 'if (env.type === "challenge" && !state.has(env.from)) continue;', "", T, ["BUDGET-CLOCK"]),
+    ("FM92", BG, 'if (env.type === "challenge" && !state.has(env.from)) continue;', 'if (!state.has(env.from) && !admitted.some((x) => x.env.type === "card" && x.env.from === env.from)) continue;', T,
+     ["BUDGET-OPERATOR"]),
+    ("FM81", NODE, "if (isSeal(ask.env.body.sealed)) continue;", "", T, ["SEAL-NODE"]),
+    ("FM82", SL, "const claimed = r[8] % 2 === 0 ? expect : expect + (below ? -off : off);",
+     "const claimed = expect + (below ? -off : off);", T, ["SEAL-DRAW"]),
+    ("FM83", SL, "for (const { from } of reader.open.values()) {", "for (const { from } of [] as { from: string }[]) {", T, ["CATCHES"]),
+    ("FM84", HUB, 'if (!sealed) return fail("UNKNOWN_REF", "the ask is not admitted");',
+     "if (!sealed) return { ok: true, id, problems: [] };", T, ["SEAL-REF"]),
+    ("FM85", BG, "if (q && q.from !== env.from && !q.heard.has(env.from)) {",
+     "if (q && q.from !== env.from) {", T, ["BUDGET-FIRST-ANSWER"]),
+    ("FM86", BG, "if (!m || !a || !first || a.from === env.from) break;", "if (!m || !a || a.from === env.from) break;", T,
+     ["BUDGET-CHALLENGE"]),
+    ("FM87", BG, "|| a.from === env.from) break;", ") break;", T, ["BUDGET-CHALLENGE"]),
+    ("FM88", BG, "if (!asker || asker === env.from) break;", "if (asker === env.from) break;", T, ["BUDGET-CHALLENGE"]),
+    ("FM89", BG, "if (!asker || asker === env.from) break;", "if (!asker) break;", T, ["BUDGET-ASKER"]),
+    ("FM90", BG, "if (q && q.from !== env.from && !q.heard.has(env.from)) {", "if (q && !q.heard.has(env.from)) {", T,
+     ["BUDGET-ASKER"]),
+    ("FM91", SL, 'env.type === "answer" && env.from !== asker && !heard.has(env.from)',
+     'env.type === "answer" && !heard.has(env.from)', T, ["BUDGET-ASKER"]),
     ("FM54", ENV, "p.push(...checkShape(body));", "", T, ["CHECK-SHAPE"]),
 ]
 

@@ -19,7 +19,7 @@ export const DOMAIN = "myc.fed/0\n";
 export const MAX_ENVELOPE_BYTES = 65536;
 
 import { challengeShape } from "./x7040_fed_replayer.ts";
-import { checkShape } from "./x7050_fed_check.ts";
+import { checkShape, revealShape } from "./x7050_fed_check.ts";
 
 export const TYPES = [
   "card",
@@ -29,6 +29,7 @@ export const TYPES = [
   "revoke",
   "challenge",
   "check",
+  "reveal",
 ] as const;
 export type FedType = typeof TYPES[number];
 
@@ -284,6 +285,9 @@ function shapeDetails(e: unknown): string[] {
       break;
     case "check":
       p.push(...checkShape(body));
+      break;
+    case "reveal":
+      p.push(...revealShape(body));
       break;
   }
   return p;

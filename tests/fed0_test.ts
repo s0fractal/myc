@@ -39,9 +39,34 @@ import {
   statedInteger,
 } from "../src/x7050_fed_check.ts";
 import { BUDGET, budgets } from "../src/x7060_fed_budget.ts";
+import {
+  callOf,
+  catches,
+  openSeal,
+  outcomeOf,
+  revealBody,
+  type Sealed,
+  sealedQuestion,
+  sealOf,
+} from "../src/x7055_fed_seal.ts";
 import type { Json } from "../src/x7000_fed_envelope.ts";
 
 const BUDGET_AS_OF = "2026-12-13";
+const DAY4 = "2026-12-14";
+
+/** A wrong statement and a right one, as sealed asks put them. */
+const CANARY: Sealed = {
+  statement: "'strawberry' has 4 letters 'r'",
+  claimed: 4,
+  check: { op: "count", text: "strawberry", needle: "r" },
+  expect: 3,
+  salt: "0123456789abcdef0123456789abcdef",
+};
+const TRUE_ONE: Sealed = {
+  ...CANARY,
+  statement: "'strawberry' has 3 letters 'r'",
+  claimed: 3,
+};
 
 const VECTORS = new URL("./vectors/fed0.json", import.meta.url);
 const failures: string[] = [];
@@ -187,7 +212,7 @@ async function scenario() {
     text_sha256: await sha256Hex("There are 2 r in it."),
   }, AT);
   const wrongId = await envelopeId(wrong);
-  const chal = (body: Record<string, unknown>, by = stranger) =>
+  const chal = (body: Record<string, unknown>, by = stranger, at = AT) =>
     sign(by, "challenge", {
       target: wrongId,
       quote: "2 r",
@@ -195,7 +220,7 @@ async function scenario() {
       check: { op: "count", text: "strawberry", needle: "r" },
       expect: 3,
       ...body,
-    }, AT);
+    }, at);
   add(
     "operator binds m2",
     await sign(op, "card", {
@@ -339,6 +364,119 @@ async function scenario() {
     await arith("99999999 * 99999999 * 999", 0),
     "NOT_REPRODUCED",
   );
+  // Sealed asks: what settles them is fixed, unseen, before anyone answers.
+  const sealedFrom = log.length;
+  const DAY = `${DAY4}T00:00:00Z`;
+  const sealedAsk = async (x: Sealed, note = "", sealed?: string) =>
+    await sign(op, "ask", {
+      prompt: `Right or wrong?\n\n${x.statement}`,
+      to: [],
+      seed: 3,
+      sealed: sealed ?? await sealOf(x),
+      ...(note ? { note } : {}),
+    }, DAY);
+  const answer = async (ask: string, text: string, at = DAY) =>
+    await sign(
+      m2,
+      "answer",
+      { ask, text, text_sha256: await sha256Hex(text) },
+      at,
+    );
+  const reveal = (ask: string, x: Sealed, at = DAY, by = op) =>
+    sign(by, "reveal", revealBody(ask, x), at);
+  const sq = await sealedAsk(CANARY);
+  const sqId = await envelopeId(sq);
+  const called = await answer(sqId, "WRONG. There are 3.");
+  add("operator asks whether a statement is right, sealed", sq, "ADMITTED");
+  add("m2 calls it wrong", called, "ADMITTED");
+  add(
+    "a reveal that differs from the seal",
+    await reveal(sqId, { ...CANARY, salt: "1".repeat(32) }),
+    "SEAL_MISMATCH",
+  );
+  add(
+    "a reveal signed by a member that did not ask",
+    await reveal(sqId, CANARY, DAY, m2),
+    "NOT_ASKER",
+  );
+  add(
+    "a reveal of an ask with no seal",
+    await reveal(qId, CANARY),
+    "NOT_SEALED",
+  );
+  add(
+    "a reveal of an answer, not an ask",
+    await reveal(await envelopeId(called), CANARY),
+    "NOT_ASK",
+  );
+  add(
+    "a reveal of an ask never admitted",
+    await reveal("e".repeat(64), CANARY),
+    "UNKNOWN_REF",
+  );
+  add("the asker opens its seal", await reveal(sqId, CANARY), "ADMITTED");
+  for (
+    const [note, x, prompted, verdict] of [
+      [
+        "a seal over a statement the ask does not put",
+        {
+          ...CANARY,
+          statement: "'berry' has 4 letters 'r'",
+        },
+        CANARY,
+        "STATEMENT_NOT_IN_ASK",
+      ],
+      [
+        "a seal over a number the statement does not state",
+        {
+          ...CANARY,
+          claimed: 5,
+        },
+        CANARY,
+        "CLAIM_NOT_QUOTED",
+      ],
+      [
+        "a seal over a check of another text",
+        {
+          ...CANARY,
+          check: { op: "count", text: "raspberry", needle: "r" },
+        },
+        CANARY,
+        "CHECK_NOT_IN_STATEMENT",
+      ],
+      [
+        "a seal over a check that gives another number",
+        {
+          ...CANARY,
+          expect: 2,
+        },
+        CANARY,
+        "NOT_REPRODUCED",
+      ],
+    ] as [string, Sealed, Sealed, string][]
+  ) {
+    const bad = await sealedAsk(prompted, "", await sealOf(x));
+    add(`the ask of ${note}`, bad, "ADMITTED");
+    add(note, await reveal(await envelopeId(bad), x), verdict);
+  }
+  const lastQ = await sign(op, "ask", {
+    prompt: "How many letters 'r' are in 'raspberry'?",
+    to: [],
+    seed: 6,
+  }, DAY);
+  const lastId = await envelopeId(lastQ);
+  add("operator asks one more question", lastQ, "ADMITTED");
+  add("m2 answers it rightly", await answer(lastId, "3"), "ADMITTED");
+  add(
+    "its check confirms that answer",
+    await sign(op, "check", {
+      ask: lastId,
+      check: { op: "count", text: "raspberry", needle: "r" },
+      expect: 3,
+    }, DAY),
+    "ADMITTED",
+  );
+  add("m2 repeats it", await answer(lastId, "Indeed 3"), "ADMITTED");
   return {
     op,
     stranger,
@@ -355,6 +493,10 @@ async function scenario() {
     chal,
     chk,
     aq,
+    sealedFrom,
+    sealedAsk,
+    answer,
+    reveal,
   };
 }
 
@@ -406,12 +548,11 @@ async function vectorDocument() {
     });
   }
   const adm = await replay(s.roster, s.log.map((x) => x.envelope));
-  const bud = budgets(adm.admitted, BUDGET_AS_OF);
-  const budgetVec = {
-    as_of: BUDGET_AS_OF,
-    canonical: canonical(bud as unknown as Json),
-    sha256: await sha256Hex(canonical(bud as unknown as Json)),
+  const budgetAt = async (as_of: string) => {
+    const text = canonical(budgets(adm.admitted, as_of) as unknown as Json);
+    return { as_of, canonical: text, sha256: await sha256Hex(text) };
   };
+  const budgetVec = await budgetAt(BUDGET_AS_OF);
   return {
     v: "myc.fed/0",
     what:
@@ -428,6 +569,7 @@ async function vectorDocument() {
     canonical: canon,
     log,
     budget: budgetVec,
+    budget_sealed: await budgetAt(DAY4),
   };
 }
 
@@ -905,36 +1047,63 @@ async function cases(): Promise<void> {
         `${old.check.op} ${mixed.check.text}`,
       );
     }
+    // The log before its sealed asks: their budgets have cases of their own.
+    const unsealed = s.log.slice(0, s.sealedFrom);
     // Budgets replay from the log alone.
-    const adm = (await replay(s.roster, s.log.map((x) => x.envelope)))
+    const adm = (await replay(s.roster, unsealed.map((x) => x.envelope)))
       .admitted;
     const m2 = s.m2.pub;
     const b1 = budgets(adm, "2026-12-11").members[m2];
     const b2 = budgets(adm, "2026-12-12").members[m2];
     const b3 = budgets(adm, BUDGET_AS_OF).members[m2];
-    // Day 11: START. Day 12: decayed to 90, then the first check confirms
-    // m2's second answer (+10) and refutes its first (+0).
+    // m2's first answer to the question is wrong and its second right: the
+    // first counts, so only the days move its budget.
     check(
-      "BUDGET-GROW",
-      b1?.budget === BUDGET.START && b2?.budget === 100 &&
-        b2?.confirmed === 1,
+      "BUDGET-FIRST-ANSWER",
+      b1?.budget === BUDGET.START && b2?.budget === 90 && b2?.confirmed === 0,
       JSON.stringify([b1, b2]),
     );
-    check("BUDGET-DECAY", b3?.budget === 90, JSON.stringify(b3));
+    check("BUDGET-DECAY", b3?.budget === 81, JSON.stringify(b3));
     {
-      // An answer after the second check (expect 2) is read against the
-      // first (expect 3): "it is 2" is refuted, not confirmed.
-      const after = await sign(s.m2, "answer", {
-        ask: await envelopeId(s.q),
-        text: "it is 2",
-        text_sha256: await sha256Hex("it is 2"),
-      }, "2026-12-12T00:00:01Z");
-      const more = (await replay(s.roster, [
-        ...s.log.map((x) => x.envelope),
-        after,
-      ])).admitted;
-      const bf = budgets(more, "2026-12-12").members[m2];
-      check("BUDGET-FIRST-CHECK", bf?.confirmed === 1, JSON.stringify(bf));
+      const at = "2026-12-12T00:00:01Z";
+      const q = await sign(s.op, "ask", {
+        prompt: "How many letters 'r' are in 'strawberry'?",
+        to: [],
+        seed: 4,
+      }, at);
+      const id = await envelopeId(q);
+      const says = (text: string) => s.answer(id, text, at);
+      const settle = (text: string, expect: number) =>
+        s.chk({ ask: id, check: { op: "count", text, needle: "r" }, expect });
+      const at12 = async (...more: unknown[]) =>
+        budgets(
+          (await replay(s.roster, [
+            ...unsealed.map((x) => x.envelope),
+            q,
+            ...more,
+          ])).admitted,
+          "2026-12-12",
+        ).members[m2];
+      const three = await settle("strawberry", 3);
+      const berry = await settle("berry", 2);
+      const grown = await at12(await says("3"), three);
+      check(
+        "BUDGET-GROW",
+        grown?.budget === 100 && grown.confirmed === 1,
+        JSON.stringify(grown),
+      );
+      // Once settled, the answer is public: repeating it earns nothing, and a
+      // second check settles nothing.
+      const copied = await at12(three, await says("3"), await says("It is 3"));
+      const again = await at12(await says("3"), three, await says("so: 3"));
+      const second = await at12(await says("2"), three, berry);
+      const lateTwo = await at12(three, await says("2"), berry);
+      check(
+        "BUDGET-FIRST-CHECK",
+        copied?.budget === 90 && again?.budget === 100 &&
+          second?.budget === 90 && lateTwo?.budget === 90,
+        JSON.stringify([copied, again, second, lateTwo]),
+      );
     }
     const late = budgets(adm, "2027-03-01").members[m2];
     check(
@@ -947,23 +1116,148 @@ async function cases(): Promise<void> {
       budgets(adm).members[s.m1.pub] === undefined,
       "revoked m1 has a budget",
     );
-    // A member's own admitted challenge grows its budget.
-    const own = await s.chal({ n: "own" }, s.m2);
-    const withOwn = (await replay(s.roster, [
-      ...s.log.map((x) => x.envelope),
-      own,
-    ])).admitted;
-    const bo = budgets(withOwn, BUDGET_AS_OF).members[m2];
-    check(
-      "BUDGET-CHALLENGE",
-      bo?.challenges === 1 && bo.budget === 90 + BUDGET.CHALLENGE - 1,
-      JSON.stringify(bo),
-    );
+    // A challenge pays its member when it is the first of that answer, the
+    // answer is another's, and the question is not settled yet.
+    {
+      const at = "2026-12-12T00:00:01Z";
+      const m3 = await seedKey("m3");
+      const card3 = await sign(s.op, "card", {
+        member: m3.pub,
+        name: "m3",
+        node: "n",
+        model,
+      }, at);
+      const q = await sign(s.op, "ask", {
+        prompt: "How many letters 'r' are in 'strawberry'?",
+        to: [],
+        seed: 5,
+      }, at);
+      const id = await envelopeId(q);
+      const said = await s.answer(id, "There are 2 r in it.", at);
+      const target = await envelopeId(said);
+      const against = (by: typeof m3, n = 0) => s.chal({ target, n }, by, at);
+      const settled = await s.chk({ ask: id });
+      const pay = async (who: typeof m3, ...more: unknown[]) => {
+        const log = [...unsealed.map((x) => x.envelope), card3, q, said];
+        const r = await replay(s.roster, [...log, ...more]);
+        const all = r.admitted.length === adm.length + 3 + more.length;
+        const m = budgets(r.admitted, "2026-12-12").members[who.pub];
+        return all ? `${m?.budget}/${m?.challenges}` : "refused";
+      };
+      const got = [
+        await pay(m3, await against(m3)),
+        await pay(m3, await against(m3), await against(m3, 1)),
+        await pay(m3, await against(s.stranger), await against(m3)),
+        await pay(m3, settled, await against(m3)),
+        await pay(s.m2, await against(s.m2)),
+      ].join();
+      check("BUDGET-CHALLENGE", got === "110/1,110/1,100/0,100/0,90/0", got);
+    }
+    // Codex on #24: an operator may ask members another operator enrolled, and
+    // need not have signed a card for its asks to count.
+    {
+      const at = `${DAY4}T00:00:00Z`;
+      const op2 = await seedKey("second operator");
+      const two = {
+        ...s.roster,
+        operators: [...s.roster.operators, {
+          key: op2.pub,
+          name: "two",
+          since: "2026-12-11",
+        }],
+      };
+      const shut = await sign(op2, "ask", {
+        prompt: CANARY.statement,
+        to: [],
+        seed: 7,
+        sealed: await sealOf(CANARY),
+      }, at);
+      const open = await sign(op2, "ask", {
+        prompt: "How many letters 'r' are in 'strawberry'?",
+        to: [],
+        seed: 7,
+      }, at);
+      const [sid, oid] = [await envelopeId(shut), await envelopeId(open)];
+      const r = await replay(two, [
+        ...unsealed.map((x) => x.envelope),
+        shut,
+        await s.answer(sid, "WRONG", at),
+        await s.reveal(sid, CANARY, at, op2),
+        open,
+        await s.answer(oid, "3", at),
+        await s.chk({ ask: oid }, op2),
+      ]);
+      const before = budgets(adm, DAY4).members[m2].budget;
+      const got = budgets(r.admitted, DAY4).members[m2].budget;
+      check(
+        "BUDGET-OPERATOR",
+        r.admitted.length === adm.length + 6 && got === before + 20,
+        `${r.admitted.length - adm.length} ${before} ${got}`,
+      );
+    }
+    // A member may ask, and an asker knows the answer: what it says to its own
+    // question, open or sealed, and whom it challenges there pay nothing.
+    {
+      const at = `${DAY4}T00:00:00Z`;
+      const ask = async (by: typeof s.m2, body: Record<string, Json>) =>
+        await sign(by, "ask", {
+          prompt: "How many letters 'r' are in 'strawberry'?",
+          to: [],
+          seed: 7,
+          ...body,
+        }, at);
+      const paid = async (by: typeof s.m2) => {
+        const plain = await ask(by, {});
+        const shut = await ask(by, {
+          prompt: CANARY.statement,
+          sealed: await sealOf(CANARY),
+        });
+        const id = await envelopeId(plain);
+        const sid = await envelopeId(shut);
+        const r = await replay(s.roster, [
+          ...unsealed.map((x) => x.envelope),
+          plain,
+          await s.answer(id, "3", at),
+          await s.chk({ ask: id }, by),
+          shut,
+          await s.answer(sid, "WRONG", at),
+          await s.reveal(sid, CANARY, at, by),
+        ]);
+        const all = r.admitted.length === adm.length + 6;
+        const c = catches(r.admitted).members[m2]?.caught ?? 0;
+        return all
+          ? `${budgets(r.admitted, DAY4).members[m2].budget}/${c}`
+          : "refused";
+      };
+      const m3 = await seedKey("m3");
+      const card3 = await sign(s.op, "card", {
+        member: m3.pub,
+        name: "m3",
+        node: "n",
+        model,
+      }, at);
+      const q3 = await ask(m3, {});
+      const said = await s.answer(await envelopeId(q3), "There are 2 r.", at);
+      const r3 = await replay(s.roster, [
+        ...unsealed.map((x) => x.envelope),
+        card3,
+        q3,
+        said,
+        await s.chal({ target: await envelopeId(said) }, m3, at),
+      ]);
+      const got = [
+        await paid(s.op as typeof s.m2),
+        await paid(s.m2),
+        r3.admitted.length - adm.length,
+        budgets(r3.admitted, DAY4).members[m3.pub].budget,
+      ].join();
+      check("BUDGET-ASKER", got === "92/1,72/0,4,100", got);
+    }
     // A node does not ask a dormant member.
     {
       const be = new MemoryBackend();
       const asked: string[] = [];
-      const old = s.log.map((x) => x.envelope);
+      const old = unsealed.map((x) => x.envelope);
       const q2 = await sign(s.op, "ask", {
         prompt: "late question",
         to: [],
@@ -993,6 +1287,261 @@ async function cases(): Promise<void> {
       );
       check("BUDGET-NODE", asked.length === 0, asked.join(","));
       void be;
+    }
+  }
+
+  // --- sealed asks -----------------------------------------------------
+  {
+    const all = s.log.map((x) => x.envelope);
+    const vs = await verdicts(s.roster, all);
+    const is = (note: string, v: string): [boolean, string] => {
+      const got = vs[s.log.findIndex((x) => x.note.startsWith(note))];
+      return [got === v, `${got}`];
+    };
+    check("SEAL-OPEN", ...is("the asker opens its seal", "ADMITTED"));
+    check("SEAL-MATCH", ...is("a reveal that differs", "SEAL_MISMATCH"));
+    check("SEAL-NONE", ...is("a reveal of an ask with no seal", "NOT_SEALED"));
+    check("SEAL-ASKER", ...is("a reveal signed by a member", "NOT_ASKER"));
+    check("SEAL-TARGET", ...is("a reveal of an answer", "NOT_ASK"));
+    check("SEAL-REF", ...is("a reveal of an ask never", "UNKNOWN_REF"));
+    check(
+      "SEAL-STATEMENT",
+      ...is("a seal over a statement the ask", "STATEMENT_NOT_IN_ASK"),
+    );
+    check(
+      "SEAL-CLAIM",
+      ...is("a seal over a number the statement", "CLAIM_NOT_QUOTED"),
+    );
+    check(
+      "SEAL-CHECK",
+      ...is("a seal over a check of another", "CHECK_NOT_IN_STATEMENT"),
+    );
+    check("SEAL-REPRO", ...is("a seal over a check that", "NOT_REPRODUCED"));
+    {
+      const ask = "a".repeat(64);
+      const shaped = async (more: Record<string, Json>) => {
+        const e = JSON.parse(JSON.stringify(await s.reveal(ask, CANARY)));
+        Object.assign(e.body, more);
+        return code((await verifyEnvelope(e)).problems);
+      };
+      const bad = [
+        await shaped({ note: "x" }),
+        await shaped({ salt: "short" }),
+        await shaped({ claimed: "3" }),
+        await shaped({ statement: "" }),
+      ];
+      check("SEAL-SHAPE", bad.every((c) => c === "SHAPE"), bad.join(","));
+    }
+    check(
+      "SEAL-CALL",
+      callOf("**WRONG**: there are 3") === "wrong" &&
+        callOf("Right. It is so") === "right" &&
+        callOf("The statement is right") === null &&
+        callOf("Not right") === null && callOf("") === null &&
+        callOf("Rightly so") === null,
+      `${callOf("Not right")} ${callOf("**WRONG**: there are 3")}`,
+    );
+    const wrong = { claimed: 4, expect: 3 }, right = { claimed: 3, expect: 3 };
+    const outs = [
+      outcomeOf("WRONG", wrong),
+      outcomeOf("RIGHT", wrong),
+      outcomeOf("RIGHT", right),
+      outcomeOf("WRONG", right),
+      outcomeOf("It is 3", wrong),
+    ].join();
+    check("SEAL-OUTCOME", outs === "caught,missed,kept,alarm,silent", outs);
+
+    const bud = async (log: unknown[], as: string) =>
+      budgets((await replay(s.roster, log)).admitted, as).members[s.m2.pub]
+        ?.budget;
+    const before = all.slice(0, s.sealedFrom);
+    const told = async (text: string, wrongOne: boolean, n = 0) => {
+      const q = await s.sealedAsk(wrongOne ? CANARY : TRUE_ONE, `q${n}`);
+      const id = await envelopeId(q);
+      return {
+        ask: q,
+        answer: await s.answer(id, text),
+        reveal: await s.reveal(id, wrongOne ? CANARY : TRUE_ONE),
+      };
+    };
+    const base = await bud(before, DAY4) ?? NaN;
+    const after = async (text: string, wrongOne: boolean) => {
+      const x = await told(text, wrongOne);
+      return await bud([...before, x.ask, x.answer, x.reveal], DAY4) ?? NaN;
+    };
+    const moves = [
+      await after("WRONG", true) - base,
+      await after("RIGHT", true) - base,
+      await after("RIGHT", false) - base,
+      await after("WRONG", false) - base,
+      await after("no idea", true) - base,
+    ].join();
+    check("SEAL-BUDGET", moves === "10,-10,10,-10,0", moves);
+    {
+      const x = await told("RIGHT", true);
+      const id = await envelopeId(x.ask);
+      const changed = await s.answer(id, "WRONG");
+      const shown = [...before, x.ask, x.answer, changed, x.reveal];
+      const first = await bud(shown, DAY4) ?? NaN;
+      const late = await bud([...before, x.ask, x.reveal, changed], DAY4);
+      const twice = await bud([
+        ...before,
+        x.ask,
+        changed,
+        x.reveal,
+        await s.reveal(id, CANARY, "2026-12-14T00:00:09Z"),
+      ], DAY4);
+      check(
+        "SEAL-FIRST",
+        first === base - 10 && late === base && twice === base + 10,
+        `first ${first} late ${late} twice ${twice} base ${base}`,
+      );
+      // Nor does a check settle a sealed ask, whoever asked it.
+      const ans3 = await s.answer(id, "WRONG, it is 3");
+      const chk = await s.chk({
+        ask: id,
+        check: CANARY.check,
+        expect: CANARY.expect,
+      });
+      const by = await bud([...before, x.ask, ans3, chk], DAY4);
+      check("SEAL-ALONE", by === base, `${by} ${base}`);
+      let floor: unknown[] = before;
+      for (let n = 0; n < 12; n++) {
+        const y = await told("RIGHT", true, n);
+        floor = [...floor, y.ask, y.answer, y.reveal];
+      }
+      const low = await bud(floor, DAY4);
+      check("SEAL-FLOOR", low === 0, `${low}`);
+    }
+    {
+      const c = catches((await replay(s.roster, all)).admitted);
+      const x = await told("RIGHT", false, 1);
+      const y = await told("WRONG", true, 2);
+      const more = catches(
+        (await replay(s.roster, [
+          ...all,
+          x.ask,
+          x.answer,
+          x.reveal,
+          y.ask,
+          y.answer,
+        ])).admitted,
+      );
+      check(
+        "CATCHES",
+        canonical(c as unknown as Json) ===
+            canonical({
+              wrong: 1,
+              right: 0,
+              unopened: { [s.op.pub]: 4 },
+              members: {
+                [s.m2.pub]: {
+                  caught: 1,
+                  missed: 0,
+                  kept: 0,
+                  alarm: 0,
+                  silent: 0,
+                },
+              },
+            }) &&
+          more.wrong === 1 && more.right === 1 &&
+          more.unopened[s.op.pub] === 5 && more.members[s.m2.pub].kept === 1,
+        JSON.stringify([c, more]),
+      );
+    }
+    {
+      // What a round asks: every draw opens, both kinds come, the prompt does
+      // not say which, and the salt hides an otherwise equal secret.
+      let wrongs = 0, ok = true, ops = new Set<string>();
+      for (let n = 0; n < 64; n++) {
+        const h = await sha256Hex(`draw ${n}`);
+        const q = await sealedQuestion(fromHex(h));
+        const { secret } = q;
+        const opens = await openSeal(secret, {
+          prompt: q.prompt,
+          sealed: q.sealed,
+        });
+        ok &&= opens === null && secret.claimed >= 0 &&
+          !q.prompt.includes(secret.salt) && secret.salt === h.slice(32);
+        if (secret.claimed !== secret.expect) wrongs++;
+        ops.add(secret.check.op);
+      }
+      ops = new Set([...ops].sort());
+      check(
+        "SEAL-DRAW",
+        ok && wrongs > 20 && wrongs < 44 && [...ops].join() === "arith,count",
+        `${ok} ${wrongs} ${[...ops]}`,
+      );
+    }
+    {
+      // A node answers a sealed ask and does not judge others' answers to it.
+      const x = await told("WRONG", true, 3);
+      const asked: string[] = [];
+      const m3 = await seedKey("m3");
+      const card3 = await sign(s.op, "card", {
+        member: m3.pub,
+        name: "m3",
+        node: "n",
+        model,
+      }, "2026-12-14T00:00:00Z");
+      const log = [all[0], card3, x.ask] as Envelope[];
+      const m2card = all.find((e) =>
+        (e as Envelope).type === "card" &&
+        (e as Envelope).body.member === s.m2.pub &&
+        (e as Envelope).from === s.op.pub
+      ) as Envelope;
+      log.push(m2card, x.answer as Envelope);
+      await nodeOnce(
+        { node: "n", operator: s.op, members: { "m:3": m3 } } as never,
+        s.roster,
+        {
+          log: () => Promise.resolve(log),
+          post: (e: Envelope) => {
+            log.push(e);
+            return Promise.resolve({ ok: true, problems: [] });
+          },
+        } as never,
+        {
+          stances: true,
+          log: () => {},
+          chatFn: (_m: string, p: string) => {
+            asked.push(p);
+            return Promise.resolve({
+              text: "WRONG",
+              eval_ms: 0,
+              done_reason: "stop",
+              num_predict: 1024,
+            });
+          },
+        } as never,
+      );
+      check(
+        "SEAL-NODE",
+        asked.length === 1 && asked[0] === x.ask.body.prompt,
+        JSON.stringify(asked),
+      );
+    }
+    {
+      // Any key may challenge, and `at` is what its signer wrote: a stranger's
+      // challenge dated years ahead moves nobody's days.
+      const far = await s.chal({}, s.stranger, "2099-01-01T00:00:00Z");
+      const x = await told("WRONG", true);
+      const adm = (await replay(s.roster, [
+        ...before,
+        far,
+        x.ask,
+        x.answer,
+        x.reveal,
+      ])).admitted;
+      const now = budgets(adm);
+      const asOf = budgets(adm, DAY4).members[s.m2.pub]?.budget;
+      check(
+        "BUDGET-CLOCK",
+        adm.some((e) => e.env.at.startsWith("2099")) &&
+          now.as_of === DAY4 && asOf === base + 10 &&
+          now.members[s.m2.pub]?.budget === base + 10,
+        JSON.stringify([now, asOf, base]),
+      );
     }
   }
 
@@ -1060,15 +1609,14 @@ async function cases(): Promise<void> {
       committed.roster,
       committed.log.map((x: { envelope: unknown }) => x.envelope),
     )).admitted;
-    const got = canonical(
-      budgets(adm, committed.budget.as_of) as unknown as Json,
-    );
-    check(
-      "BUDGET-VEC",
-      got === committed.budget.canonical &&
-        (await sha256Hex(got)) === committed.budget.sha256,
-      got,
-    );
+    const bad: string[] = [];
+    for (const want of [committed.budget, committed.budget_sealed]) {
+      const got = canonical(budgets(adm, want.as_of) as unknown as Json);
+      if (got !== want.canonical || await sha256Hex(got) !== want.sha256) {
+        bad.push(`${want.as_of}: ${got}`);
+      }
+    }
+    check("BUDGET-VEC", bad.length === 0, bad.join("; "));
   }
   const replayed = await verdicts(
     committed.roster,

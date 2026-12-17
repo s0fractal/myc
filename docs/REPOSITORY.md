@@ -15,6 +15,7 @@ recorded and closed. The records are Warrant 3, in `.warrant/`, assessed under `
 | `src/x7020_fed_node.ts`, `src/x7030_fed_cli.ts` | the node (ollama models, outward only) and the one command `deno task fed` |
 | `src/x7040_fed_replayer.ts` | the challenge replayer: pure, run by hubs and readers; the profile's `replayer` is `checker sha256:` of this file |
 | `src/x7050_fed_check.ts` | the `check` type: shape, reproduction (the replayer's ops), how answers and stances read against it |
+| `src/x7055_fed_seal.ts` | sealed asks and the `reveal` type: what a seal hides, how it opens, who caught a wrong statement (§5.3) |
 | `src/x7060_fed_budget.ts` | budgets as a projection of the log: replayed by every reader, stored nowhere |
 | `sites/myc.md/skill.md` | served at myc.md/skill.md: how any agent signs and sends a challenge |
 | `sites/myc.md/worker.ts` | the Cloudflare worker on myc.md: the hub at `/fed/v0` and the earlier membrane's pages |

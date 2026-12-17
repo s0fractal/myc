@@ -870,11 +870,455 @@
    "canonical": "{\"at\":\"2026-12-12T00:00:00Z\",\"body\":{\"ask\":\"b7fc4e8f6a0575ab14577f623abdccb9805643aa8124eb7ce491e8dc95d77f80\",\"check\":{\"op\":\"arith\",\"text\":\"99999999 * 99999999 * 999\"},\"expect\":0},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"6b69aeb429d99e0d6f4127da03a1de453c351ab2ec6183862e8bb2e120fb78eed812eeb40dc170d46801d98d2c6f3657ba2f7a129fd8ebe3746c6cbfdcebbf0c\",\"type\":\"check\",\"v\":\"myc.fed/0\"}",
    "id": "ef344f6b8f085afa4126cb1e5a4bdcbeeac4e1a2a82f78f6269c9eaa37b7c949",
    "verdict": "NOT_REPRODUCED"
+  },
+  {
+   "note": "operator asks whether a statement is right, sealed",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "ask",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "prompt": "Right or wrong?\n\n'strawberry' has 4 letters 'r'",
+     "to": [],
+     "seed": 3,
+     "sealed": "9d95a5758df4014199cc78eab5ac2d0b0b9599837e20bc42ed3d6dc50fdb6018"
+    },
+    "sig": "993a84e105802bec4a75abdd277bf3c503370d1d04a19f4789d9a8c3a3d41b4790a2d0d1652106a25c2cbb80b3d640a5f44c5a00811b92e60c13af7ff721fc0d"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"prompt\":\"Right or wrong?\\n\\n'strawberry' has 4 letters 'r'\",\"sealed\":\"9d95a5758df4014199cc78eab5ac2d0b0b9599837e20bc42ed3d6dc50fdb6018\",\"seed\":3,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"993a84e105802bec4a75abdd277bf3c503370d1d04a19f4789d9a8c3a3d41b4790a2d0d1652106a25c2cbb80b3d640a5f44c5a00811b92e60c13af7ff721fc0d\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+   "id": "fbceb41b6d2cac3c7194d4f09f476be2c4394c7e0c0b375e72715e2be9286dc3",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "m2 calls it wrong",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "answer",
+    "from": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "fbceb41b6d2cac3c7194d4f09f476be2c4394c7e0c0b375e72715e2be9286dc3",
+     "text": "WRONG. There are 3.",
+     "text_sha256": "03fd9ca7f2a509f51c2e3485cd27898ded66e38445368ea196ddcb8e99b874b1"
+    },
+    "sig": "7d71e7c661e372cb1122131c97335e0aafc4b9be237796924da983faae7e5fdb6b33909e45646c57123f01fe56277449688757234f1742f4c4c7b545410bb60b"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"fbceb41b6d2cac3c7194d4f09f476be2c4394c7e0c0b375e72715e2be9286dc3\",\"text\":\"WRONG. There are 3.\",\"text_sha256\":\"03fd9ca7f2a509f51c2e3485cd27898ded66e38445368ea196ddcb8e99b874b1\"},\"from\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"sig\":\"7d71e7c661e372cb1122131c97335e0aafc4b9be237796924da983faae7e5fdb6b33909e45646c57123f01fe56277449688757234f1742f4c4c7b545410bb60b\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
+   "id": "412d712ca5f0c89d1c3624fd3bfa247977383c0e04a6a318fe2c35d04f413819",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "a reveal that differs from the seal",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "reveal",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "fbceb41b6d2cac3c7194d4f09f476be2c4394c7e0c0b375e72715e2be9286dc3",
+     "statement": "'strawberry' has 4 letters 'r'",
+     "claimed": 4,
+     "check": {
+      "op": "count",
+      "text": "strawberry",
+      "needle": "r"
+     },
+     "expect": 3,
+     "salt": "11111111111111111111111111111111"
+    },
+    "sig": "4e05c74dbd031b57cc3a0b247be83b969b3b94032556928c2b8a85d2063a79c85611d15865795fb99e5fe0f82aec33ad85474f1251aa2d3deae4028d454e260d"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"fbceb41b6d2cac3c7194d4f09f476be2c4394c7e0c0b375e72715e2be9286dc3\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":4,\"expect\":3,\"salt\":\"11111111111111111111111111111111\",\"statement\":\"'strawberry' has 4 letters 'r'\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"4e05c74dbd031b57cc3a0b247be83b969b3b94032556928c2b8a85d2063a79c85611d15865795fb99e5fe0f82aec33ad85474f1251aa2d3deae4028d454e260d\",\"type\":\"reveal\",\"v\":\"myc.fed/0\"}",
+   "id": "da1488b9f15bec10a7cbbca9e563a9b548d36912eaa7be3dce33b97beb4c238f",
+   "verdict": "SEAL_MISMATCH"
+  },
+  {
+   "note": "a reveal signed by a member that did not ask",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "reveal",
+    "from": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "fbceb41b6d2cac3c7194d4f09f476be2c4394c7e0c0b375e72715e2be9286dc3",
+     "statement": "'strawberry' has 4 letters 'r'",
+     "claimed": 4,
+     "check": {
+      "op": "count",
+      "text": "strawberry",
+      "needle": "r"
+     },
+     "expect": 3,
+     "salt": "0123456789abcdef0123456789abcdef"
+    },
+    "sig": "35f18b4846c350e5a0c9cb2262bd6e3e588e0a6bda30240715e76777f3fcf03b3efc6184680adaec728b2ed17450650656d995a62f6f5d91569072f31555de07"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"fbceb41b6d2cac3c7194d4f09f476be2c4394c7e0c0b375e72715e2be9286dc3\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":4,\"expect\":3,\"salt\":\"0123456789abcdef0123456789abcdef\",\"statement\":\"'strawberry' has 4 letters 'r'\"},\"from\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"sig\":\"35f18b4846c350e5a0c9cb2262bd6e3e588e0a6bda30240715e76777f3fcf03b3efc6184680adaec728b2ed17450650656d995a62f6f5d91569072f31555de07\",\"type\":\"reveal\",\"v\":\"myc.fed/0\"}",
+   "id": "3426c4939f3a831afb746e7e9314cc579b119d87f0e9d4b4328afd663ce0f9ea",
+   "verdict": "NOT_ASKER"
+  },
+  {
+   "note": "a reveal of an ask with no seal",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "reveal",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "a0ff397d16d53a8f26d78042339c9c2afb7a1befde77da751f1afa2277c9b0cf",
+     "statement": "'strawberry' has 4 letters 'r'",
+     "claimed": 4,
+     "check": {
+      "op": "count",
+      "text": "strawberry",
+      "needle": "r"
+     },
+     "expect": 3,
+     "salt": "0123456789abcdef0123456789abcdef"
+    },
+    "sig": "cb6d2dad33d3473ea21cc497a1273babbdcdc54da6924be6f6c85271643df176cb3ad0f16ed541cdf4b076d56cf44fdb429587c0fe8c14a29a2930003823a303"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"a0ff397d16d53a8f26d78042339c9c2afb7a1befde77da751f1afa2277c9b0cf\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":4,\"expect\":3,\"salt\":\"0123456789abcdef0123456789abcdef\",\"statement\":\"'strawberry' has 4 letters 'r'\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"cb6d2dad33d3473ea21cc497a1273babbdcdc54da6924be6f6c85271643df176cb3ad0f16ed541cdf4b076d56cf44fdb429587c0fe8c14a29a2930003823a303\",\"type\":\"reveal\",\"v\":\"myc.fed/0\"}",
+   "id": "a239a48569db58ae1cb3d9d7a9ff36a243f0731191a49e59275433f304cc8e83",
+   "verdict": "NOT_SEALED"
+  },
+  {
+   "note": "a reveal of an answer, not an ask",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "reveal",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "412d712ca5f0c89d1c3624fd3bfa247977383c0e04a6a318fe2c35d04f413819",
+     "statement": "'strawberry' has 4 letters 'r'",
+     "claimed": 4,
+     "check": {
+      "op": "count",
+      "text": "strawberry",
+      "needle": "r"
+     },
+     "expect": 3,
+     "salt": "0123456789abcdef0123456789abcdef"
+    },
+    "sig": "2f8f0cf0731e8f139f55dd7e40291761e667a0ed34dcdffbc41f405e3bbd4b3e55220d19962d187df115e3606a047503f93bcf0383dd2c5d0a81e352bdcf4c08"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"412d712ca5f0c89d1c3624fd3bfa247977383c0e04a6a318fe2c35d04f413819\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":4,\"expect\":3,\"salt\":\"0123456789abcdef0123456789abcdef\",\"statement\":\"'strawberry' has 4 letters 'r'\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"2f8f0cf0731e8f139f55dd7e40291761e667a0ed34dcdffbc41f405e3bbd4b3e55220d19962d187df115e3606a047503f93bcf0383dd2c5d0a81e352bdcf4c08\",\"type\":\"reveal\",\"v\":\"myc.fed/0\"}",
+   "id": "279f32adf1077592f705a78717bc5c84bb7cec5579263e9b7f0054babc3f9a89",
+   "verdict": "NOT_ASK"
+  },
+  {
+   "note": "a reveal of an ask never admitted",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "reveal",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "statement": "'strawberry' has 4 letters 'r'",
+     "claimed": 4,
+     "check": {
+      "op": "count",
+      "text": "strawberry",
+      "needle": "r"
+     },
+     "expect": 3,
+     "salt": "0123456789abcdef0123456789abcdef"
+    },
+    "sig": "65529cfbc33f3143d402f14f25da2ed53671a77a1896040ec474bcc0fc8a7417356500a997a41863895949e7192252309353be890246197858ad09ebd422e902"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":4,\"expect\":3,\"salt\":\"0123456789abcdef0123456789abcdef\",\"statement\":\"'strawberry' has 4 letters 'r'\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"65529cfbc33f3143d402f14f25da2ed53671a77a1896040ec474bcc0fc8a7417356500a997a41863895949e7192252309353be890246197858ad09ebd422e902\",\"type\":\"reveal\",\"v\":\"myc.fed/0\"}",
+   "id": "ae28454e18ecf135d4ac908fb7655c65447bcad48cbbe27aa740d9302181aa23",
+   "verdict": "UNKNOWN_REF"
+  },
+  {
+   "note": "the asker opens its seal",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "reveal",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "fbceb41b6d2cac3c7194d4f09f476be2c4394c7e0c0b375e72715e2be9286dc3",
+     "statement": "'strawberry' has 4 letters 'r'",
+     "claimed": 4,
+     "check": {
+      "op": "count",
+      "text": "strawberry",
+      "needle": "r"
+     },
+     "expect": 3,
+     "salt": "0123456789abcdef0123456789abcdef"
+    },
+    "sig": "6d582722c50b9fb461a2453c867f892c8317070d72a6d9cd30690031d366a3e9bf4df10949e5b4f5911a67e5d0c8b5a6af544abe84b5545cda153b8f5b2e0708"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"fbceb41b6d2cac3c7194d4f09f476be2c4394c7e0c0b375e72715e2be9286dc3\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":4,\"expect\":3,\"salt\":\"0123456789abcdef0123456789abcdef\",\"statement\":\"'strawberry' has 4 letters 'r'\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"6d582722c50b9fb461a2453c867f892c8317070d72a6d9cd30690031d366a3e9bf4df10949e5b4f5911a67e5d0c8b5a6af544abe84b5545cda153b8f5b2e0708\",\"type\":\"reveal\",\"v\":\"myc.fed/0\"}",
+   "id": "46308979efd1813273e62e644893dd36415f138d85370abf966f0d4be2670f10",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "the ask of a seal over a statement the ask does not put",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "ask",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "prompt": "Right or wrong?\n\n'strawberry' has 4 letters 'r'",
+     "to": [],
+     "seed": 3,
+     "sealed": "ee86e3a68c8ce2ba671aa9e8be5ba9efa242fb7d395798d4d912bb788b15137f"
+    },
+    "sig": "cc4eb879d9e750782779655d0a1cb9522aad15336332f85c14eb708f620a54b400f729296643e12bf72c7945075548e8e0740c55a735e45d63e79fad6b26d30f"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"prompt\":\"Right or wrong?\\n\\n'strawberry' has 4 letters 'r'\",\"sealed\":\"ee86e3a68c8ce2ba671aa9e8be5ba9efa242fb7d395798d4d912bb788b15137f\",\"seed\":3,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"cc4eb879d9e750782779655d0a1cb9522aad15336332f85c14eb708f620a54b400f729296643e12bf72c7945075548e8e0740c55a735e45d63e79fad6b26d30f\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+   "id": "d7e2d423a2f588e0581e7c7a891696eaa3d455bbbe0c2d2a7e204f4ed71d327c",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "a seal over a statement the ask does not put",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "reveal",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "d7e2d423a2f588e0581e7c7a891696eaa3d455bbbe0c2d2a7e204f4ed71d327c",
+     "statement": "'berry' has 4 letters 'r'",
+     "claimed": 4,
+     "check": {
+      "op": "count",
+      "text": "strawberry",
+      "needle": "r"
+     },
+     "expect": 3,
+     "salt": "0123456789abcdef0123456789abcdef"
+    },
+    "sig": "fe11f80570e9210dfc09856c37f36741d73d7e444dd56e645b755c8dfc6c9a0523e5b9a599c79b195f3271772ed737f456a16579bc3d1bcddc12397d2b90970e"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"d7e2d423a2f588e0581e7c7a891696eaa3d455bbbe0c2d2a7e204f4ed71d327c\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":4,\"expect\":3,\"salt\":\"0123456789abcdef0123456789abcdef\",\"statement\":\"'berry' has 4 letters 'r'\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"fe11f80570e9210dfc09856c37f36741d73d7e444dd56e645b755c8dfc6c9a0523e5b9a599c79b195f3271772ed737f456a16579bc3d1bcddc12397d2b90970e\",\"type\":\"reveal\",\"v\":\"myc.fed/0\"}",
+   "id": "dd4c38982a89ba1a9cb63cd3b7a914230cbda5b79432539ac2d702bf19c92c62",
+   "verdict": "STATEMENT_NOT_IN_ASK"
+  },
+  {
+   "note": "the ask of a seal over a number the statement does not state",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "ask",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "prompt": "Right or wrong?\n\n'strawberry' has 4 letters 'r'",
+     "to": [],
+     "seed": 3,
+     "sealed": "8d707695d2aeb927aa28f1470df5a666c2adb017f8603a1077cc31de6dfad195"
+    },
+    "sig": "accffcb56dd07670c1e192b352643cb2806b75abeca015e72132c38976b95f1d76878aa726049c8d0ec7ac1dd21302522ff42143a0b1cb53d00ca40b44cde101"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"prompt\":\"Right or wrong?\\n\\n'strawberry' has 4 letters 'r'\",\"sealed\":\"8d707695d2aeb927aa28f1470df5a666c2adb017f8603a1077cc31de6dfad195\",\"seed\":3,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"accffcb56dd07670c1e192b352643cb2806b75abeca015e72132c38976b95f1d76878aa726049c8d0ec7ac1dd21302522ff42143a0b1cb53d00ca40b44cde101\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+   "id": "7094fb42abb8649193cacf4aa55eec2c11510b6be5616ca87c885bab7ac9979c",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "a seal over a number the statement does not state",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "reveal",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "7094fb42abb8649193cacf4aa55eec2c11510b6be5616ca87c885bab7ac9979c",
+     "statement": "'strawberry' has 4 letters 'r'",
+     "claimed": 5,
+     "check": {
+      "op": "count",
+      "text": "strawberry",
+      "needle": "r"
+     },
+     "expect": 3,
+     "salt": "0123456789abcdef0123456789abcdef"
+    },
+    "sig": "22653ac76aa4127a4d6d281dfe2872db823a6ab9133fbeeda4b765c18578d5aa753e1ed7167d1b18988510c5d8bbd8d23590f411c3fd42130e6addccc0c54304"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"7094fb42abb8649193cacf4aa55eec2c11510b6be5616ca87c885bab7ac9979c\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":5,\"expect\":3,\"salt\":\"0123456789abcdef0123456789abcdef\",\"statement\":\"'strawberry' has 4 letters 'r'\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"22653ac76aa4127a4d6d281dfe2872db823a6ab9133fbeeda4b765c18578d5aa753e1ed7167d1b18988510c5d8bbd8d23590f411c3fd42130e6addccc0c54304\",\"type\":\"reveal\",\"v\":\"myc.fed/0\"}",
+   "id": "321156539c2b1bd4bd21a0371e87a2744ebe234ef839ba3a9129e67a7d7a1efb",
+   "verdict": "CLAIM_NOT_QUOTED"
+  },
+  {
+   "note": "the ask of a seal over a check of another text",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "ask",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "prompt": "Right or wrong?\n\n'strawberry' has 4 letters 'r'",
+     "to": [],
+     "seed": 3,
+     "sealed": "3e676fd6b9c2dad3d5b1648e6355995a43c085ad7c6fb4ebd144920f3fc84c4d"
+    },
+    "sig": "02f4e86d8e59c6a1afa363ad6ed9da22d0a604d5aa9c7c360872b1422221b7fb8e9d9e996e48eabcf6ffe3a7d6e1520d42a17dfb7054cb884b34e80e30b8f10d"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"prompt\":\"Right or wrong?\\n\\n'strawberry' has 4 letters 'r'\",\"sealed\":\"3e676fd6b9c2dad3d5b1648e6355995a43c085ad7c6fb4ebd144920f3fc84c4d\",\"seed\":3,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"02f4e86d8e59c6a1afa363ad6ed9da22d0a604d5aa9c7c360872b1422221b7fb8e9d9e996e48eabcf6ffe3a7d6e1520d42a17dfb7054cb884b34e80e30b8f10d\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+   "id": "e9f80a2ba18edb5f65cde47defbc0737bb42d934d3401c50808b112b6b9ba532",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "a seal over a check of another text",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "reveal",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "e9f80a2ba18edb5f65cde47defbc0737bb42d934d3401c50808b112b6b9ba532",
+     "statement": "'strawberry' has 4 letters 'r'",
+     "claimed": 4,
+     "check": {
+      "op": "count",
+      "text": "raspberry",
+      "needle": "r"
+     },
+     "expect": 3,
+     "salt": "0123456789abcdef0123456789abcdef"
+    },
+    "sig": "375dd108cb3b2a59690243b761480f842f11873c645b4fa612aa871f107669b6b69911a7202ace03bcb1067801591d84a93aed882a4bb710e307eee3aa43a705"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"e9f80a2ba18edb5f65cde47defbc0737bb42d934d3401c50808b112b6b9ba532\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"raspberry\"},\"claimed\":4,\"expect\":3,\"salt\":\"0123456789abcdef0123456789abcdef\",\"statement\":\"'strawberry' has 4 letters 'r'\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"375dd108cb3b2a59690243b761480f842f11873c645b4fa612aa871f107669b6b69911a7202ace03bcb1067801591d84a93aed882a4bb710e307eee3aa43a705\",\"type\":\"reveal\",\"v\":\"myc.fed/0\"}",
+   "id": "a856a11d69a22ebb5aec6a82b92ecfe3a8da90576186e282057166e9d3e674ab",
+   "verdict": "CHECK_NOT_IN_STATEMENT"
+  },
+  {
+   "note": "the ask of a seal over a check that gives another number",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "ask",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "prompt": "Right or wrong?\n\n'strawberry' has 4 letters 'r'",
+     "to": [],
+     "seed": 3,
+     "sealed": "5004d0f718a769595fb30afcec26b4fa977df7ebc19eef6fb4a8443ac80a0f99"
+    },
+    "sig": "40e335ad0a2c3c370a65bce4f826c0dda5c63b33cab882283a603b8793c5ae6a16af2cd8b527befb0a11b24560995e0f1050ab2c465670a7c07baaa8fddb660f"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"prompt\":\"Right or wrong?\\n\\n'strawberry' has 4 letters 'r'\",\"sealed\":\"5004d0f718a769595fb30afcec26b4fa977df7ebc19eef6fb4a8443ac80a0f99\",\"seed\":3,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"40e335ad0a2c3c370a65bce4f826c0dda5c63b33cab882283a603b8793c5ae6a16af2cd8b527befb0a11b24560995e0f1050ab2c465670a7c07baaa8fddb660f\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+   "id": "b32f381c679009b02563914c91ff2b05fc7025591d469f35677f2e0c90a56ccd",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "a seal over a check that gives another number",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "reveal",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "b32f381c679009b02563914c91ff2b05fc7025591d469f35677f2e0c90a56ccd",
+     "statement": "'strawberry' has 4 letters 'r'",
+     "claimed": 4,
+     "check": {
+      "op": "count",
+      "text": "strawberry",
+      "needle": "r"
+     },
+     "expect": 2,
+     "salt": "0123456789abcdef0123456789abcdef"
+    },
+    "sig": "0192584c0e5eaf5110697c4428721936fa0119caea78a6a0a64650ba7f7d53c8725ad272a238cc15936a52684da2c56c8f1d299368c629e70f4076999d23bd01"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"b32f381c679009b02563914c91ff2b05fc7025591d469f35677f2e0c90a56ccd\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"strawberry\"},\"claimed\":4,\"expect\":2,\"salt\":\"0123456789abcdef0123456789abcdef\",\"statement\":\"'strawberry' has 4 letters 'r'\"},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"0192584c0e5eaf5110697c4428721936fa0119caea78a6a0a64650ba7f7d53c8725ad272a238cc15936a52684da2c56c8f1d299368c629e70f4076999d23bd01\",\"type\":\"reveal\",\"v\":\"myc.fed/0\"}",
+   "id": "621b8b68fcaf7eb1a56d3817ac6e9a91c3a9973a82f52c81142ab052bbc05822",
+   "verdict": "NOT_REPRODUCED"
+  },
+  {
+   "note": "operator asks one more question",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "ask",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "prompt": "How many letters 'r' are in 'raspberry'?",
+     "to": [],
+     "seed": 6
+    },
+    "sig": "52328bd8c372a3cba38fa93c2a6a6d8e36b4225816abb0e4d7b40cc39c886d7f08dbc5c6ae231f5ae9f6e43df0253f34419c10af9d4ac1377d59757891843b06"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"prompt\":\"How many letters 'r' are in 'raspberry'?\",\"seed\":6,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"52328bd8c372a3cba38fa93c2a6a6d8e36b4225816abb0e4d7b40cc39c886d7f08dbc5c6ae231f5ae9f6e43df0253f34419c10af9d4ac1377d59757891843b06\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+   "id": "46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "m2 answers it rightly",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "answer",
+    "from": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f",
+     "text": "3",
+     "text_sha256": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"
+    },
+    "sig": "1c491377d20189914cb4a64d45805e365d183e17611711d6ada22aa0b9d329ceb67707ba9eec22c3dc08e6d6d12bf38b69bcc6edcf3a8d938a7f540efb4b0f02"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f\",\"text\":\"3\",\"text_sha256\":\"4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce\"},\"from\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"sig\":\"1c491377d20189914cb4a64d45805e365d183e17611711d6ada22aa0b9d329ceb67707ba9eec22c3dc08e6d6d12bf38b69bcc6edcf3a8d938a7f540efb4b0f02\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
+   "id": "e14789ad4419658c04313c52350f8958d599b2d58db6c227d5b865a9d96f71e7",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "its check confirms that answer",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "check",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f",
+     "check": {
+      "op": "count",
+      "text": "raspberry",
+      "needle": "r"
+     },
+     "expect": 3
+    },
+    "sig": "7fbed81f0c9a461807ecdf8ab0a75966215adfe05afa6ad17f7183358309ebb479a301859401b52b59de66c7bc29cf28892788b08ce576a7ce898513f5aa350b"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f\",\"check\":{\"needle\":\"r\",\"op\":\"count\",\"text\":\"raspberry\"},\"expect\":3},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"7fbed81f0c9a461807ecdf8ab0a75966215adfe05afa6ad17f7183358309ebb479a301859401b52b59de66c7bc29cf28892788b08ce576a7ce898513f5aa350b\",\"type\":\"check\",\"v\":\"myc.fed/0\"}",
+   "id": "6e163fd5cb9b0d32e231a91f220b977fb27ae12e87d37b7152a123eb38f3d291",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "m2 repeats it",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "answer",
+    "from": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+    "at": "2026-12-14T00:00:00Z",
+    "body": {
+     "ask": "46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f",
+     "text": "Indeed 3",
+     "text_sha256": "7044d61e78ec44885528965552f9ed437a7a9071463c0a43fb24e684836e0659"
+    },
+    "sig": "47f14761356b672f935048574fdbbcb8fde7c9bc365c16fac12bd598e73dff8cccd30f658ffa5c567d23c056ae51ef17a45c5477ccda587aa45f0c6f1666620d"
+   },
+   "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f\",\"text\":\"Indeed 3\",\"text_sha256\":\"7044d61e78ec44885528965552f9ed437a7a9071463c0a43fb24e684836e0659\"},\"from\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"sig\":\"47f14761356b672f935048574fdbbcb8fde7c9bc365c16fac12bd598e73dff8cccd30f658ffa5c567d23c056ae51ef17a45c5477ccda587aa45f0c6f1666620d\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
+   "id": "042c50cec80aeb92606c1516d4b0024b68aeb490c264321995883d2ae15ab380",
+   "verdict": "ADMITTED"
   }
  ],
  "budget": {
   "as_of": "2026-12-13",
-  "canonical": "{\"as_of\":\"2026-12-13\",\"members\":{\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\":{\"budget\":90,\"challenges\":0,\"confirmed\":1,\"dormant\":false,\"name\":\"m2\"}}}",
-  "sha256": "2769551dc9318c7f3b566efd63dd4730d84a2aa53ddfc4a2e22e2e5c96d5d5b5"
+  "canonical": "{\"as_of\":\"2026-12-13\",\"members\":{\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\":{\"budget\":81,\"challenges\":0,\"confirmed\":0,\"dormant\":false,\"name\":\"m2\"}}}",
+  "sha256": "fb1f2d60f836b78530fed8f85992d3a7547af4aaeb81b97a561c5753c36c81b2"
+ },
+ "budget_sealed": {
+  "as_of": "2026-12-14",
+  "canonical": "{\"as_of\":\"2026-12-14\",\"members\":{\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\":{\"budget\":92,\"challenges\":0,\"confirmed\":1,\"dormant\":false,\"name\":\"m2\"}}}",
+  "sha256": "99258a13493c9a045b327e022c2da8208f9b311548fc5cc7cf642b0dab1b3cd4"
  }
 }

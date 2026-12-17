@@ -11,7 +11,10 @@
 //                    (x7040) reproduces it against the answer it targets;
 //   check          — signed by the signer of the ask it settles, when its
 //                    program (x7050, the replayer's ops) gives `expect` on
-//                    text taken verbatim from the question.
+//                    text taken verbatim from the question;
+//   reveal         — signed by the signer of the sealed ask it opens, when it
+//                    is what the ask was sealed with and its program (x7055)
+//                    gives `expect`.
 // The roster (protocols/fed/roster.json) changes only by a reviewed commit:
 // joining the federation as an operator is a pull request.
 //
@@ -29,6 +32,7 @@ import {
 } from "./x7000_fed_envelope.ts";
 import { reproduce } from "./x7040_fed_replayer.ts";
 import { reproduceCheck } from "./x7050_fed_check.ts";
+import { openSeal, type Sealed } from "./x7055_fed_seal.ts";
 
 export interface Operator {
   key: string;
@@ -196,6 +200,22 @@ export async function judge(
       );
       if (rc.problem) {
         const [c, ...rest] = rc.problem.split(" ");
+        return fail(c, rest.join(" "));
+      }
+      return { ok: true, id, problems: [] };
+    }
+    case "reveal": {
+      const sealed = await look.get(b.ask);
+      if (!sealed) return fail("UNKNOWN_REF", "the ask is not admitted");
+      if (sealed.type !== "ask") {
+        return fail("NOT_ASK", "a reveal opens an ask");
+      }
+      if (sealed.from !== env.from) {
+        return fail("NOT_ASKER", "a reveal must be signed by the ask's signer");
+      }
+      const shut = await openSeal(env.body as unknown as Sealed, sealed.body);
+      if (shut) {
+        const [c, ...rest] = shut.split(" ");
         return fail(c, rest.join(" "));
       }
       return { ok: true, id, problems: [] };
@@ -391,6 +411,8 @@ export async function handleFed(
           "the replayer reproduces it (see /skill.md)",
         check: "an ask's signer may POST a check that settles it; budgets " +
           "(who has done reproduced work) replay from the log",
+        reveal: "opens an ask that was sealed: members judged a statement " +
+          "without knowing whether it was a canary",
         spec: `${FED_PREFIX}/spec`,
       },
       operators: roster.operators.length,

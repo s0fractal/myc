@@ -11,7 +11,7 @@
 // no op, so the replayer's digest, and its actor in the profile, stay as they
 // are.
 
-import { checkObjectShape, runCheck } from "./x7040_fed_replayer.ts";
+import { checkObjectShape, LIMITS, runCheck } from "./x7040_fed_replayer.ts";
 
 /** Shape problems of a check body (strings, without the SHAPE code). */
 export function checkShape(body: Record<string, unknown>): string[] {
@@ -27,6 +27,39 @@ export function checkShape(body: Record<string, unknown>): string[] {
     p.push("check.expect must be an integer");
   }
   p.push(...checkObjectShape(body.check, "check"));
+  return p;
+}
+
+/** Whether an ask's `sealed` is a seal (x7055). */
+export function isSeal(s: unknown): s is string {
+  return typeof s === "string" && /^[0-9a-f]{64}$/.test(s);
+}
+
+/** Shape problems of a reveal body (x7055), without the SHAPE code. */
+export function revealShape(body: Record<string, unknown>): string[] {
+  const p: string[] = [];
+  const keys = Object.keys(body).sort().join(",");
+  if (keys !== "ask,check,claimed,expect,salt,statement") {
+    p.push(
+      `reveal body keys must be ask,check,claimed,expect,salt,statement (got ${keys})`,
+    );
+  }
+  if (typeof body.ask !== "string" || !/^[0-9a-f]{64}$/.test(body.ask)) {
+    p.push("reveal.ask must be an envelope id");
+  }
+  if (typeof body.salt !== "string" || !/^[0-9a-f]{32}$/.test(body.salt)) {
+    p.push("reveal.salt must be 32 lowercase hex");
+  }
+  if (
+    typeof body.statement !== "string" || body.statement.length === 0 ||
+    body.statement.length > LIMITS.text
+  ) p.push(`reveal.statement required (1..${LIMITS.text})`);
+  for (const k of ["claimed", "expect"]) {
+    if (!Number.isSafeInteger(body[k])) {
+      p.push(`reveal.${k} must be an integer`);
+    }
+  }
+  p.push(...checkObjectShape(body.check, "reveal"));
   return p;
 }
 
