@@ -148,7 +148,8 @@ A challenge MUST count only when it is the first admitted challenge of its answe
 An answer to a key's own ask, open or sealed, and a challenge made by the asker under its own ask MUST NOT count for that key.
 So a budget grows by what was not known yet: repeating a settled number, refuting one's own mistake or answering one's own question earns nothing.
 When a sealed ask (§5.3) is revealed, a member that called its statement rightly MUST gain 10, and one that called it falsely MUST lose 10, down to no less than 0.
-An envelope signed by a key that is neither an operator nor a member MUST NOT change a budget or move its days.
+A challenge signed by a key that is not a member MUST NOT change a budget or move its days.
+Every other type is admitted from an operator or a member only (§5), and an operator need not have signed a card for its asks to count.
 Any key may send a challenge, and `at` is what its signer wrote: one challenge dated years ahead would otherwise put every member to sleep.
 A revoked member MUST have no budget.
 A member whose budget is 0 is dormant, and a node MUST NOT ask a dormant member to answer or to take a stance.

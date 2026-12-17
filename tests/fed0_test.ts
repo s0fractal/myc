@@ -1153,6 +1153,48 @@ async function cases(): Promise<void> {
       ].join();
       check("BUDGET-CHALLENGE", got === "110/1,110/1,100/0,100/0,90/0", got);
     }
+    // Codex on #24: an operator may ask members another operator enrolled, and
+    // need not have signed a card for its asks to count.
+    {
+      const at = `${DAY4}T00:00:00Z`;
+      const op2 = await seedKey("second operator");
+      const two = {
+        ...s.roster,
+        operators: [...s.roster.operators, {
+          key: op2.pub,
+          name: "two",
+          since: "2026-12-11",
+        }],
+      };
+      const shut = await sign(op2, "ask", {
+        prompt: CANARY.statement,
+        to: [],
+        seed: 7,
+        sealed: await sealOf(CANARY),
+      }, at);
+      const open = await sign(op2, "ask", {
+        prompt: "How many letters 'r' are in 'strawberry'?",
+        to: [],
+        seed: 7,
+      }, at);
+      const [sid, oid] = [await envelopeId(shut), await envelopeId(open)];
+      const r = await replay(two, [
+        ...unsealed.map((x) => x.envelope),
+        shut,
+        await s.answer(sid, "WRONG", at),
+        await s.reveal(sid, CANARY, at, op2),
+        open,
+        await s.answer(oid, "3", at),
+        await s.chk({ ask: oid }, op2),
+      ]);
+      const before = budgets(adm, DAY4).members[m2].budget;
+      const got = budgets(r.admitted, DAY4).members[m2].budget;
+      check(
+        "BUDGET-OPERATOR",
+        r.admitted.length === adm.length + 6 && got === before + 20,
+        `${r.admitted.length - adm.length} ${before} ${got}`,
+      );
+    }
     // A member may ask, and an asker knows the answer: what it says to its own
     // question, open or sealed, and whom it challenges there pay nothing.
     {

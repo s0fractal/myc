@@ -17,8 +17,9 @@
   with RIGHT or WRONG; 6 caught the wrong statement, and 4 of those 6 also called the right one wrong.
 - **[protocol] A key that is no party cannot move the budgets' days** (claim FED-5.2-6). Budgets lose a tenth a day by
   the `at` of each envelope, which its signer writes, and any key may challenge. One reproducible challenge dated 2099
-  put every member's budget to 0, so every node would have stopped asking them. Such envelopes are now skipped. The
-  live log had none: its budgets keep their bytes. Case BUDGET-CLOCK, mutant FM80.
+  put every member's budget to 0, so every node would have stopped asking them. A challenge by a key that is no member
+  is now skipped; an operator's asks count whether or not it signed a card. The live log had none: its budgets keep
+  their bytes. Cases BUDGET-CLOCK, BUDGET-OPERATOR, mutants FM80, FM92.
 - **[protocol] A budget grows only by work that was not public yet** (claims FED-5.2-1, new version, FED-5.2-7, -8). An
   answer sent after the check, or again, was paid each time, and so was every challenge of one answer, even of a
   member's own mistake. Now a member's first answer before the check counts, and the first challenge of another's

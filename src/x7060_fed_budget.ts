@@ -68,7 +68,6 @@ export function budgets(
   const answers = new Map<string, { from: string; ask: string }>();
   const challenged = new Set<string>(); // answers, by any key
   const seals = new SealReader();
-  const operators = new Set<string>(); // whoever signed an admitted card
   let day: number | null = null;
   const advance = (to: number) => {
     if (day === null) {
@@ -87,13 +86,13 @@ export function budgets(
   };
   const stop = asOf !== undefined ? dayOf(`${asOf}T00:00:00Z`) : null;
   for (const { id, env } of admitted) {
-    if (env.type === "card") operators.add(env.from);
     const target = env.type === "challenge" ? String(env.body.target) : "";
     const first = target !== "" && !challenged.has(target);
     if (first) challenged.add(target);
-    // `at` is the signer's word, and any key may challenge: a key that is no
-    // party earns nothing here and moves nobody's days.
-    if (!operators.has(env.from) && !state.has(env.from)) continue;
+    // `at` is the signer's word, and any key may challenge: a challenge by a
+    // key that is no member earns nothing and moves nobody's days. Every other
+    // type was admitted from an operator or a member.
+    if (env.type === "challenge" && !state.has(env.from)) continue;
     if (stop !== null && dayOf(env.at) > stop) break;
     advance(dayOf(env.at));
     const b = env.body as Record<string, unknown>;
