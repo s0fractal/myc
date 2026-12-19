@@ -23,6 +23,8 @@ import {
 } from "../src/x7000_fed_envelope.ts";
 import {
   CHALLENGE_QUOTA,
+  countOne,
+  type DayCount,
   handleFed,
   judge,
   MemoryBackend,
@@ -50,6 +52,8 @@ import {
   sealOf,
 } from "../src/x7055_fed_seal.ts";
 import type { Json } from "../src/x7000_fed_envelope.ts";
+
+import worker, { FedQuota } from "../sites/myc.md/worker.ts";
 
 const BUDGET_AS_OF = "2026-12-13";
 const DAY4 = "2026-12-14";
@@ -893,6 +897,126 @@ async function cases(): Promise<void> {
       "HTTP-QUOTA",
       JSON.stringify(statuses) === JSON.stringify(want),
       statuses.join(","),
+    );
+  }
+  {
+    // A burst is limited as a sequence is: nine admitted, then eleven at once
+    // (Codex on 323a24dd: all twenty were stored), on a hub of one process and
+    // on the worker, whose instances share nothing but KV and one object.
+    const burst = await Promise.all(
+      Array.from(
+        { length: CHALLENGE_QUOTA.perKeyPerDay * 2 },
+        (_, n) => s.chal({ quote: "2 r", n }),
+      ),
+    );
+    const first = CHALLENGE_QUOTA.perKeyPerDay - 1;
+    const request = (e: unknown) =>
+      new Request("https://myc.md/fed/v0/envelopes", {
+        method: "POST",
+        body: JSON.stringify(e),
+      });
+    const run = async (
+      post: (e: unknown) => Promise<Response | null>,
+      has: (id: string) => Promise<string | null>,
+    ) => {
+      const statuses = [];
+      for (const e of burst.slice(0, first)) {
+        statuses.push((await post(e))!.status);
+      }
+      const rest = await Promise.all(burst.slice(first).map(post));
+      statuses.push(...rest.map((r) => r!.status));
+      let stored = 0;
+      for (const e of burst) {
+        if (await has(`fed:id:${await envelopeId(e)}`)) stored++;
+      }
+      return `${stored} stored, ${
+        statuses.filter((x) => x === 201).length
+      } told 201, ${statuses.filter((x) => x === 429).length} told 429`;
+    };
+    const n = CHALLENGE_QUOTA.perKeyPerDay;
+    const want = `${n} stored, ${n} told 201, ${n} told 429`;
+
+    const be = new MemoryBackend();
+    const log = s.log.slice(0, 18).map((x) => x.envelope);
+    for (const e of log) await handleFed(request(e), be, s.roster);
+    const one = await run(
+      (e) => handleFed(request(e), be, s.roster),
+      (k) => be.get(k),
+    );
+    check("HTTP-QUOTA-BURST", one === want, one);
+
+    // The worker's counter: every look and every count waits for storage.
+    const tick = () => new Promise<void>((r) => setTimeout(r, 1));
+    const kept = new Map<string, unknown>();
+    const object = new FedQuota({
+      storage: {
+        get: async (k) => (await tick(), kept.get(k)),
+        put: async (k, v) => (await tick(), void kept.set(k, v)),
+      },
+    });
+    const ask = async (from: string, day: string, look = false) =>
+      (await (await object.fetch(
+        new Request("https://quota/", {
+          method: "POST",
+          body: JSON.stringify({ from, day, look }),
+        }),
+      )).json()).refused as string | null;
+    const answers = await Promise.all(
+      Array.from({ length: 2 * n }, () => ask("a", "2026-12-19")),
+    );
+    const took = answers.filter((x) => x === null).length;
+    const looked = [
+      await ask("b", "2026-12-19", true),
+      (kept.get("day") as { all: number }).all,
+    ];
+    check(
+      "FED-QUOTA-OBJECT",
+      took === n && looked[0] === null && looked[1] === n,
+      `${took} taken, look ${looked}`,
+    );
+
+    // The whole limit of the hub, a new day, and a clock that stepped back.
+    let c: DayCount | null = null;
+    let admitted = 0;
+    const add = (from: string, day: string) => {
+      const r = countOne(c, from, day);
+      if ("next" in r) c = r.next;
+      return "next" in r;
+    };
+    for (let i = 0; i < CHALLENGE_QUOTA.allPerDay + 5; i++) {
+      if (add(`k${i}`, "2026-12-19")) admitted++;
+    }
+    const edges = [
+      admitted,
+      add("z", "2026-12-20"),
+      c!.all,
+      add("z", "2026-12-19"),
+      c!.all,
+      c!.day,
+    ].join(" ");
+    check(
+      "FED-QUOTA-DAY",
+      edges === `${CHALLENGE_QUOTA.allPerDay} true 1 true 2 2026-12-20`,
+      edges,
+    );
+
+    // No counter, no challenge: the worker refuses, and other posts go on.
+    const kv = new MemoryBackend();
+    const env = {
+      MYC_PUBLISHED: {
+        get: (k: string) => kv.get(k),
+        put: (k: string, v: string) => kv.put(k, v),
+      },
+    };
+    const off = await worker.fetch(request(burst[0]), env);
+    const on = await worker.fetch(request(burst[0]), {
+      ...env,
+      FED_QUOTA: { idFromName: (x: string) => x, get: () => object },
+    });
+    check(
+      "FED-QUOTA-ABSENT",
+      off.status === 429 && on.status === 403,
+      `${off.status} ${on.status}`,
     );
   }
 

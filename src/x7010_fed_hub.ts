@@ -262,7 +262,54 @@ export async function replay(roster: Roster, log: unknown[]): Promise<{
 
 // ---- storage-backed hub -------------------------------------------------
 
+/** A hub's own limit on challenges, because anyone may send one and each
+ * admitted one costs storage writes. Not part of the admission rule: replay
+ * does not apply it, and another hub may choose other numbers. */
+export const CHALLENGE_QUOTA = { perKeyPerDay: 10, allPerDay: 100 } as const;
+
+/** The challenges one hub admitted on one UTC day: in all and by key. At most
+ * `allPerDay` keys, so it is kept as one value. */
+export interface DayCount {
+  day: string;
+  all: number;
+  by: Record<string, number>;
+}
+
+/** One challenge of `from` on `day`: the refusal, or the count with it added.
+ * A day that began clears the count; a clock that stepped back does not. */
+export function countOne(
+  had: DayCount | null,
+  from: string,
+  day: string,
+): { refused: string } | { next: DayCount } {
+  const c = had && had.day >= day ? had : { day, all: 0, by: {} };
+  const mine = Object.hasOwn(c.by, from) ? c.by[from] : 0;
+  if (mine >= CHALLENGE_QUOTA.perKeyPerDay) {
+    return {
+      refused:
+        `RATE_LIMITED ${CHALLENGE_QUOTA.perKeyPerDay} challenges a day per key`,
+    };
+  }
+  if (c.all >= CHALLENGE_QUOTA.allPerDay) {
+    return {
+      refused:
+        `RATE_LIMITED ${CHALLENGE_QUOTA.allPerDay} challenges a day on this hub`,
+    };
+  }
+  return {
+    next: { day: c.day, all: c.all + 1, by: { ...c.by, [from]: mine + 1 } },
+  };
+}
+
 export interface Backend {
+  /** Takes one of `from`'s challenges of `day`: null, or the refusal. The
+   * look and the count are one step, whatever else is being admitted: two
+   * steps let a burst of posts past the limit. `look` counts nothing. */
+  takeChallenge(
+    from: string,
+    day: string,
+    look?: boolean,
+  ): Promise<string | null>;
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
   list(
@@ -282,6 +329,14 @@ export class MemoryBackend implements Backend {
     this.map.set(k, v);
     return Promise.resolve();
   }
+  async takeChallenge(from: string, day: string, look = false) {
+    // No await between the read and the write, which `put` does first thing.
+    const raw = this.map.get(QUOTA);
+    const r = countOne(raw ? JSON.parse(raw) as DayCount : null, from, day);
+    if ("refused" in r) return r.refused;
+    if (!look) await this.put(QUOTA, JSON.stringify(r.next));
+    return null;
+  }
   list(prefix: string, cursor: string | undefined, limit: number) {
     const names = [...this.map.keys()].filter((k) =>
       k.startsWith(prefix) && (cursor === undefined || k > cursor)
@@ -297,6 +352,7 @@ export class MemoryBackend implements Backend {
 }
 
 const LOG = "fed:log:";
+const QUOTA = "fed:quota:challenge";
 
 function backendLookup(be: Backend): Lookup {
   return {
@@ -319,9 +375,13 @@ export async function admit(
   roster: Roster,
   e: unknown,
   received = new Date(),
+  /** The hub's last word before it stores an admissible one: a refusal. */
+  last: () => Promise<string | null> = () => Promise.resolve(null),
 ): Promise<Judgement> {
   const j = await judge(e, roster, backendLookup(be));
   if (!j.ok) return j;
+  const refused = await last();
+  if (refused) return { ...j, ok: false, problems: [refused] };
   // Log keys sort by the hub's receive time; the client's `at` is a claim.
   seq = (seq + 1) % 1000;
   const key = `${LOG}${received.toISOString()}:${
@@ -333,39 +393,6 @@ export async function admit(
     await be.put(`fed:member:${j.member.pub}`, JSON.stringify(j.member.state));
   }
   return j;
-}
-
-/** A hub's own limit on challenges, because anyone may send one and each
- * admitted one costs storage writes. Not part of the admission rule: replay
- * does not apply it, and another hub may choose other numbers. */
-export const CHALLENGE_QUOTA = { perKeyPerDay: 10, allPerDay: 100 } as const;
-
-function quotaKeys(from: string, day: string): [string, string] {
-  return [`fed:quota:challenge:${day}:${from}`, `fed:quota:challenge:${day}`];
-}
-
-/** null = within quota; otherwise the refusal. Counts only admitted ones. */
-export async function challengeQuota(
-  be: Backend,
-  from: string,
-  day: string,
-): Promise<string | null> {
-  const [k, all] = quotaKeys(from, day);
-  const mine = Number(await be.get(k) ?? 0);
-  if (mine >= CHALLENGE_QUOTA.perKeyPerDay) {
-    return `RATE_LIMITED ${CHALLENGE_QUOTA.perKeyPerDay} challenges a day per key`;
-  }
-  const total = Number(await be.get(all) ?? 0);
-  if (total >= CHALLENGE_QUOTA.allPerDay) {
-    return `RATE_LIMITED ${CHALLENGE_QUOTA.allPerDay} challenges a day on this hub`;
-  }
-  return null;
-}
-
-async function countChallenge(be: Backend, from: string, day: string) {
-  for (const k of quotaKeys(from, day)) {
-    await be.put(k, String(Number(await be.get(k) ?? 0) + 1));
-  }
 }
 
 const CORS = {
@@ -472,17 +499,26 @@ export async function handleFed(
     const env = parsed as Envelope;
     const now = new Date();
     const day = now.toISOString().slice(0, 10);
-    if (env.type === "challenge") {
-      const limited = await challengeQuota(be, env.from, day);
+    const challenge = env.type === "challenge";
+    if (challenge) { // before the replayer's work, though others may be ahead
+      const limited = await be.takeChallenge(env.from, day, true);
       if (limited) return json({ ok: false, problems: [limited] }, 429);
     }
-    const j = await admit(be, roster, parsed, now);
-    if (j.ok && env.type === "challenge") {
-      await countChallenge(be, env.from, day);
-    }
+    const j = await admit(
+      be,
+      roster,
+      parsed,
+      now,
+      challenge ? () => be.takeChallenge(env.from, day) : undefined,
+    );
+    const status = isCode(j.problems[0], "DUPLICATE")
+      ? 409
+      : isCode(j.problems[0], "RATE_LIMITED")
+      ? 429
+      : 403;
     return json(
       { ok: j.ok, id: j.id, problems: j.problems },
-      j.ok ? 201 : (isCode(j.problems[0], "DUPLICATE") ? 409 : 403),
+      j.ok ? 201 : status,
     );
   }
   return json({ error: "no such fed route" }, 404);
