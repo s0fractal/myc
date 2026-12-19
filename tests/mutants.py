@@ -24,6 +24,7 @@ RP = "src/x7040_fed_replayer.ts"
 CK, BG = "src/x7050_fed_check.ts", "src/x7060_fed_budget.ts"
 SL = "src/x7055_fed_seal.ts"
 NODE = "src/x7020_fed_node.ts"
+WEB = "sites/myc.md/worker.ts"
 
 # (id, file, find, replace, test, cases)
 MUTANTS = [
@@ -57,7 +58,7 @@ MUTANTS = [
     ("FM21", HUB, '    case "stance":\n      if (!isOperator && !activeMember) {', '    case "stance":\n      if (false) {',
      T, ["STANCE-ROLE"]),
     ("FM22", HUB, "      duplicates++;\n      continue;", "      continue;", T, ["REPLAY-DUP"]),
-    ("FM23", HUB, '"DUPLICATE") ? 409 : 403)', '"DUPLICATE") ? 403 : 403)', T, ["HTTP-CODES"]),
+    ("FM23", HUB, "      ? 409\n", "      ? 403\n", T, ["HTTP-CODES"]),
     ("FM24", HUB, "if (r.problem) {", "if (r.problem && r.problem.startsWith(\"NEVER\")) {", T, ["CHAL-REPRO"]),
     ("FM25", RP, "if (!answerText.includes(body.quote)) {", "if (false) {", T, ["CHAL-QUOTE"]),
     ("FM26", RP, "if (!quotesInteger(body.quote, body.claimed)) {", "if (false) {", T, ["CHAL-CLAIM"]),
@@ -73,7 +74,7 @@ MUTANTS = [
      T, ["CHAL-TOKEN"]),
     ("FM34", RP, "if (!CHECK_OPS.includes(o.op as CheckOp)) {", "if (false) {", T, ["CHAL-OPS"]),
     ("FM35", HUB, "if (mine >= CHALLENGE_QUOTA.perKeyPerDay) {", "if (false) {", T, ["HTTP-QUOTA"]),
-    ("FM36", HUB, "await countChallenge(be, env.from, day);", "", T, ["HTTP-QUOTA"]),
+    ("FM36", HUB, "const refused = await last();", "const refused = null;", T, ["HTTP-QUOTA"]),
     ("FM37", HUB, "// No admission: any key may challenge. What counts is reproduction.",
      'if (!isOperator && !activeMember) return fail("NOT_PARTY", "members only");', T, ["CHAL-OPEN"]),
     ("FM38", HUB, "if (ask.from !== env.from) {", "if (false) {", T, ["CHECK-ASKER"]),
@@ -145,6 +146,17 @@ MUTANTS = [
     ("FM91", SL, 'env.type === "answer" && env.from !== asker && !heard.has(env.from)',
      'env.type === "answer" && !heard.has(env.from)', T, ["BUDGET-ASKER"]),
     ("FM54", ENV, "p.push(...checkShape(body));", "", T, ["CHECK-SHAPE"]),
+    ("FM93", HUB, "const raw = this.map.get(QUOTA);", "const raw = this.map.get(QUOTA);\n    await new Promise((r) => setTimeout(r, 1));",
+     T, ["HTTP-QUOTA-BURST"]),
+    ("FM94", HUB, "if (!look) await this.put(QUOTA, JSON.stringify(r.next));",
+     "await this.put(QUOTA, JSON.stringify(r.next));", T, ["HTTP-QUOTA"]),
+    ("FM95", HUB, "if (c.all >= CHALLENGE_QUOTA.allPerDay) {", "if (false) {", T, ["FED-QUOTA-DAY"]),
+    ("FM96", HUB, "had && had.day >= day ? had :", "had && had.day === day ? had :", T, ["FED-QUOTA-DAY"]),
+    ("FM97", WEB, "const turn = this.#last.then(async", "const turn = Promise.resolve().then(async",
+     T, ["FED-QUOTA-OBJECT"]),
+    ("FM98", WEB, "if (!look) await this.ctx.storage.put", "await this.ctx.storage.put", T, ["FED-QUOTA-OBJECT"]),
+    ("FM99", WEB, 'if (!quota) return "RATE_LIMITED this hub cannot count challenges now";',
+     "if (!quota) return null;", T, ["FED-QUOTA-ABSENT"]),
 ]
 
 

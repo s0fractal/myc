@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+- **[protocol] A burst of challenges is limited as a sequence is** (claim FED-6-3; Codex on 323a24dd). The hub looked at
+  the daily count, admitted, and counted afterwards, so challenges posted at once all passed: nine, then eleven at once,
+  stored twenty of a limit of ten. Look and count are one step now, taken after the replay and before the storage. On
+  myc.md the count is kept by one Durable Object (`FedQuota`), because KV has no such step; a worker without it takes no
+  challenge. In Cloudflare's local runtime with storage slowed to 20 ms a call, nine and then 31 at once: 40 stored
+  before, 10 now. Cases HTTP-QUOTA-BURST, FED-QUOTA-OBJECT, FED-QUOTA-DAY, FED-QUOTA-ABSENT; mutants FM93-FM99.
 - **[protocol] Sealed asks** (MYC-2, 2de542d8). An ask may put a statement to its members and carry the hash of what
   settles it; a new type, `reveal`, opens it, and a hub stores it only when the hash matches and the check reproduces
   (`NOT_SEALED`, `SEAL_MISMATCH`, `STATEMENT_NOT_IN_ASK`, `CHECK_NOT_IN_STATEMENT`). The asker fixes whether the

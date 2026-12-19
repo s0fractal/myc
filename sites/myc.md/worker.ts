@@ -10,6 +10,8 @@ import { verifyCommitment } from "../../src/verify_core.ts";
 import FED_ROSTER from "../../protocols/fed/roster.json" with { type: "json" };
 import {
   type Backend as FedBackend,
+  countOne,
+  type DayCount,
   handleFed,
   type Roster as FedRoster,
 } from "../../src/x7010_fed_hub.ts";
@@ -1030,11 +1032,56 @@ interface Env {
       { keys: { name: string }[]; list_complete: boolean; cursor?: string }
     >;
   };
+  FED_QUOTA?: {
+    idFromName(name: string): unknown;
+    get(id: unknown): { fetch(r: Request): Promise<Response> };
+  };
+}
+
+/** The hub's daily challenge count, in one Durable Object: every instance of
+ * this worker asks the same one, and it answers one question at a time. KV has
+ * no such step, so a count kept there let a burst of posts past the limit. */
+export class FedQuota {
+  #last: Promise<unknown> = Promise.resolve();
+  constructor(
+    private ctx: {
+      storage: {
+        get(key: string): Promise<unknown>;
+        put(key: string, value: unknown): Promise<void>;
+      };
+    },
+  ) {}
+  async fetch(request: Request): Promise<Response> {
+    const { from, day, look } = await request.json();
+    const turn = this.#last.then(async () => {
+      const had = await this.ctx.storage.get("day") as DayCount | undefined;
+      const r = countOne(had ?? null, from, day);
+      if ("refused" in r) return r.refused;
+      if (!look) await this.ctx.storage.put("day", r.next);
+      return null;
+    });
+    this.#last = turn.catch(() => {});
+    return Response.json({ refused: await turn });
+  }
 }
 
 /** myc.fed/0 hub storage over the same KV namespace, under `fed:` keys. */
-function fedBackend(kv: NonNullable<Env["MYC_PUBLISHED"]>): FedBackend {
+function fedBackend(
+  kv: NonNullable<Env["MYC_PUBLISHED"]>,
+  quota: Env["FED_QUOTA"],
+): FedBackend {
   return {
+    takeChallenge: async (from, day, look = false) => {
+      // Without its counter the hub takes no challenge, rather than any number.
+      if (!quota) return "RATE_LIMITED this hub cannot count challenges now";
+      const r = await quota.get(quota.idFromName("challenges")).fetch(
+        new Request("https://quota/", {
+          method: "POST",
+          body: JSON.stringify({ from, day, look }),
+        }),
+      );
+      return (await r.json()).refused;
+    },
     get: (k) => kv.get(k),
     put: (k, v) => kv.put(k, v),
     list: async (prefix, cursor, limit) => {
@@ -1203,7 +1250,7 @@ export default {
       }
       const r = await handleFed(
         request,
-        fedBackend(env.MYC_PUBLISHED),
+        fedBackend(env.MYC_PUBLISHED, env.FED_QUOTA),
         FED_ROSTER as FedRoster,
         `myc.fed/0 specification: ${FED_SPEC_URL}\n`,
       );

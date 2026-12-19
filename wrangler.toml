@@ -11,3 +11,12 @@ routes = [
 [[kv_namespaces]]
 binding = "MYC_PUBLISHED"
 id = "cafe147ea7694d1db6e7d86f076ee0ff"
+
+# The fed hub's daily challenge count: one object, so that look and count are one step.
+[[durable_objects.bindings]]
+name = "FED_QUOTA"
+class_name = "FedQuota"
+
+[[migrations]]
+tag = "fed-quota-1"
+new_sqlite_classes = ["FedQuota"]
