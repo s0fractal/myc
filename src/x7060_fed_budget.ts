@@ -5,8 +5,12 @@
 // numbers byte for byte. A member's budget starts at START when its card is
 // admitted and grows by work that was not public when it was done: by ANSWER
 // for each ask whose first check confirms the member's first answer, given
-// before that check; by CHALLENGE for each answer of another that it was the
-// first to challenge, before the ask was settled (admission is reproduction).
+// before that check; by CHALLENGE for each wrong answer of another that it was
+// the first to refute, before the ask was settled. Admission shows only that
+// a challenge's program gives its number: `439 * 31` stands in a question that
+// asks for `439 * 31 + 425`. So a challenge is paid when the asker settles the
+// ask with that same number and it refutes the answer. Only a program that
+// fails a test of its question needs no number of the asker's: it pays at once.
 // A sealed ask (x7055), once revealed, adds SEALED to each member that called
 // its statement rightly and takes it from each that did not, so calling them
 // all wrong, or at random, earns nothing on average. An asker knows the answer:
@@ -17,7 +21,7 @@
 
 import type { Envelope } from "./x7000_fed_envelope.ts";
 import { answerVerdict, isSeal } from "./x7050_fed_check.ts";
-import { SealReader } from "./x7055_fed_seal.ts";
+import { outcomeOf, SealReader } from "./x7055_fed_seal.ts";
 
 export const BUDGET = {
   START: 100,
@@ -65,9 +69,20 @@ export function budgets(
     string,
     { from: string; prompt: string; heard: Map<string, string> }
   >();
-  const answers = new Map<string, { from: string; ask: string }>();
-  const challenged = new Set<string>(); // answers, by any key
+  // Answers a challenge may be paid for: each member's first to another's ask.
+  const answers = new Map<
+    string,
+    { from: string; ask: string; text: string }
+  >();
+  const spoke = new Set<string>(); // "ask key" of every answer
+  const refuted = new Set<string>(); // answers whose refutation is settled
+  // Challenges waiting for their ask's number, in log order.
+  const waiting = new Map<
+    string,
+    { target: string; from: string; member: boolean; expect: unknown }[]
+  >();
   const seals = new SealReader();
+  const askerOf = (ask: string) => (open.get(ask) ?? seals.open.get(ask))?.from;
   let day: number | null = null;
   const advance = (to: number) => {
     if (day === null) {
@@ -84,15 +99,55 @@ export function budgets(
     m.budget += BUDGET.ANSWER;
     m.confirmed++;
   };
+  // The first challenge, by any key, that refuted the answer is the one that
+  // counts: a key that is no member is paid nothing, and nobody else is.
+  const refute = (target: string, from: string, member: boolean) => {
+    if (refuted.has(target)) return;
+    refuted.add(target);
+    const m = state.get(from);
+    if (!m || !member) return;
+    m.budget += BUDGET.CHALLENGE;
+    m.challenges++;
+  };
+  /** A challenge counts while its ask is open, of an answer that may be paid
+   * for, when neither the asker nor the answer's own member made it. */
+  const challenge = (env: Envelope) => {
+    const target = String(env.body.target);
+    const a = answers.get(target);
+    const asker = a && askerOf(a.ask);
+    if (a && asker && asker !== env.from && a.from !== env.from) {
+      const { op } = env.body.check as { op: string };
+      const member = state.has(env.from);
+      if (op === "test" && open.has(a.ask)) refute(target, env.from, member);
+      else {
+        const list = waiting.get(a.ask) ?? [];
+        waiting.set(a.ask, list);
+        list.push({ target, from: env.from, member, expect: env.body.expect });
+      }
+    }
+  };
+  /** The ask is settled by the number `expect`, which `wrong` reads. */
+  const settle = (
+    ask: string,
+    expect: unknown,
+    wrong: (text: string) => boolean,
+  ) => {
+    for (const c of waiting.get(ask) ?? []) {
+      if (c.expect === expect && wrong(answers.get(c.target)!.text)) {
+        refute(c.target, c.from, c.member);
+      }
+    }
+    waiting.delete(ask);
+  };
   const stop = asOf !== undefined ? dayOf(`${asOf}T00:00:00Z`) : null;
   for (const { id, env } of admitted) {
-    const target = env.type === "challenge" ? String(env.body.target) : "";
-    const first = target !== "" && !challenged.has(target);
-    if (first) challenged.add(target);
     // `at` is the signer's word, and any key may challenge: a challenge by a
     // key that is no member earns nothing and moves nobody's days. Every other
     // type was admitted from an operator or a member.
-    if (env.type === "challenge" && !state.has(env.from)) continue;
+    if (env.type === "challenge" && !state.has(env.from)) {
+      challenge(env);
+      continue;
+    }
     if (stop !== null && dayOf(env.at) > stop) break;
     advance(dayOf(env.at));
     const b = env.body as Record<string, unknown>;
@@ -131,8 +186,13 @@ export function budgets(
         }
         break;
       case "answer": {
-        answers.set(id, { from: env.from, ask: String(b.ask) });
-        const q = open.get(String(b.ask));
+        const ask = String(b.ask);
+        const turn = `${ask} ${env.from}`;
+        if (!spoke.has(turn) && askerOf(ask) !== env.from) {
+          answers.set(id, { from: env.from, ask, text: String(b.text) });
+        }
+        spoke.add(turn);
+        const q = open.get(ask);
         if (q && q.from !== env.from && !q.heard.has(env.from)) {
           q.heard.set(env.from, String(b.text));
         }
@@ -147,18 +207,26 @@ export function budgets(
         for (const [from, text] of ask.heard) {
           credit(from, text, b.expect as number, ask.prompt);
         }
+        settle(
+          String(b.ask),
+          b.expect,
+          (text) =>
+            answerVerdict(text, b.expect as number, ask.prompt) === "refuted",
+        );
         break;
       }
-      case "challenge": {
-        const m = state.get(env.from);
-        const a = answers.get(target);
-        if (!m || !a || !first || a.from === env.from) break;
-        const asker = (open.get(a.ask) ?? seals.open.get(a.ask))?.from;
-        if (!asker || asker === env.from) break; // settled, or its own ask
-        m.budget += BUDGET.CHALLENGE;
-        m.challenges++;
+      case "reveal": {
+        const r = b as unknown as { claimed: number; expect: number };
+        settle(
+          String(b.ask),
+          r.expect,
+          (text) => ["missed", "alarm"].includes(outcomeOf(text, r)),
+        );
         break;
       }
+      case "challenge":
+        challenge(env);
+        break;
     }
   }
   const end = stop ?? day;
