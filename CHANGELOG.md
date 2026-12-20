@@ -4,6 +4,16 @@
 
 ## Unreleased
 
+- **[protocol] Programs: the ops `run` and `test`** (MYC-4, c534b58e; claims FED-5.4-1..6, FED-5-16). A question may show
+  a program and an answer may be one. `run` settles what the question's program prints; `test` runs the answer's program
+  against a line of the question such as `f(10) == 55`, so a wrong function can be challenged by anyone and every reader
+  runs it again. The duty asked for a pinned test file run on the hub; a hub cannot run foreign code, and what it runs
+  must give every reader the same. So the replayer has its own small language, a subset of Python over whole numbers with
+  bounds of its own: it gives what CPython gives or refuses. `tests/run_corpus.py` holds it to CPython on generated and
+  damaged programs (48,000 on 2026-12-20: 5,142 ran and all gave CPython's number) and wrote the 120 that the case
+  RUN-CPYTHON runs. Earlier replayers refuse both ops as SHAPE: the 59 earlier vectors keep their bytes and verdicts, 13
+  are appended. `fed check --run`, `fed challenge --run` and `fed challenge ANSWER --test "f(10) == 55"`. Mutants
+  FM114-FM132. The replayer's digest changes with its file (`.warrant/v3.json`).
 - **[protocol] A burst of challenges is limited as a sequence is** (claim FED-6-3; Codex on 323a24dd). The hub looked at
   the daily count, admitted, and counted afterwards, so challenges posted at once all passed: nine, then eleven at once,
   stored twenty of a limit of ten. Look and count are one step now, taken after the replay and before the storage. On

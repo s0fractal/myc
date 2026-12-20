@@ -17,7 +17,7 @@ import {
   type Json,
   sha256Hex,
 } from "./x7000_fed_envelope.ts";
-import { quotesInteger, runCheck } from "./x7040_fed_replayer.ts";
+import { quotesInteger, runCheck, takenFrom } from "./x7040_fed_replayer.ts";
 import { isSeal, ROUND_WORDS } from "./x7050_fed_check.ts";
 
 type Check = { op: string; text: string; needle?: string };
@@ -58,7 +58,7 @@ export async function openSeal(
   if (!quotesInteger(body.statement, body.claimed)) {
     return "CLAIM_NOT_QUOTED the claimed number is not in the statement";
   }
-  if (!body.statement.includes(body.check.text)) {
+  if (!takenFrom(body.statement, body.check)) {
     return "CHECK_NOT_IN_STATEMENT the check's text is not in the statement";
   }
   let got: number;

@@ -36,7 +36,12 @@ import {
   serveHub,
   view,
 } from "./x7020_fed_node.ts";
-import { reproduce, runCheck } from "./x7040_fed_replayer.ts";
+import {
+  programOf,
+  reproduce,
+  runCheck,
+  testClaims,
+} from "./x7040_fed_replayer.ts";
 import { exportRoundToWarrant, mirrorSync } from "./x7040_fed_warrant.ts";
 
 /** Two a day with a fair coin each: about 30 wrong statements in 30 days. */
@@ -53,13 +58,17 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   fed node [--once] [--stances] [--interval S]
                                 answer asks addressed to local members
   fed show ASK_ID               ask, answers, stances, challenges side by side
-  fed challenge ANSWER_ID --quote TEXT --claimed N (--count NEEDLE --in TEXT | --arith EXPR)
+  fed challenge ANSWER_ID --quote TEXT --claimed N (--count NEEDLE --in TEXT | --arith EXPR | --run)
+  fed challenge ANSWER_ID --test "f(10) == 55"
                                 challenge an answer with a check the hub reruns;
                                 any key may: without fed init it signs with a
                                 one-time key (--dry-run prints, posts nothing)
-  fed check ASK_ID (--count NEEDLE --in TEXT | --arith EXPR) [--dry-run]
+                                --run runs the question's program, --test the
+                                answer's, against a test line of the question
+  fed check ASK_ID (--count NEEDLE --in TEXT | --arith EXPR | --run) [--dry-run]
                                 settle your own ask: the hub reruns count(NEEDLE
-                                in TEXT), TEXT verbatim from the question
+                                in TEXT), TEXT verbatim from the question, or
+                                the question's program
   fed round [--day YYYY-MM-DD] [--no-node]
                                 a day's round: ask the day's checkable question
                                 (derived from the day) and ${SEALED_PER_ROUND} sealed ones, answer
@@ -80,18 +89,27 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   --hub local | file:PATH | https://myc.md
 `;
 
-/** The check the flags name: --count NEEDLE --in TEXT, or --arith EXPR. */
+/** The check the flags name; --run takes the program from the question. */
 function checkOf(
-  a: { count?: string; in?: string; arith?: string },
+  a: {
+    count?: string;
+    in?: string;
+    arith?: string;
+    run?: boolean;
+    test?: string;
+  },
+  prompt: string,
 ): { op: string; text: string; needle?: string } | null {
+  if (a.test) return { op: "test", text: a.test };
+  if (a.run) return { op: "run", text: programOf(prompt) ?? "" };
   if (a.arith) return { op: "arith", text: a.arith };
   if (a.count && a.in) return { op: "count", text: a.in, needle: a.count };
   return null;
 }
 
 function fmtCheck(c: { op: string; text: string; needle?: string }): string {
-  return c.op === "arith"
-    ? `arith(${c.text})`
+  return c.needle === undefined
+    ? `${c.op}(${c.op === "run" ? "the question's program" : c.text})`
     : `${c.op}(${JSON.stringify(c.needle)} in ${JSON.stringify(c.text)})`;
 }
 
@@ -132,6 +150,7 @@ export async function main(argv: string[]): Promise<void> {
       "count",
       "in",
       "arith",
+      "test",
       "as-of",
       "day",
     ],
@@ -144,6 +163,7 @@ export async function main(argv: string[]): Promise<void> {
       "both",
       "dry-run",
       "no-node",
+      "run",
     ],
   });
   const [cmd, ...rest] = a._.map(String);
@@ -296,22 +316,25 @@ export async function main(argv: string[]): Promise<void> {
         [...v.byId].filter(([, e]) => e.type === "answer").map(([i]) => i),
         rest[0] ?? "",
       );
-      const claimed = Number(a.claimed);
-      if (!a.quote || !Number.isSafeInteger(claimed) || !checkOf(a)) {
-        die(
-          "challenge needs --quote, --claimed N and --count NEEDLE --in TEXT or --arith EXPR",
-        );
-      }
-      const check = checkOf(a)!;
-      const body = {
-        target,
-        quote: a.quote,
-        claimed,
-        check,
-        expect: runCheck(check),
-      };
       const ans = v.byId.get(target)!.body;
       const prompt = String(v.byId.get(String(ans.ask))?.body.prompt ?? "");
+      const check = checkOf(a, prompt);
+      // A test quotes the answer's program and claims the number it names.
+      const quote = a.test ? programOf(String(ans.text ?? "")) : a.quote;
+      const claimed = a.test ? testClaims(a.test) : Number(a.claimed);
+      if (!quote || !Number.isSafeInteger(claimed) || !check) {
+        die(
+          "challenge needs --quote, --claimed N and --count NEEDLE --in TEXT, --arith EXPR or --run; " +
+            'or --test "f(10) == 55" for an answer that is one program',
+        );
+      }
+      const body = {
+        target,
+        quote,
+        claimed: claimed!,
+        check,
+        expect: runCheck(check, quote),
+      };
       const r = reproduce(body, String(ans.text ?? ""), prompt);
       if (r.problem) die(`would not reproduce: ${r.problem}`);
       const k = loadKeys()?.operator ?? await generateKeyPair();
@@ -329,10 +352,12 @@ export async function main(argv: string[]): Promise<void> {
       const h = hub();
       const v = await view(roster, await h.log());
       const ask = resolveId(v.asks.map((x) => x.id), rest[0] ?? "");
-      const check = checkOf(a) ??
-        die("check needs --count NEEDLE --in TEXT or --arith EXPR");
-      const body = { ask, check, expect: runCheck(check) };
       const prompt = String(v.byId.get(ask)!.body.prompt ?? "");
+      const check = checkOf(a, prompt);
+      if (!check || check.op === "test") {
+        die("check needs --count NEEDLE --in TEXT, --arith EXPR or --run");
+      }
+      const body = { ask, check, expect: runCheck(check) };
       const r = reproduceCheck(body, prompt);
       if (r.problem) die(`would not reproduce: ${r.problem}`);
       const env = await sign(k.operator, "check", body);

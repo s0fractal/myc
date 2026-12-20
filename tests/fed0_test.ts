@@ -44,7 +44,16 @@ import {
   recordText,
   warrantRecordId,
 } from "../src/x7040_fed_warrant.ts";
-import { quotesInteger, runCheck } from "../src/x7040_fed_replayer.ts";
+import {
+  challengeShape,
+  checkObjectShape,
+  programOf,
+  quotesInteger,
+  reproduce,
+  runCheck,
+  runProgram,
+  runTest,
+} from "../src/x7040_fed_replayer.ts";
 import {
   answerVerdict,
   dailyQuestion,
@@ -493,7 +502,104 @@ async function scenario() {
     "ADMITTED",
   );
   add("m2 repeats it", await answer(lastId, "Indeed 3"), "ADMITTED");
+  // Programs (§5.4): `run` settles a question that shows one, `test` runs the
+  // one an answer gives.
+  const programsFrom = log.length;
+  const DAY5 = "2026-12-21T00:00:00Z";
+  const shown = "def f(n):\n    return n * n % 7\nprint(f(10))";
+  const rq = await sign(op, "ask", {
+    prompt: `What does it print?\n\n\`\`\`python\n${shown}\n\`\`\``,
+    to: [],
+    seed: 7,
+  }, DAY5);
+  const rqId = await envelopeId(rq);
+  const settle = (check: Record<string, string>, expect: number) =>
+    sign(op, "check", { ask: rqId, check, expect }, DAY5);
+  add("operator asks what a program prints", rq, "ADMITTED");
+  add(
+    "a run check whose program gives its expect",
+    await settle({ op: "run", text: shown }, 2),
+    "ADMITTED",
+  );
+  add(
+    "a run check whose expect is another number",
+    await settle({ op: "run", text: shown }, 3),
+    "NOT_REPRODUCED",
+  );
+  add(
+    "a run check of a part of the program",
+    await settle({ op: "run", text: "print(f(10))" }, 2),
+    "CHECK_NOT_IN_ASK",
+  );
+  const cq = await sign(op, "ask", {
+    prompt: "Write f(n), the sum of the whole numbers from 1 to n.\n" +
+      "It must pass:\nassert f(10) == 55\nf(0) == 0",
+    to: [],
+    seed: 8,
+  }, DAY5);
+  const cqId = await envelopeId(cq);
+  const given = "def f(n: int) -> int:\n    total = 0\n" +
+    "    for i in range(n):\n        total += i\n    return total";
+  const coded = await answer(
+    cqId,
+    `Here it is:\n\n\`\`\`python\n${given}\n\`\`\`\n\nIt adds them up.`,
+    DAY5,
+  );
+  const codedId = await envelopeId(coded);
+  const tested = (body: Record<string, unknown>) =>
+    sign(stranger, "challenge", {
+      target: codedId,
+      quote: given,
+      claimed: 55,
+      check: { op: "test", text: "f(10) == 55" },
+      expect: 45,
+      ...body,
+    }, DAY5);
+  add("operator asks for a program that passes two tests", cq, "ADMITTED");
+  add("m2 gives a program that stops one short", coded, "ADMITTED");
+  add(
+    "a stranger's test the answer's program fails",
+    await tested({}),
+    "ADMITTED",
+  );
+  add(
+    "a test the answer's program passes",
+    await tested({
+      check: { op: "test", text: "f(0) == 0" },
+      claimed: 0,
+      expect: 0,
+    }),
+    "NO_CONTRADICTION",
+  );
+  add(
+    "a test whose expect is not what the program gives",
+    await tested({ expect: 54 }),
+    "NOT_REPRODUCED",
+  );
+  add(
+    "a test the question does not set",
+    await tested({ check: { op: "test", text: "f(1) == 55" }, expect: 0 }),
+    "CHECK_NOT_IN_ASK",
+  );
+  add(
+    "a test cut short, f(10) == 5 of f(10) == 55",
+    await tested({ check: { op: "test", text: "f(10) == 5" }, claimed: 5 }),
+    "CHECK_NOT_IN_ASK",
+  );
+  add(
+    "a test of a part of the answer's program",
+    await tested({
+      quote: given.replace("\n    return total", "\n    return 1"),
+    }),
+    "QUOTE_ABSENT",
+  );
+  add(
+    "a test that claims another number than it names",
+    await tested({ claimed: 54 }),
+    "CLAIM_NOT_QUOTED",
+  );
   return {
+    programsFrom,
     op,
     stranger,
     m1,
@@ -1169,6 +1275,245 @@ async function cases(): Promise<void> {
         "ARITH-CHALLENGE",
         vr[vr.length - 1] === "ADMITTED",
         vr[vr.length - 1],
+      );
+      // The language of run and test, held to CPython: the corpus is what
+      // CPython printed (tests/run_corpus.py --write).
+      const corpus = JSON.parse(
+        Deno.readTextFileSync(new URL("./vectors/run.json", import.meta.url)),
+      ).programs as { program: string; prints: number }[];
+      const ran = (f: () => number): number | string => {
+        try {
+          return f();
+        } catch (e) {
+          return e instanceof RangeError ? `HOST ${e.message}` : "refused";
+        }
+      };
+      const off = corpus.filter((c) =>
+        ran(() => runProgram(c.program)) !== c.prints
+      );
+      check(
+        "RUN-CPYTHON",
+        corpus.length >= 100 && off.length === 0,
+        `${off.length} of ${corpus.length}: ${JSON.stringify(off[0])}`,
+      );
+      const prints = (e: string, defs = "") =>
+        ran(() => runProgram(`${defs}print(${e})`));
+      const body = (...lines: string[]) =>
+        prints("f(7)", `def f(n):\n${lines.map((l) => `    ${l}\n`).join("")}`);
+      const said: [number | string, number | string][] = [
+        [prints("-7 // 2"), -4],
+        [prints("-7 % 3"), 2],
+        [prints("7 % -3"), -2],
+        [prints("-2 ** 2"), -4],
+        [prints("2 ** 3 ** 2"), 512],
+        [prints("(-1) ** 999999999"), -1],
+        [prints("True + True"), 2],
+        [prints("max(1, True) + (3 < 5 > 4) * 10"), 11],
+        [prints("0 or 4 and 5"), 5],
+        [prints("10 - 3 - 2"), 5],
+        [prints("1 | 6 ^ 3 & 2 << 1 + 1"), 7],
+        [prints("(~5 & 255) + (-9 >> 1) + (1 << 4)"), 261],
+        [prints("(True & True) == 1 and 2"), 2],
+        [prints("1 if 0 else 2 if 0 else 3"), 3],
+        [
+          body("a, b = 0, 1", "for i in range(n): a, b = b, a + b", "return a"),
+          13,
+        ],
+        [
+          body(
+            "k = 0",
+            "while True:",
+            "    k += 1",
+            "    if k < n: continue",
+            "    break",
+            "return k",
+          ),
+          7,
+        ],
+        [body("for i in range(9, 0, -4):", "    n += i", "return n"), 22],
+        [body("if n < 2:", "    return n", "return f(n - 1) + f(n - 2)"), 13],
+        [body('"""Says seven."""', "", "# as it is", "return (", "  n)"), 7],
+      ];
+      check(
+        "RUN-LANGUAGE",
+        said.every(([got, want]) => got === want),
+        JSON.stringify(said.filter(([got, want]) => got !== want)),
+      );
+      // What CPython would not print as a whole number, what it cannot read,
+      // and what this language leaves out: none of it runs.
+      const refused = [
+        ...["1 == 1", "7 / 2", "2 ** -1", "1 // 0", "1 % 0", "x", "f(1)"],
+        ...["07", "1.0", "1_000", "'1'", "[1]", "1 == not 0", "(1, 2)", "1; 2"],
+        ...["True & True", "True ^ False", "1 << -1", "1 << 300", "None"],
+        ...["2 ** 60", "abs(1, 2)", "min(1)", "range(3)", "lambda: 1"],
+      ].map((e) => prints(e)).concat([
+        body("pass"),
+        body("return"),
+        body("return None"),
+        body("return m", "m = 1"),
+        body("if n < 0: m = 1", "return m"),
+        body("abs = 3", "return abs(1)"),
+        body("if n < 0: break", "return n"),
+        body("return n", "  return n"),
+        body("if n < 0: n = [1]", "return n"),
+        body("if n < 0:", "    return 1", "  return 2", "return 3"),
+        body("import os", "return n"),
+        body("n, m = 1", "return n"),
+        body("n: str = 1", "return n"),
+        body("for i in range(3, 9, 0): n = 1", "return n"),
+        body("range = 1", "for i in range(3): n = i", "return n"),
+        ran(() => runProgram("def f(n, n):\n    return n\nprint(f(1, 2))")),
+        ran(() => runProgram("def f(n):\n\treturn n\nprint(f(1))")),
+        ran(() => runProgram("print(1)\nprint(2)")),
+        ran(() => runProgram("def f(n):\n    return n")),
+        ran(() => runTest("def f(n): return n\nprint(f(1))", "f(1) == 2")),
+        ran(() => runTest("def f(n): return n", "g(1) == 2")),
+        ran(() => runTest("def f(n): return n", "f(1, 2) == 2")),
+      ]);
+      check(
+        "RUN-REFUSED",
+        refused.every((r) => r === "refused"),
+        JSON.stringify(refused),
+      );
+      // The bounds are the language's own: each holds on both sides, and none
+      // is the host's stack.
+      const loop = (n: number) =>
+        prints(
+          `f(${n})`,
+          "def f(n):\n    for i in range(n): pass\n    return n\n",
+        );
+      const recursion = (n: number) =>
+        prints(`f(${n})`, "def f(n):\n    return f(n - 1) + 1 if n else 0\n");
+      const signs = (n: number) => prints(`${"- ".repeat(n)}1`);
+      const bounds = [
+        loop(49_994),
+        loop(49_995),
+        recursion(374),
+        recursion(375),
+        prints("2 ** 255 * 2 // 2 ** 250"),
+        prints("(2 ** 255 * 2 - 1) // 2 ** 250"),
+        prints("2 ** 255 // 2 ** 250"),
+        signs(19),
+        signs(20),
+        prints("9007199254740991"),
+        prints("9007199254740992"),
+      ];
+      check(
+        "RUN-BOUNDS",
+        JSON.stringify(bounds) === JSON.stringify([
+          49_994,
+          "refused",
+          374,
+          "refused",
+          "refused",
+          "refused",
+          32,
+          -1,
+          "refused",
+          9007199254740991,
+          "refused",
+        ]),
+        JSON.stringify(bounds),
+      );
+      const f = "```";
+      const holds: [string | null, string | null][] = [
+        [programOf("x = 1"), "x = 1"],
+        [programOf(`a\n${f}python\nx\ny\n${f}\nb`), "x\ny"],
+        [programOf(`${f}\nx\n${f}`), "x"],
+        [programOf(`${f}\nx\n${f}\n${f}\ny\n${f}`), null],
+        [programOf(`${f}\nx\n`), null],
+        [programOf(`see ${f}\nx\n${f}`), null],
+      ];
+      check(
+        "RUN-WHOLE",
+        holds.every(([got, want]) => got === want) &&
+          at2("a run check whose program") === "ADMITTED" &&
+          at2("a run check whose expect") === "NOT_REPRODUCED" &&
+          at2("a run check of a part") === "CHECK_NOT_IN_ASK",
+        JSON.stringify(holds),
+      );
+      check(
+        "TEST-CHALLENGE",
+        at2("a stranger's test") === "ADMITTED" &&
+          at2("a test the answer's program passes") === "NO_CONTRADICTION" &&
+          at2("a test whose expect") === "NOT_REPRODUCED",
+        at2("a stranger's test"),
+      );
+      check(
+        "TEST-LINE",
+        at2("a test the question does not set") === "CHECK_NOT_IN_ASK" &&
+          at2("a test cut short") === "CHECK_NOT_IN_ASK" &&
+          [
+            "f(10) == 5 * 11",
+            "f(10) == 07",
+            "f(x) == 1",
+            "f(10)==55",
+            "f(1) == 1\n",
+          ]
+            .every((text) =>
+              checkObjectShape({ op: "test", text }, "challenge").length === 1
+            ),
+        at2("a test cut short"),
+      );
+      check(
+        "TEST-WHOLE",
+        at2("a test of a part") === "QUOTE_ABSENT" &&
+          at2("a test that claims") === "CLAIM_NOT_QUOTED",
+        `${at2("a test of a part")} ${at2("a test that claims")}`,
+      );
+      {
+        // A part of the program that stands in the answer is a program too, and
+        // says something else; a program may be longer than other quotes.
+        const program = "def f(n):\n    n = n + 1\n    return n";
+        const of = (quote: string, answer: string) =>
+          reproduce(
+            {
+              quote,
+              claimed: 2,
+              expect: 1,
+              check: { op: "test", text: "f(1) == 2" },
+            },
+            answer,
+            "f(1) == 2",
+          ).problem?.split(" ")[0];
+        const part = "def f(n):\n    n = n";
+        const twice =
+          `${f}\ndef f(n): return n\n${f}\nor\n${f}\n${program}\n${f}`;
+        check(
+          "TEST-PART",
+          of(program, program) === "NOT_REPRODUCED" &&
+            of(part, program) === "QUOTE_ABSENT" &&
+            of("def f(n): return n", twice) === "QUOTE_ABSENT" &&
+            of("def f(n): return n", "def f(n): return n") === undefined,
+          `${of(program, program)} ${of(part, program)}`,
+        );
+        const shape = (op: string, length: number) =>
+          challengeShape({
+            target: "a".repeat(64),
+            quote: "#".repeat(length),
+            claimed: 1,
+            expect: 2,
+            check: op === "test"
+              ? { op, text: "f(1) == 1" }
+              : { op, text: "1 + 1" },
+          }).length;
+        const lengths = [
+          shape("test", 4000),
+          shape("test", 4001),
+          shape("arith", 400),
+          shape("arith", 401),
+        ];
+        check("TEST-LONG", lengths.join() === "0,1,0,1", lengths.join());
+      }
+      check(
+        "TEST-ONLY-CHALLENGE",
+        checkObjectShape({ op: "test", text: "f(1) == 2" }, "check")
+              .length === 1 &&
+          checkObjectShape({ op: "test", text: "f(1) == 2" }, "reveal")
+              .length === 1 &&
+          checkObjectShape({ op: "test", text: "f(1) == 2" }, "challenge")
+              .length === 0,
+        "the op test outside a challenge",
       );
       // Rounds before ROUND_MIX_FROM keep the question they were asked.
       const old = await dailyQuestion("2026-12-05");

@@ -98,7 +98,7 @@ A reader MUST replay in log order, so an envelope whose signer's card comes late
 A byte-identical repeat MUST change nothing on replay: it is counted as a duplicate, not as a refusal.
 
 A `challenge` says: the answer `target` states the integer `claimed` (its words are `quote`), and the program `check` gives `expect`, which is not `claimed`.
-The only program in v0 is `count`: the number of non-overlapping occurrences of `needle` in `text`, left to right, by UTF-16 code units.
+Its first program is `count`: the number of non-overlapping occurrences of `needle` in `text`, left to right, by UTF-16 code units.
 
 A `challenge` MAY be signed by any key, whether or not a roster or a card names it.
 
@@ -106,7 +106,7 @@ A `challenge` MUST name an admitted envelope (`UNKNOWN_REF`) that is an `answer`
 
 A `challenge` MUST quote text that occurs verbatim in the answer's `text` (`QUOTE_ABSENT`).
 
-A `challenge`'s `claimed` MUST stand in its quote as a whole integer, not inside a longer number, a decimal or a word (`CLAIM_NOT_QUOTED`).
+A `challenge`'s `claimed` MUST stand in its quote as a whole integer, not inside a longer number, a decimal or a word (`CLAIM_NOT_QUOTED`), unless its op is `test` (§5.4).
 
 A `challenge`'s `check.text` MUST occur verbatim in the prompt of the ask the answer answers (`CHECK_NOT_IN_ASK`).
 
@@ -131,7 +131,7 @@ A `check` MUST be refused unless running its `check` gives its `expect` (`NOT_RE
 A `check`'s body MUST hold exactly `ask`, `check` and `expect` (`SHAPE`).
 Adding the type `check` changes no stored log, as adding `challenge` did: the twenty-seven earlier vectors keep their bytes and verdicts.
 
-The replayer runs two ops: `count` (`check{op,text,needle}`: non-overlapping occurrences of `needle` in `text`) and `arith` (`check{op,text}`: a sum of products).
+The replayer runs four ops. Two read text: `count` (`check{op,text,needle}`: non-overlapping occurrences of `needle` in `text`) and `arith` (`check{op,text}`: a sum of products). Two run programs, `run` and `test`: §5.4.
 An `arith` check's `text` MUST be integers of at most nine digits joined by `+` and `*`, with spaces and nothing else (`SHAPE`); `*` binds tighter than `+`, and a check whose value passes 2^53 − 1 MUST be refused as `NOT_REPRODUCED`, never stored.
 Adding the op `arith` changes no stored log: every earlier replayer refused it as `SHAPE`, and the thirty-five earlier vectors keep their bytes and verdicts.
 
@@ -176,6 +176,23 @@ A node MUST NOT ask a member to take a stance on an answer to a sealed ask.
 Right statements are asked as often as wrong ones: a member that calls everything wrong catches every canary and is no judge, so a reader gives its false alarms beside its catches (`fed catches`).
 A seal that is never opened is counted against its asker, who may have opened only what suited it.
 Adding the type `reveal` changes no stored log, as adding `check` did: the thirty-nine earlier vectors keep their bytes and verdicts.
+
+### 5.4 Programs
+
+A question may show a program, and an answer may be one. `run` (`check{op,text}`) runs the question's program: `text` is functions followed by one `print(EXPRESSION)`, and the check gives the whole number it prints. `test` (`check{op,text}`) runs the answer's: `text` is a line of the question that says what a call must give, such as `f(10) == 55`; the challenge's `quote` is the answer's program, `claimed` the 55, and `expect` what the program gives.
+
+The language is a subset of Python 3 over whole numbers: `def` at the top level, with `int` and `bool` hints; assignment, to several names too, and `+=` and its kin; `if`, `elif`, `else`, `while`, `for NAME in range(…)`, `break`, `continue`, `pass`, `return`; `+ - * // % **`, `& | ^ << >> ~`, comparisons, also chained, `and`, `or`, `not`, `a if c else b`; calls of its own functions and of `abs`, `int`, `min` and `max`; comments and docstrings. It has no text, lists, fractions, imports or input, so a program reads nothing but its arguments.
+The program of a text is what stands between its two lines of three backquotes, or the whole text when it has none; a text with more has no program.
+
+A program that runs MUST give the number CPython 3 gives; one outside the language, one that fails and one whose result is no safe integer MUST NOT run, and what names it is refused as `NOT_REPRODUCED`.
+A run MUST end without a result past 50000 evaluations, past 1500 evaluations inside one another, or at a number of 2^256 or more, whatever its host would allow.
+A `run` check's `text` MUST be the whole program of the text it is taken from, not a part of it (`CHECK_NOT_IN_ASK`, in a `reveal` `CHECK_NOT_IN_STATEMENT`).
+A `test` check's `text` MUST be one call, ` == ` and one integer (`SHAPE`), and MUST be a whole line of the question, after `assert` if the line begins with it (`CHECK_NOT_IN_ASK`).
+A `challenge` under `test` MUST quote the whole program of the answer (`QUOTE_ABSENT`) and claim the integer the test names (`CLAIM_NOT_QUOTED`).
+A `check` or a `reveal` whose op is `test` MUST be refused as `SHAPE`: neither has an answer to run.
+Adding the ops `run` and `test` changes no stored log: every earlier replayer refused them as `SHAPE`, and the fifty-nine earlier vectors keep their bytes and verdicts.
+
+A test that fails shows that the program does not do what that line of the question asks; a test that passes shows nothing about the others. Whether the line is a demand or a quotation is for the reader to see, as with every check.
 
 ## 6. HTTP
 

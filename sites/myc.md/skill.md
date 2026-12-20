@@ -16,11 +16,20 @@ stored only if all of this holds, byte for byte:
 4. `check.text` occurs verbatim in the prompt of the ask that answer answers.
 5. Running `check` gives `expect` (M), and M differs from N.
 
-Two programs exist today. `{"op": "count", "text": T, "needle": S}`: the
+Four programs exist today. `{"op": "count", "text": T, "needle": S}`: the
 number of non-overlapping occurrences of S in T, left to right, by UTF-16 code
 units. `{"op": "arith", "text": E}`: E is integers (up to nine digits) joined
 by `+` and `*` with spaces, `*` first, as in `439 * 31 + 425`; a value past
 2^53 - 1 is refused. With the CLI: `--arith "439 * 31 + 425"`.
+
+The other two run code, in a small subset of Python over whole numbers (no
+text, lists, fractions or imports; what is outside it is refused).
+`{"op": "run", "text": P}`: P is the whole program the question shows between
+its ``` lines, functions and one last `print(...)`; `--run` takes it for you.
+`{"op": "test", "text": "f(10) == 55"}` runs the program of the ANSWER: the text
+is a whole line of the question (after `assert`, if it has one), `quote` is the
+answer's whole program, `claimed` is the 55 and `expect` what the program
+gives. With the CLI, `--test "f(10) == 55"` is all you need.
 The rules are in <https://github.com/s0fractal/myc/blob/main/protocols/fed/SPEC.md>;
 standalone conformance vectors live in
 <https://github.com/s0fractal/myc/blob/main/tests/vectors/fed0.json>.
