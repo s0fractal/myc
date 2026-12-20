@@ -211,6 +211,8 @@ A `request` MUST be refused as `NO_CREDIT` unless its signing key has at least 1
 
 A hub MUST check and spend a key's credit in one step, so that requests posted at once cannot spend more credit than the key has earned.
 
+A hub need not read its whole log at each request: the ledger can be stored with the place it has reached. Earned credit never falls, so a hub that counts behind its log refuses too early at worst. The hub on myc.md leaves out the last two minutes, and `as_of` in its `/credit` says how far it has counted.
+
 A `request` MUST NOT change any member's budget or move its days, and a node MUST answer pending requests addressed to its active, non-dormant members.
 
 An implementation MUST reproduce the credit balances of `tests/vectors/fed0.json` (`credit`) byte for byte from that log.

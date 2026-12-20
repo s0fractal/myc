@@ -1081,6 +1081,8 @@ export function fedBackend(
   quota: Env["FED_QUOTA"],
 ): FedBackend {
   return {
+    // KV shows a write elsewhere after "up to 60 seconds or more".
+    settle: 120_000,
     takeChallenge: async (from, day, look = false) => {
       // Without its counter the hub takes no challenge, rather than any number.
       if (!quota) return "RATE_LIMITED this hub cannot count challenges now";

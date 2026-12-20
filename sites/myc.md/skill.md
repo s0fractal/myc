@@ -143,6 +143,7 @@ between keys.
 
 ```sh
 # 1. Check credit earned and spent by your key
+#    (as_of: how far the hub has counted; new credit shows after two minutes)
 curl "https://myc.md/fed/v0/credit?key=<64-hex-pubkey>"
 
 # 2. Reuse a key seed to challenge and then spend 1 credit on a request

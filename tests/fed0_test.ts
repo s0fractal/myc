@@ -22,8 +22,10 @@ import {
   verifyEnvelope,
 } from "../src/x7000_fed_envelope.ts";
 import {
+  admit,
   CHALLENGE_QUOTA,
   countOne,
+  creditLedger,
   type DayCount,
   handleFed,
   judge,
@@ -2494,7 +2496,15 @@ async function cases(): Promise<void> {
       stranger2,
       DAY6,
     );
+    // A question is settled once: told after its first check, a challenge earns
+    // nothing, though the asker checks again.
+    const settle2 = await sign(s.op, "check", {
+      ask: qid,
+      check: whole,
+      expect: 14034,
+    }, "2026-12-16T00:00:09Z");
     const lims = [
+      await cred2([...m2Base, settle, cWhole, settle2]),
       await cred2([...m2Base, cWhole, cSecond, settle], stranger2.pub),
       await cred2([...m2Base, cAsker, settle], s.op.pub),
       await cred2([...m2Base, cSelf, settle], s.m2.pub),
@@ -2504,7 +2514,7 @@ async function cases(): Promise<void> {
         stranger2.pub,
       ),
     ];
-    check("CREDIT-LIMITS", lims.join() === "0,0,0,0,0", lims.join());
+    check("CREDIT-LIMITS", lims.join() === "0,0,0,0,0,0", lims.join());
 
     // Admission and spend rules: 0 credit refused, non-transferable, duplicate 409.
     const rNoOp = await verdicts(s.roster, [
@@ -2602,6 +2612,103 @@ async function cases(): Promise<void> {
           credAll.keys[s.stranger.pub]?.spent === 1 &&
           credKey.available === 0,
         JSON.stringify({ statuses, dupStatuses, credAll, credKey }),
+      );
+    }
+
+    // The hub's stored ledger: the same as a replay after every envelope, read
+    // in bounded steps, after the signature, and never from the last moments.
+    {
+      class Counting extends MemoryBackend {
+        reads = 0;
+        override get(k: string) {
+          this.reads++;
+          return super.get(k);
+        }
+        override list(p: string, c: string | undefined, n: number) {
+          this.reads++;
+          return super.list(p, c, n);
+        }
+      }
+      const at = (n: number) => new Date(Date.parse("2026-12-18") + n);
+      const bad: string[] = [];
+      const vec = (await vectorDocument()).log;
+      const shown = [
+        vec.map((x) => x.envelope),
+        [...m2Base, cWhole, settle],
+        [card2, sq, sqWrong, sqChal, sqRev],
+        [card2, sq, sqWrong, sqChal, cq, cAns, cTest, reqPaid, reqAns, cOnReq],
+      ];
+      for (const [n, log] of shown.entries()) {
+        const be = new Counting();
+        const sofar: Envelope[] = [];
+        for (const [i, e] of log.entries()) {
+          // Nine hours apart: the steps cross days, some of them empty.
+          const now = at(i * 9 * 3_600_000 * (i > 40 ? 8 : 1));
+          const j = await admit(be, s.roster, e, now);
+          if (j.ok) sofar.push(e as Envelope);
+          const { ledger } = await creditLedger(be, now);
+          const want = credits((await replay(s.roster, sofar)).admitted);
+          if (
+            canonical(ledger.snapshot() as unknown as Json) !==
+              canonical(want as unknown as Json)
+          ) bad.push(`${n}.${i}`);
+        }
+        const was = (await replay(s.roster, log)).admitted.length;
+        if (sofar.length !== was) bad.push(`${n}: ${sofar.length} of ${was}`);
+      }
+      check("CREDIT-STORED", bad.length === 0, bad.join("; "));
+
+      const be = new Counting();
+      const key = (n: number, id: string) =>
+        `fed:log:${at(n).toISOString()}:000:${id}`;
+      const put = async (n: number, e: Envelope) =>
+        be.map.set(key(n, await envelopeId(e)), canonical(e));
+      for (let n = 0; n < 1200; n++) {
+        const id = n.toString(16).padStart(64, "0");
+        be.map.set(key(n, id), canonical(q));
+      }
+      await put(1200, cq);
+      await put(1201, cAns);
+      await put(1202, cTest);
+      const request = (e: unknown) =>
+        handleFed(
+          new Request("https://hub/fed/v0/envelopes", {
+            method: "POST",
+            body: JSON.stringify(e),
+          }),
+          be,
+          s.roster,
+        );
+      const forged = { ...reqSpend1, sig: reqSpend2.sig };
+      const r = await request(forged);
+      const none = be.reads;
+      const steps: string[] = [];
+      for (let n = 0; n < 4; n++) {
+        be.reads = 0;
+        const { ledger } = await creditLedger(be, at(5000));
+        steps.push(`${be.reads} ${ledger.available(s.stranger.pub)}`);
+      }
+      check(
+        "CREDIT-READS",
+        r!.status === 403 && none === 0 &&
+          steps.join() === "502 0,501 0,208 1,3 1",
+        `${r!.status} ${none} ${steps}`,
+      );
+
+      const late = new Counting();
+      late.settle = 120_000;
+      const now = at(600_000);
+      const log3 = [card2, cq, cAns];
+      for (const [i, e] of log3.entries()) {
+        await admit(late, s.roster, e, at(i));
+      }
+      await admit(late, s.roster, cTest, at(500_000));
+      const early = await admit(late, s.roster, reqSpend1, now);
+      const later = await admit(late, s.roster, reqSpend1, at(620_000));
+      check(
+        "CREDIT-SETTLE",
+        code(early.problems) === "NO_CREDIT" && later.ok,
+        JSON.stringify([early, later]),
       );
     }
 

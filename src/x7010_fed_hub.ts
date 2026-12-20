@@ -33,7 +33,7 @@ import {
 import { reproduce } from "./x7040_fed_replayer.ts";
 import { reproduceCheck } from "./x7050_fed_check.ts";
 import { openSeal, type Sealed } from "./x7055_fed_seal.ts";
-import { CreditLedger, credits } from "./x7065_fed_credit.ts";
+import { CreditLedger, type LedgerState } from "./x7065_fed_credit.ts";
 
 export interface Operator {
   key: string;
@@ -345,6 +345,9 @@ export interface Backend {
     earned: number,
     logSpent: number,
   ): Promise<string | null>;
+  /** Milliseconds until a listing surely shows what was put: credit is not
+   * counted from envelopes younger than this. */
+  readonly settle: number;
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
   list(
@@ -356,6 +359,7 @@ export interface Backend {
 
 /** In-memory backend; the file-backed one persists its map after each put. */
 export class MemoryBackend implements Backend {
+  settle = 0;
   constructor(public map: Map<string, string> = new Map()) {}
   get(k: string) {
     return Promise.resolve(this.map.get(k) ?? null);
@@ -402,32 +406,62 @@ export class MemoryBackend implements Backend {
 const LOG = "fed:log:";
 const QUOTA = "fed:quota:challenge";
 const CREDIT_SPENT = "fed:quota:credit";
+const CREDIT = "fed:credit";
 
-async function readBackendLog(be: Backend): Promise<Envelope[]> {
-  const out: Envelope[] = [];
-  let cursor: string | undefined;
-  while (true) {
-    const page = await be.list(LOG, cursor, 500);
-    for (const name of page.names) {
-      const raw = await be.get(name);
-      if (raw) out.push(JSON.parse(raw) as Envelope);
-    }
-    if (page.complete) return out;
-    cursor = page.cursor;
-  }
-}
+/** Reads of the log one call may make. Cloudflare allows a worker 1 000 KV
+ * operations an invocation; a log of any length is read over several calls. */
+export const CREDIT_READS = 500;
 
-async function replayBackendLedger(
+/** The credit ledger of this hub's log, up to the envelopes received `settle`
+ * ago. It is kept under one key with the place it has reached, so a call reads
+ * only what came since. What it has not read can only be missing credit, for
+ * `earned` never falls, and `takeCredit` holds what was spent: so a hub that
+ * is behind may refuse a request, and never admits one a replay refuses.
+ * Two calls at once, or a stale read of the key, read the same stretch twice
+ * and store the same state. */
+export async function creditLedger(
   be: Backend,
-  roster: Roster,
-): Promise<CreditLedger> {
-  const r = await replay(roster, await readBackendLog(be));
-  const ledger = new CreditLedger();
-  for (const item of r.admitted) ledger.next(item.id, item.env);
-  return ledger;
+  now: Date,
+): Promise<{ ledger: CreditLedger; asOf: string | null }> {
+  const raw = await be.get(CREDIT);
+  const had = raw
+    ? JSON.parse(raw) as { through: string; state: LedgerState }
+    : null;
+  const ledger = new CreditLedger(had?.state);
+  let through = had?.through ??
+    (await be.list(LOG, undefined, 1)).names[0]?.slice(0, LOG.length + 10);
+  if (!through) return { ledger, asOf: null };
+  const until = LOG + new Date(now.getTime() - be.settle).toISOString();
+  const dayOfKey = (k: string) => k.slice(LOG.length, LOG.length + 10);
+  let left = CREDIT_READS;
+  // A listing has no "from this key on", so it goes by day.
+  days: while (dayOfKey(through) <= dayOfKey(until)) {
+    const day = dayOfKey(through);
+    let cursor: string | undefined;
+    do {
+      if (left-- <= 0) break days;
+      const page = await be.list(LOG + day, cursor, 1000);
+      for (const name of page.names) {
+        if (name <= through) continue;
+        if (name.slice(0, until.length) > until) break days;
+        if (left-- <= 0) break days;
+        const env = await be.get(name);
+        if (env) ledger.next(name.slice(-64), JSON.parse(env) as Envelope);
+        through = name;
+      }
+      cursor = page.complete ? undefined : page.cursor;
+    } while (cursor);
+    if (day === dayOfKey(until)) break;
+    const next = new Date(Date.parse(day) + 86_400_000).toISOString();
+    through = LOG + next.slice(0, 10);
+  }
+  if (through !== had?.through) {
+    await be.put(CREDIT, JSON.stringify({ through, state: ledger.state }));
+  }
+  return { ledger, asOf: through.slice(LOG.length, until.length) };
 }
 
-function backendLookup(be: Backend, ledger?: CreditLedger): Lookup {
+function backendLookup(be: Backend): Lookup {
   return {
     has: async (id) => (await be.get(`fed:id:${id}`)) !== null,
     get: async (id) => {
@@ -439,7 +473,6 @@ function backendLookup(be: Backend, ledger?: CreditLedger): Lookup {
       const raw = await be.get(`fed:member:${p}`);
       return raw ? JSON.parse(raw) as MemberState : null;
     },
-    credit: ledger ? (p) => Promise.resolve(ledger.available(p)) : undefined,
   };
 }
 
@@ -452,17 +485,25 @@ export async function admit(
   /** The hub's last word before it stores an admissible one: a refusal. */
   last: () => Promise<string | null> = () => Promise.resolve(null),
 ): Promise<Judgement> {
-  const isReq = typeof e === "object" && e !== null &&
-    (e as Record<string, unknown>).type === "request";
-  const ledger = isReq ? await replayBackendLedger(be, roster) : undefined;
-  const j = await judge(e, roster, backendLookup(be, ledger));
+  // `judge` checks the signature before it looks anything up.
+  let credit = { earned: 0, spent: 0 };
+  const j = await judge(e, roster, {
+    ...backendLookup(be),
+    credit: async (p) => {
+      const c = (await creditLedger(be, received)).ledger.of(p);
+      credit = c;
+      return c.available;
+    },
+  });
   if (!j.ok) return j;
   const refused = await last();
   if (refused) return { ...j, ok: false, problems: [refused] };
-  if (ledger) {
-    const env = e as Envelope;
-    const c = ledger.of(env.from);
-    const noCredit = await be.takeCredit(env.from, c.earned, c.spent);
+  if ((e as Envelope).type === "request") {
+    const noCredit = await be.takeCredit(
+      (e as Envelope).from,
+      credit.earned,
+      credit.spent,
+    );
     if (noCredit) return { ...j, ok: false, problems: [noCredit] };
   }
   // Log keys sort by the hub's receive time; the client's `at` is a claim.
@@ -571,14 +612,13 @@ export async function handleFed(
     return m ? json(m) : json({ error: "not a member" }, 404);
   }
   if (path === "/credit" && request.method === "GET") {
-    const r = await replay(roster, await readBackendLog(be));
-    const snap = credits(r.admitted);
+    const { ledger, asOf } = await creditLedger(be, new Date());
     const p = url.searchParams.get("key");
-    if (p !== null) {
-      const entry = snap.keys[p] ?? { earned: 0, spent: 0, available: 0 };
-      return json({ key: p, ...entry });
-    }
-    return json(snap);
+    return json(
+      p !== null
+        ? { key: p, ...ledger.of(p), as_of: asOf }
+        : { ...ledger.snapshot(), as_of: asOf },
+    );
   }
   if (path === "/envelopes" && request.method === "POST") {
     const text = await request.text();

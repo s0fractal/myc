@@ -14,7 +14,7 @@
 
 import type { Envelope } from "./x7000_fed_envelope.ts";
 import { answerVerdict, isSeal } from "./x7050_fed_check.ts";
-import { outcomeOf, SealReader } from "./x7055_fed_seal.ts";
+import { outcomeOf } from "./x7055_fed_seal.ts";
 
 export interface CreditEntry {
   earned: number;
@@ -26,103 +26,99 @@ export interface Credits {
   keys: Record<string, CreditEntry>;
 }
 
+/** An `ask` nothing has settled yet, and what its settling will need. */
+interface OpenAsk {
+  from: string;
+  /** null for a sealed ask: a `reveal` settles it, not a `check`. */
+  prompt: string | null;
+  /** The first answer of each key but the asker's, by its id. */
+  answers: Record<string, { from: string; text: string; refuted?: true }>;
+  waiting: { target: string; from: string; expect: unknown }[];
+}
+
+/** All a ledger knows, as plain JSON: a hub stores it and goes on from there
+ * instead of reading its log again. It holds settled asks no more. */
+export interface LedgerState {
+  open: Record<string, OpenAsk>;
+  earned: Record<string, number>;
+  spent: Record<string, number>;
+}
+
 /** Stateful credit ledger replayed over admitted envelopes in log order. */
 export class CreditLedger {
-  private readonly open = new Map<string, { from: string; prompt: string }>();
-  private readonly seals = new SealReader();
-  private readonly answers = new Map<
-    string,
-    { from: string; ask: string; text: string }
-  >();
-  private readonly spoke = new Set<string>(); // "ask key" of every answer
-  private readonly refuted = new Set<string>(); // answers already refuted
-  private readonly waiting = new Map<
-    string,
-    { target: string; from: string; expect: unknown }[]
-  >();
-  private readonly earned = new Map<string, number>();
-  private readonly spent = new Map<string, number>();
+  constructor(
+    readonly state: LedgerState = { open: {}, earned: {}, spent: {} },
+  ) {}
 
-  private askerOf(ask: string): string | undefined {
-    return (this.open.get(ask) ?? this.seals.open.get(ask))?.from;
-  }
-
-  private refute(target: string, from: string): void {
-    if (this.refuted.has(target)) return;
-    this.refuted.add(target);
-    this.earned.set(from, (this.earned.get(from) ?? 0) + 1);
+  private refute(a: OpenAsk["answers"][string], from: string): void {
+    if (a.refuted) return;
+    a.refuted = true;
+    this.state.earned[from] = (this.state.earned[from] ?? 0) + 1;
   }
 
   private challenge(env: Envelope): void {
     const target = String(env.body.target);
-    const a = this.answers.get(target);
-    const asker = a && this.askerOf(a.ask);
-    if (!a || !asker || asker === env.from || a.from === env.from) return;
+    const ask = Object.values(this.state.open).find((o) => o.answers[target]);
+    if (!ask) return;
+    const a = ask.answers[target];
+    if (ask.from === env.from || a.from === env.from) return;
     const { op } = env.body.check as { op: string };
-    if (op === "test" && this.open.has(a.ask)) {
-      this.refute(target, env.from);
+    if (op === "test" && ask.prompt !== null) {
+      this.refute(a, env.from);
       return;
     }
-    const list = this.waiting.get(a.ask) ?? [];
-    this.waiting.set(a.ask, list);
-    list.push({ target, from: env.from, expect: env.body.expect });
+    ask.waiting.push({ target, from: env.from, expect: env.body.expect });
   }
 
   private settle(
-    ask: string,
+    id: string,
     expect: unknown,
     wrong: (text: string) => boolean,
   ): void {
-    for (const c of this.waiting.get(ask) ?? []) {
-      if (c.expect === expect && wrong(this.answers.get(c.target)!.text)) {
-        this.refute(c.target, c.from);
-      }
+    const ask = this.state.open[id];
+    for (const c of ask.waiting) {
+      const a = ask.answers[c.target];
+      if (c.expect === expect && wrong(a.text)) this.refute(a, c.from);
     }
-    this.waiting.delete(ask);
+    delete this.state.open[id];
   }
 
   next(id: string, env: Envelope): void {
     const b = env.body as Record<string, unknown>;
-    const sealsBefore = this.seals.open.size;
-    this.seals.next(id, env);
-    const sealOpened = env.type === "reveal" &&
-      this.seals.open.size < sealsBefore;
+    const { open, spent } = this.state;
+    const ask = open[String(b.ask)];
     switch (env.type) {
       case "ask":
-        // Sealed asks are tracked by SealReader; unsealed asks live in `open`.
-        if (!isSeal(b.sealed)) {
-          this.open.set(id, { from: env.from, prompt: String(b.prompt) });
-        }
+        open[id] = {
+          from: env.from,
+          prompt: isSeal(b.sealed) ? null : String(b.prompt),
+          answers: {},
+          waiting: [],
+        };
         break;
       case "request":
         // Do NOT add `request` to `open`: answers to a request earn no credit.
-        this.spent.set(env.from, (this.spent.get(env.from) ?? 0) + 1);
+        spent[env.from] = (spent[env.from] ?? 0) + 1;
         break;
       case "answer": {
-        const ask = String(b.ask);
-        const turn = `${ask} ${env.from}`;
-        const asker = this.askerOf(ask);
-        if (asker && !this.spoke.has(turn) && asker !== env.from) {
-          this.answers.set(id, { from: env.from, ask, text: String(b.text) });
-        }
-        this.spoke.add(turn);
+        if (!ask || ask.from === env.from) break;
+        if (Object.values(ask.answers).some((a) => a.from === env.from)) break;
+        ask.answers[id] = { from: env.from, text: String(b.text) };
         break;
       }
       case "check": {
-        const askId = String(b.ask);
-        const ask = this.open.get(askId);
-        if (!ask) break;
-        this.open.delete(askId);
+        if (!ask || ask.prompt === null) break;
+        const { prompt } = ask;
         this.settle(
-          askId,
+          String(b.ask),
           b.expect,
           (text) =>
-            answerVerdict(text, b.expect as number, ask.prompt) === "refuted",
+            answerVerdict(text, b.expect as number, prompt) === "refuted",
         );
         break;
       }
       case "reveal": {
-        if (!sealOpened) break;
+        if (!ask || ask.prompt !== null) break;
         const r = b as unknown as { claimed: number; expect: number };
         this.settle(
           String(b.ask),
@@ -138,8 +134,8 @@ export class CreditLedger {
   }
 
   of(pub: string): CreditEntry {
-    const e = this.earned.get(pub) ?? 0;
-    const s = this.spent.get(pub) ?? 0;
+    const e = this.state.earned[pub] ?? 0;
+    const s = this.state.spent[pub] ?? 0;
     return { earned: e, spent: s, available: e - s };
   }
 
@@ -148,12 +144,10 @@ export class CreditLedger {
   }
 
   snapshot(): Credits {
-    const pubs = new Set<string>([...this.earned.keys(), ...this.spent.keys()]);
+    const { earned, spent } = this.state;
+    const pubs = new Set([...Object.keys(earned), ...Object.keys(spent)]);
     const keys: Record<string, CreditEntry> = {};
-    for (const pub of [...pubs].sort()) {
-      const entry = this.of(pub);
-      if (entry.earned > 0 || entry.spent > 0) keys[pub] = entry;
-    }
+    for (const pub of [...pubs].sort()) keys[pub] = this.of(pub);
     return { keys };
   }
 }
