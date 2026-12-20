@@ -22,6 +22,7 @@ T = "tests/fed0_test.ts"
 ENV, HUB, WAR = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts", "src/x7040_fed_warrant.ts"
 RP = "src/x7040_fed_replayer.ts"
 CK, BG = "src/x7050_fed_check.ts", "src/x7060_fed_budget.ts"
+CR = "src/x7065_fed_credit.ts"
 SL = "src/x7055_fed_seal.ts"
 NODE = "src/x7020_fed_node.ts"
 WEB = "sites/myc.md/worker.ts"
@@ -215,6 +216,36 @@ MUTANTS = [
     ("FM139", BG, '["missed", "alarm"].includes(outcomeOf(text, r))', 'outcomeOf(text, r) === "missed"', T,
      ["BUDGET-SEALED-CHALLENGE"]),
     ("FM140", BG, "      challenge(env);\n      continue;", "      continue;", T, ["BUDGET-CHALLENGE", "BUDGET-TEST"]),
+    ("FM141", ENV, '      if (!str("prompt", 16000)) p.push("request.prompt required (≤16000)");', "", T, ["REQ-SHAPE"]),
+    ("FM142", ENV,
+     '      if (!str("prompt", 16000)) p.push("request.prompt required (≤16000)");\n'
+     '      if (!Array.isArray(body.to) || !body.to.every(isHex64)) {',
+     '      if (!str("prompt", 16000)) p.push("request.prompt required (≤16000)");\n'
+     '      if (false) {', T, ["REQ-SHAPE"]),
+    ("FM143", ENV, '      if (!Number.isSafeInteger(body.seed)) p.push("request.seed integer");', "", T, ["REQ-SHAPE"]),
+    ("FM144", CR, "    this.earned.set(from, (this.earned.get(from) ?? 0) + 1);", "", T, ["CREDIT-EARN", "CREDIT-VEC"]),
+    ("FM145", CR, '    if (op === "test" && this.open.has(a.ask)) {', "    if (false) {", T, ["CREDIT-EARN"]),
+    ("FM146", CR, "      if (c.expect === expect && wrong(this.answers.get(c.target)!.text)) {",
+     "      if (wrong(this.answers.get(c.target)!.text)) {", T, ["CREDIT-EARN"]),
+    ("FM147", CR, "      if (c.expect === expect && wrong(this.answers.get(c.target)!.text)) {",
+     "      if (c.expect === expect) {", T, ["CREDIT-EARN"]),
+    ("FM148", CR, "    if (this.refuted.has(target)) return;", "", T, ["CREDIT-LIMITS"]),
+    ("FM149", CR, "    if (!a || !asker || asker === env.from || a.from === env.from) return;",
+     "    if (!a || !asker) return;", T, ["CREDIT-LIMITS"]),
+    ("FM150", CR, "        if (asker && !this.spoke.has(turn) && asker !== env.from) {",
+     "        if (asker && asker !== env.from) {", T, ["CREDIT-LIMITS"]),
+    ("FM151", CR, '      case "request":\n        // Do NOT add `request` to `open`: answers to a request earn no credit.\n        this.spent.set(env.from, (this.spent.get(env.from) ?? 0) + 1);',
+     '      case "request":\n        this.open.set(id, { from: env.from, prompt: String(b.prompt) });\n        this.spent.set(env.from, (this.spent.get(env.from) ?? 0) + 1);',
+     T, ["CREDIT-LIMITS"]),
+    ("FM152", HUB, "      if (avail < 1) {", "      if (false) {", T, ["REQ-ADMIT", "VEC-JUDGE"]),
+    ("FM153", CR, "        this.spent.set(env.from, (this.spent.get(env.from) ?? 0) + 1);", "", T, ["REQ-SPEND", "VEC-JUDGE"]),
+    ("FM154", HUB, "  if (used >= earned) {", "  if (false) {", T, ["REQ-BURST", "REQ-QUOTA-OBJECT"]),
+    ("FM155", HUB, "    const raw = this.map.get(CREDIT_SPENT);",
+     "    const raw = this.map.get(CREDIT_SPENT);\n    await new Promise((r) => setTimeout(r, 1));", T, ["REQ-BURST"]),
+    ("FM156", WEB, '      if (!quota) return "NO_CREDIT this hub cannot count request credit now";',
+     "      if (!quota) return null;", T, ["REQ-QUOTA-ABSENT"]),
+    ("FM157", BG, '    if (env.type === "request") continue;', "", T, ["REQ-CLOCK"]),
+    ("FM158", NODE, "    for (const ask of [...v.asks, ...v.requests]) {", "    for (const ask of v.asks) {", T, ["REQ-NODE"]),
 ]
 
 

@@ -148,6 +148,7 @@ export function budgets(
       challenge(env);
       continue;
     }
+    if (env.type === "request") continue;
     if (stop !== null && dayOf(env.at) > stop) break;
     advance(dayOf(env.at));
     const b = env.body as Record<string, unknown>;

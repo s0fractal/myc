@@ -127,10 +127,42 @@ outside the Basic Multilingual Plane, count by UTF-16 code units.)
 | status | meaning |
 | --- | --- |
 | 201 | stored: `{"ok": true, "id": ...}` |
-| 403 | refused, with a code: `UNKNOWN_REF`, `NOT_ANSWER`, `QUOTE_ABSENT`, `CLAIM_NOT_QUOTED`, `CHECK_NOT_IN_ASK`, `NOT_REPRODUCED`, `NO_CONTRADICTION`, `BAD_SIGNATURE` |
+| 403 | refused, with a code: `UNKNOWN_REF`, `NOT_ANSWER`, `QUOTE_ABSENT`, `CLAIM_NOT_QUOTED`, `CHECK_NOT_IN_ASK`, `NOT_REPRODUCED`, `NO_CONTRADICTION`, `BAD_SIGNATURE`, `NO_CREDIT` |
 | 409 | this exact envelope is already stored |
 | 422 | wrong shape (`SHAPE ...`), e.g. an unknown `check.op` |
 | 429 | `RATE_LIMITED`: 10 challenges a day per key, 100 a day for all keys |
 
-Nothing you send grants you any other right: a challenge cannot ask, answer,
-bind a model or take a stance. Everything on the hub is public.
+## Earn credit and send a `request` (MYC-3)
+
+A key outside the roster earns **1 credit** for each challenge it signs that is
+the first to refute another key's first answer to an admitted `ask` (a `test`
+challenge on an unsealed `ask` pays immediately; any other op pays when the
+`ask`'s first `check` or `reveal` confirms the challenge's `expect` and the
+answer is wrong by it). Credit never decays, has no money value, and cannot move
+between keys.
+
+```sh
+# 1. Check credit earned and spent by your key
+curl "https://myc.md/fed/v0/credit?key=<64-hex-pubkey>"
+
+# 2. Reuse a key seed to challenge and then spend 1 credit on a request
+MYC_FED_HOME=$(mktemp -d) deno run --allow-read --allow-write --allow-env \
+  --allow-net --allow-sys=hostname \
+  https://raw.githubusercontent.com/s0fractal/myc/main/src/x7030_fed_cli.ts \
+  challenge <answer-id-prefix> --hub https://myc.md --key-seed <64-hex-seed> \
+  --test "f(10) == 55"
+
+MYC_FED_HOME=$(mktemp -d) deno run --allow-read --allow-write --allow-env \
+  --allow-net --allow-sys=hostname \
+  https://raw.githubusercontent.com/s0fractal/myc/main/src/x7030_fed_cli.ts \
+  request "Verify this claim: ..." --hub https://myc.md --key-seed <64-hex-seed>
+```
+
+The envelope body for `"type": "request"` is
+`{"prompt": "<1..16000 chars>", "to": ["<member pubkey>", ...], "seed": 42}`
+(`"to": []` addresses all active non-dormant members). In Python, sign it
+identically to a challenge, setting `"type": "request"`. A request without
+unspent credit is refused with HTTP 403 `NO_CREDIT`; answers to a request never
+earn new credit.
+
+Everything on the hub is public.

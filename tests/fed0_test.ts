@@ -62,6 +62,7 @@ import {
   statedInteger,
 } from "../src/x7050_fed_check.ts";
 import { BUDGET, budgets } from "../src/x7060_fed_budget.ts";
+import { CreditLedger, credits } from "../src/x7065_fed_credit.ts";
 import {
   callOf,
   catches,
@@ -74,7 +75,7 @@ import {
 } from "../src/x7055_fed_seal.ts";
 import type { Json } from "../src/x7000_fed_envelope.ts";
 
-import worker, { FedQuota } from "../sites/myc.md/worker.ts";
+import worker, { fedBackend, FedQuota } from "../sites/myc.md/worker.ts";
 
 const BUDGET_AS_OF = "2026-12-13";
 const DAY4 = "2026-12-14";
@@ -598,6 +599,35 @@ async function scenario() {
     await tested({ claimed: 54 }),
     "CLAIM_NOT_QUOTED",
   );
+  // Requests and credit (§5.5 / MYC-3): stranger earned 2 credits above
+  // (count challenge settled by check, and test challenge on unsealed ask).
+  const DAY6 = "2026-12-22T00:00:00Z";
+  const reqBy = (by: KeyPair, prompt = "Check this claim", seed = 9) =>
+    sign(by, "request", { prompt, to: [], seed }, DAY6);
+  const req1 = await reqBy(stranger, "Verify: 2 + 2 = 4", 9);
+  const req1Id = await envelopeId(req1);
+  const badReq = {
+    ...await reqBy(stranger, "x", 10),
+    body: { prompt: "", to: [], seed: 10 },
+  };
+  add("a member with no credit sends a request", await reqBy(m2), "NO_CREDIT");
+  add("stranger spends its first credit on a request", req1, "ADMITTED");
+  add(
+    "m2 answers stranger's request",
+    await answer(req1Id, "4", DAY6),
+    "ADMITTED",
+  );
+  add(
+    "stranger spends its second credit on a request",
+    await reqBy(stranger, "Verify: 3 + 3 = 6", 11),
+    "ADMITTED",
+  );
+  add(
+    "stranger with no credit left sends a third request",
+    await reqBy(stranger, "One more?", 12),
+    "NO_CREDIT",
+  );
+  add("a request with an empty prompt", badReq, "SHAPE");
   return {
     programsFrom,
     op,
@@ -626,15 +656,18 @@ async function scenario() {
 async function verdicts(roster: Roster, envelopes: unknown[]) {
   const ids = new Map<string, Envelope>();
   const members = new Map();
+  const ledger = new CreditLedger();
   const out: string[] = [];
   for (const e of envelopes) {
     const j = await judge(e, roster, {
       has: (i) => Promise.resolve(ids.has(i)),
       get: (i) => Promise.resolve(ids.get(i) ?? null),
       member: (p) => Promise.resolve(members.get(p) ?? null),
+      credit: (p) => Promise.resolve(ledger.available(p)),
     });
     if (j.ok) {
       ids.set(j.id!, e as Envelope);
+      ledger.next(j.id!, e as Envelope);
       if (j.member) members.set(j.member.pub, j.member.state);
     }
     out.push(j.ok ? "ADMITTED" : code(j.problems));
@@ -675,6 +708,7 @@ async function vectorDocument() {
     return { as_of, canonical: text, sha256: await sha256Hex(text) };
   };
   const budgetVec = await budgetAt(BUDGET_AS_OF);
+  const creditText = canonical(credits(adm.admitted) as unknown as Json);
   return {
     v: "myc.fed/0",
     what:
@@ -692,6 +726,7 @@ async function vectorDocument() {
     log,
     budget: budgetVec,
     budget_sealed: await budgetAt(DAY4),
+    credit: { canonical: creditText, sha256: await sha256Hex(creditText) },
   };
 }
 
@@ -2231,6 +2266,553 @@ async function cases(): Promise<void> {
     );
   }
 
+  // --- requests & credit (§5.5 / MYC-3) --------------------------------
+  {
+    const DAY6 = "2026-12-22T00:00:00Z";
+    const m3 = await seedKey("m3");
+    const m4 = await seedKey("m4");
+    const stranger2 = await seedKey("stranger2");
+    const reqBase = await sign(
+      s.stranger,
+      "request",
+      { prompt: "Verify", to: [], seed: 1 },
+      DAY6,
+    );
+    const badShapes: Record<string, unknown>[] = [
+      { ...reqBase, body: { prompt: "", to: [], seed: 1 } },
+      { ...reqBase, body: { prompt: "x".repeat(16001), to: [], seed: 1 } },
+      { ...reqBase, body: { prompt: "ok", to: ["not-hex"], seed: 1 } },
+      { ...reqBase, body: { prompt: "ok", to: [], seed: 1.5 } },
+      { ...reqBase, body: { prompt: "ok", to: [], seed: "1" } },
+    ];
+    const shapeResults = await Promise.all(badShapes.map(verifyEnvelope));
+    const goodShape = await verifyEnvelope(reqBase);
+    check(
+      "REQ-SHAPE",
+      goodShape.ok &&
+        shapeResults.every((r) => !r.ok && code(r.problems) === "SHAPE"),
+      JSON.stringify([goodShape.ok, shapeResults.map((r) => code(r.problems))]),
+    );
+
+    const card3 = await sign(s.op, "card", {
+      member: m3.pub,
+      name: "qwen@n",
+      node: "n",
+      model: { runtime: "ollama", name: "qwen3:8b", digest: "d1" },
+    }, DAY6);
+    const card4 = await sign(s.op, "card", {
+      member: m4.pub,
+      name: "deepseek@n",
+      node: "n",
+      model: { runtime: "ollama", name: "deepseek-coder-v2:16b", digest: "d2" },
+    }, DAY6);
+    const q = await sign(s.op, "ask", {
+      prompt: "What is 439 * 31 + 425?",
+      to: [],
+      seed: 1,
+    }, DAY6);
+    const qid = await envelopeId(q);
+    const wrong = await sign(s.m2, "answer", {
+      ask: qid,
+      text: "It is 14000.",
+      text_sha256: await sha256Hex("It is 14000."),
+    }, DAY6);
+    const wrongId = await envelopeId(wrong);
+    const right = await sign(m3, "answer", {
+      ask: qid,
+      text: "It is 14034, not 14000.",
+      text_sha256: await sha256Hex("It is 14034, not 14000."),
+    }, DAY6);
+    const whole = { op: "arith", text: "439 * 31 + 425" };
+    const part = { op: "arith", text: "439 * 31" };
+    const cWhole = await s.chal(
+      {
+        target: wrongId,
+        quote: "14000",
+        claimed: 14000,
+        check: whole,
+        expect: 14034,
+      },
+      s.stranger,
+      DAY6,
+    );
+    const cPart = await s.chal(
+      {
+        target: wrongId,
+        quote: "14000",
+        claimed: 14000,
+        check: part,
+        expect: 13609,
+      },
+      stranger2,
+      DAY6,
+    );
+    const cOnRight = await s.chal(
+      {
+        target: await envelopeId(right),
+        quote: "14000",
+        claimed: 14000,
+        check: whole,
+        expect: 14034,
+      },
+      s.stranger,
+      DAY6,
+    );
+    const settle = await sign(s.op, "check", {
+      ask: qid,
+      check: whole,
+      expect: 14034,
+    }, DAY6);
+    const cq = await sign(s.op, "ask", {
+      prompt: "Write f:\nf(3) == 6",
+      to: [],
+      seed: 2,
+    }, DAY6);
+    const cqid = await envelopeId(cq);
+    const prog = "def f(n):\n    return n + 2";
+    const cAns = await sign(s.m2, "answer", {
+      ask: cqid,
+      text: prog,
+      text_sha256: await sha256Hex(prog),
+    }, DAY6);
+    const cTest = await s.chal(
+      {
+        target: await envelopeId(cAns),
+        quote: prog,
+        claimed: 6,
+        check: { op: "test", text: "f(3) == 6" },
+        expect: 5,
+      },
+      s.stranger,
+      DAY6,
+    );
+    // Sealed ask credit settlement: only missed/alarm earn 1 credit.
+    const sq = await s.sealedAsk(CANARY);
+    const sqId = await envelopeId(sq);
+    const sqWrong = await s.answer(sqId, "RIGHT: 4 letters");
+    const sqChal = await s.chal(
+      {
+        target: await envelopeId(sqWrong),
+        quote: "4",
+        claimed: 4,
+        check: CANARY.check,
+        expect: 3,
+      },
+      s.stranger,
+      DAY4 + "T00:00:00Z",
+    );
+    const sqRev = await s.reveal(sqId, CANARY);
+    const card2 = await sign(s.op, "card", {
+      member: s.m2.pub,
+      name: "m2",
+      node: "n",
+      model,
+    }, AT);
+    const m2Base = [card2, card3, card4, q, wrong, right];
+    const cred2 = async (log: unknown[], key = s.stranger.pub) =>
+      credits((await replay(s.roster, log)).admitted).keys[key]?.earned ?? 0;
+    const e2 = [
+      await cred2([...m2Base, cWhole]),
+      await cred2([...m2Base, cWhole, settle]),
+      await cred2([...m2Base, cPart, settle], stranger2.pub),
+      await cred2([...m2Base, cOnRight, settle]),
+      await cred2([card2, cq, cAns, cTest]),
+      await cred2([card2, sq, sqWrong, sqChal, sqRev]),
+    ];
+    check("CREDIT-EARN", e2.join() === "0,1,0,0,1,1", e2.join());
+
+    // Anti-farming limits + no credit from answers to a `request`.
+    const cSecond = await s.chal(
+      {
+        target: wrongId,
+        quote: "14000",
+        claimed: 14000,
+        check: whole,
+        expect: 14034,
+        n: 2,
+      },
+      stranger2,
+      DAY6,
+    );
+    const cAsker = await s.chal(
+      {
+        target: wrongId,
+        quote: "14000",
+        claimed: 14000,
+        check: whole,
+        expect: 14034,
+      },
+      s.op,
+      DAY6,
+    );
+    const cSelf = await s.chal(
+      {
+        target: wrongId,
+        quote: "14000",
+        claimed: 14000,
+        check: whole,
+        expect: 14034,
+      },
+      s.m2,
+      DAY6,
+    );
+    const wrong2 = await sign(s.m2, "answer", {
+      ask: qid,
+      text: "Actually 14001.",
+      text_sha256: await sha256Hex("Actually 14001."),
+    }, DAY6);
+    const cAns2 = await s.chal(
+      {
+        target: await envelopeId(wrong2),
+        quote: "14001",
+        claimed: 14001,
+        check: whole,
+        expect: 14034,
+      },
+      stranger2,
+      DAY6,
+    );
+    const reqPaid = await sign(s.stranger, "request", {
+      prompt: "Write f:\nf(3) == 6",
+      to: [],
+      seed: 3,
+    }, DAY6);
+    const reqPaidId = await envelopeId(reqPaid);
+    const reqAns = await sign(s.m2, "answer", {
+      ask: reqPaidId,
+      text: prog,
+      text_sha256: await sha256Hex(prog),
+    }, DAY6);
+    const cOnReq = await s.chal(
+      {
+        target: await envelopeId(reqAns),
+        quote: prog,
+        claimed: 6,
+        check: { op: "test", text: "f(3) == 6" },
+        expect: 5,
+      },
+      stranger2,
+      DAY6,
+    );
+    const lims = [
+      await cred2([...m2Base, cWhole, cSecond, settle], stranger2.pub),
+      await cred2([...m2Base, cAsker, settle], s.op.pub),
+      await cred2([...m2Base, cSelf, settle], s.m2.pub),
+      await cred2([...m2Base, wrong2, cAns2, settle], stranger2.pub),
+      await cred2(
+        [card2, cq, cAns, cTest, reqPaid, reqAns, cOnReq],
+        stranger2.pub,
+      ),
+    ];
+    check("CREDIT-LIMITS", lims.join() === "0,0,0,0,0", lims.join());
+
+    // Admission and spend rules: 0 credit refused, non-transferable, duplicate 409.
+    const rNoOp = await verdicts(s.roster, [
+      card2,
+      await sign(s.op, "request", { prompt: "op?", to: [], seed: 1 }, DAY6),
+    ]);
+    const rNoM2 = await verdicts(s.roster, [
+      card2,
+      await sign(s.m2, "request", { prompt: "m2?", to: [], seed: 1 }, DAY6),
+    ]);
+    const rOther = await verdicts(s.roster, [
+      card2,
+      cq,
+      cAns,
+      cTest,
+      await sign(
+        stranger2,
+        "request",
+        { prompt: "steal", to: [], seed: 1 },
+        DAY6,
+      ),
+    ]);
+    check(
+      "REQ-ADMIT",
+      rNoOp[1] === "NO_CREDIT" && rNoM2[1] === "NO_CREDIT" &&
+        rOther[4] === "NO_CREDIT",
+      JSON.stringify([rNoOp[1], rNoM2[1], rOther[4]]),
+    );
+
+    const reqSpend1 = await sign(
+      s.stranger,
+      "request",
+      { prompt: "first", to: [], seed: 1 },
+      DAY6,
+    );
+    const reqSpend2 = await sign(
+      s.stranger,
+      "request",
+      { prompt: "second", to: [], seed: 2 },
+      DAY6,
+    );
+    const vSpend = await verdicts(s.roster, [
+      card2,
+      cq,
+      cAns,
+      cTest,
+      reqSpend1,
+      reqSpend1,
+      reqSpend2,
+    ]);
+    check(
+      "REQ-SPEND",
+      vSpend[4] === "ADMITTED" && vSpend[5] === "DUPLICATE" &&
+        vSpend[6] === "NO_CREDIT",
+      vSpend.slice(4).join(","),
+    );
+
+    // Atomic spend on MemoryBackend + GET /fed/v0/credit endpoints.
+    {
+      const be = new MemoryBackend();
+      const post = (e: Envelope) =>
+        handleFed(
+          new Request("https://hub/fed/v0/envelopes", {
+            method: "POST",
+            body: JSON.stringify(e),
+          }),
+          be,
+          s.roster,
+        );
+      for (const e of [card2, cq, cAns, cTest]) {
+        const r = await post(e);
+        if (!r || r.status !== 201) {
+          throw new Error(`setup failed: ${r?.status}`);
+        }
+      }
+      const [b1, b2] = await Promise.all([post(reqSpend1), post(reqSpend2)]);
+      const statuses = [b1!.status, b2!.status].sort().join(",");
+      const dup = await post(reqSpend1);
+      const dup2 = await post(reqSpend2);
+      const dupStatuses = [dup!.status, dup2!.status].sort().join(",");
+      const credAll = await (await handleFed(
+        new Request("https://hub/fed/v0/credit"),
+        be,
+        s.roster,
+      ))!.json();
+      const credKey = await (await handleFed(
+        new Request(`https://hub/fed/v0/credit?key=${s.stranger.pub}`),
+        be,
+        s.roster,
+      ))!.json();
+      check(
+        "REQ-BURST",
+        statuses === "201,403" && dupStatuses === "403,409" &&
+          credAll.keys[s.stranger.pub]?.earned === 1 &&
+          credAll.keys[s.stranger.pub]?.spent === 1 &&
+          credKey.available === 0,
+        JSON.stringify({ statuses, dupStatuses, credAll, credKey }),
+      );
+    }
+
+    // Durable Object FedQuota serializes concurrent credit spends.
+    {
+      const mem = new Map<string, unknown>();
+      const quota = new FedQuota({
+        storage: {
+          get: async (k) => {
+            await new Promise((r) => setTimeout(r, 1));
+            return mem.get(k);
+          },
+          put: (k, v) => {
+            mem.set(k, v);
+            return Promise.resolve();
+          },
+        },
+      });
+      const take = () =>
+        quota.fetch(
+          new Request("https://quota/", {
+            method: "POST",
+            body: JSON.stringify({
+              kind: "credit",
+              from: s.stranger.pub,
+              earned: 1,
+              logSpent: 0,
+            }),
+          }),
+        ).then((r) => r.json() as Promise<{ refused: string | null }>);
+      const [r1, r2] = await Promise.all([take(), take()]);
+      const ok = [r1, r2].filter((x) => x.refused === null).length;
+      const no = [r1, r2].filter((x) => x.refused?.startsWith("NO_CREDIT"))
+        .length;
+      check("REQ-QUOTA-OBJECT", ok === 1 && no === 1, JSON.stringify([r1, r2]));
+    }
+
+    // Worker fails closed without FED_QUOTA binding.
+    {
+      const kv = new Map<string, string>();
+      const beNoQuota = fedBackend(
+        {
+          get: (k: string) => Promise.resolve(kv.get(k) ?? null),
+          put: (k: string, v: string) => {
+            kv.set(k, v);
+            return Promise.resolve();
+          },
+          list: ({ prefix = "" }) =>
+            Promise.resolve({
+              keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).sort()
+                .map((name) => ({ name })),
+              list_complete: true,
+            }),
+        },
+        undefined,
+      );
+      const refused = await beNoQuota.takeCredit(s.stranger.pub, 1, 0);
+      const noQuotaRes = await worker.fetch(
+        new Request("https://myc.md/fed/v0/envelopes", {
+          method: "POST",
+          body: JSON.stringify(reqSpend1),
+        }),
+        {
+          MYC_PUBLISHED: {
+            get: (k: string) => Promise.resolve(kv.get(k) ?? null),
+            put: (k: string, v: string) => {
+              kv.set(k, v);
+              return Promise.resolve();
+            },
+            list: ({ prefix = "" }) =>
+              Promise.resolve({
+                keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).sort()
+                  .map((name) => ({ name })),
+                list_complete: true,
+              }),
+          },
+        } as never,
+      );
+      const noQuotaBody = await noQuotaRes.json();
+      check(
+        "REQ-QUOTA-ABSENT",
+        typeof refused === "string" && refused.startsWith("NO_CREDIT") &&
+          noQuotaRes.status === 403 &&
+          code(noQuotaBody.problems) === "NO_CREDIT",
+        JSON.stringify({ refused, status: noQuotaRes.status, noQuotaBody }),
+      );
+    }
+
+    // A request dated far ahead does not advance member budget days.
+    {
+      const farReq = await sign(
+        s.stranger,
+        "request",
+        { prompt: "future", to: [], seed: 1 },
+        "2099-01-01T00:00:00Z",
+      );
+      const base = (await replay(s.roster, [card2, cq, cAns, cTest])).admitted;
+      const withFar = (await replay(s.roster, [card2, cq, cAns, cTest, farReq]))
+        .admitted;
+      check(
+        "REQ-CLOCK",
+        withFar.length === 5 &&
+          budgets(withFar).as_of === budgets(base).as_of &&
+          budgets(withFar).members[s.m2.pub]?.budget ===
+            budgets(base).members[s.m2.pub]?.budget,
+        JSON.stringify([budgets(base), budgets(withFar)]),
+      );
+    }
+
+    // End-to-end: one-time key earns credit, sends request, two model families
+    // answer it via nodeOnce, and a dormant member is skipped.
+    {
+      const oneTime = await seedKey("one-time-req");
+      const req = await sign(
+        oneTime,
+        "request",
+        { prompt: "Verify this claim.", to: [], seed: 77 },
+        DAY6,
+      );
+      const cOne = await s.chal(
+        {
+          target: await envelopeId(cAns),
+          quote: prog,
+          claimed: 6,
+          check: { op: "test", text: "f(3) == 6" },
+          expect: 5,
+        },
+        oneTime,
+        DAY6,
+      );
+      const log: Envelope[] = [card2, card3, card4, cq, cAns, cOne, req];
+      const answeredBy: string[] = [];
+      const hubObj = {
+        log: () => Promise.resolve([...log]),
+        post: (e: Envelope) => {
+          log.push(e);
+          return Promise.resolve({ ok: true, problems: [] });
+        },
+      };
+      await nodeOnce(
+        {
+          node: "n",
+          operator: s.op,
+          members: { "qwen3:8b": m3, "deepseek-coder-v2:16b": m4 },
+        } as never,
+        s.roster,
+        hubObj as never,
+        {
+          stances: false,
+          log: () => {},
+          chatFn: (m: string, p: string) => {
+            if (p === "Verify this claim.") answeredBy.push(m);
+            return Promise.resolve({
+              text: "verified",
+              eval_ms: 1,
+              done_reason: "stop",
+              num_predict: 1024,
+            });
+          },
+        } as never,
+      );
+      // Dormant member m3 far in the future (operator ask advances clock) is skipped.
+      const futureLog: Envelope[] = [
+        card3,
+        cq,
+        cAns,
+        cOne,
+        await sign(
+          s.op,
+          "ask",
+          { prompt: "late ask", to: [], seed: 77 },
+          "2027-06-01T00:00:00Z",
+        ),
+        await sign(
+          oneTime,
+          "request",
+          { prompt: "late req", to: [], seed: 78 },
+          "2027-06-01T00:00:00Z",
+        ),
+      ];
+      const askedLate: string[] = [];
+      await nodeOnce(
+        { node: "n", operator: s.op, members: { "qwen3:8b": m3 } } as never,
+        s.roster,
+        {
+          log: () => Promise.resolve(futureLog),
+          post: () => Promise.resolve({ ok: true, problems: [] }),
+        } as never,
+        {
+          stances: false,
+          log: () => {},
+          chatFn: (m: string) => {
+            askedLate.push(m);
+            return Promise.resolve({
+              text: "x",
+              eval_ms: 1,
+              done_reason: "stop",
+              num_predict: 1024,
+            });
+          },
+        } as never,
+      );
+      check(
+        "REQ-NODE",
+        answeredBy.sort().join(",") === "deepseek-coder-v2:16b,qwen3:8b" &&
+          askedLate.length === 0,
+        JSON.stringify({ answeredBy, askedLate }),
+      );
+    }
+  }
+
   // --- vectors ---------------------------------------------------------
   const doc = await vectorDocument();
   const text = JSON.stringify(doc, null, 1) + "\n";
@@ -2260,6 +2842,13 @@ async function cases(): Promise<void> {
       }
     }
     check("BUDGET-VEC", bad.length === 0, bad.join("; "));
+    const gotCredit = canonical(credits(adm) as unknown as Json);
+    check(
+      "CREDIT-VEC",
+      gotCredit === committed.credit.canonical &&
+        await sha256Hex(gotCredit) === committed.credit.sha256,
+      gotCredit,
+    );
   }
   const replayed = await verdicts(
     committed.roster,

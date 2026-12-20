@@ -112,7 +112,7 @@ Deno.test("exportRoundToWarrant verifies cleanly under `warrant status` and CLI 
       { exporterKey: op, actorName: "op", askId },
     );
     assertEquals(summary.exported, 4);
-    assertEquals(summary.schemas, 8);
+    assertEquals(summary.schemas, 9);
     assertEquals(summary.blobs, 4);
 
     const runner = await findWarrantRunner();
@@ -252,6 +252,97 @@ Deno.test("an export of every type, with the texts a member may send, is a store
       "EXISTS",
     );
     assertEquals(Deno.readTextFileSync(held), bytes);
+  } finally {
+    Deno.removeSync(tmp, { recursive: true });
+  }
+});
+
+Deno.test("an export of a request round carries fed-request@1 and verifies cleanly", async () => {
+  const op = await keyPairFromSeed(await sha256Hex("fed-warrant-req op"));
+  const m1 = await keyPairFromSeed(await sha256Hex("fed-warrant-req m1"));
+  const stranger = await keyPairFromSeed(
+    await sha256Hex("fed-warrant-req stranger"),
+  );
+  const roster: Roster = {
+    v: "myc.fed/0",
+    operators: [{ key: op.pub, name: "op", since: "2026-12-11" }],
+  };
+  const model = { runtime: "ollama", name: "qwen3:8b", digest: "d1" };
+  const card = await sign(
+    op,
+    "card",
+    { member: m1.pub, name: "m1", node: "n", model },
+    AT,
+  );
+  const ask = await sign(
+    op,
+    "ask",
+    { prompt: "Write f:\nf(3) == 6", to: [], seed: 1 },
+    AT,
+  );
+  const prog = "def f(n):\n    return n + 2";
+  const ans = await sign(
+    m1,
+    "answer",
+    {
+      ask: await envelopeId(ask),
+      text: prog,
+      text_sha256: await sha256Hex(prog),
+      model,
+      eval_ms: 5,
+    },
+    AT,
+  );
+  const chal = await sign(
+    stranger,
+    "challenge",
+    {
+      target: await envelopeId(ans),
+      quote: prog,
+      claimed: 6,
+      check: { op: "test", text: "f(3) == 6" },
+      expect: 5,
+    },
+    AT,
+  );
+  const req = await sign(
+    stranger,
+    "request",
+    { prompt: "Check this claim", to: [], seed: 2 },
+    AT,
+  );
+  const reqId = await envelopeId(req);
+  const reqAns = await sign(
+    m1,
+    "answer",
+    {
+      ask: reqId,
+      text: "ok",
+      text_sha256: await sha256Hex("ok"),
+      model,
+      eval_ms: 3,
+    },
+    AT,
+  );
+  const tmp = Deno.makeTempDirSync({ prefix: "myc-warrant-req-" });
+  try {
+    const outDir = join(tmp, "exported");
+    const summary = await exportRoundToWarrant(
+      outDir,
+      roster,
+      [card, ask, ans, chal, req, reqAns],
+      { exporterKey: op, actorName: "op", askId: reqId },
+    );
+    assertEquals(summary.exported, 3);
+    assertEquals(summary.schemas, 9);
+    const runner = await findWarrantRunner();
+    if (runner) {
+      const statusDoc = await warrantStatus(runner, outDir);
+      assertEquals(statusDoc.rejected, 0);
+      assertEquals(statusDoc.problems, []);
+      assertEquals(statusDoc.reliance.ELIGIBLE, 3);
+      assertEquals(statusDoc.blobs, 3);
+    }
   } finally {
     Deno.removeSync(tmp, { recursive: true });
   }

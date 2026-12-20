@@ -33,6 +33,7 @@ import {
 import { reproduce } from "./x7040_fed_replayer.ts";
 import { reproduceCheck } from "./x7050_fed_check.ts";
 import { openSeal, type Sealed } from "./x7055_fed_seal.ts";
+import { CreditLedger, credits } from "./x7065_fed_credit.ts";
 
 export interface Operator {
   key: string;
@@ -58,6 +59,8 @@ export interface Lookup {
   /** An admitted envelope by id (a challenge reads the answer it targets). */
   get(id: string): Promise<Envelope | null>;
   member(pub: string): Promise<MemberState | null>;
+  /** Unspent credit available to `pub` for posting a `request`. */
+  credit?(pub: string): Promise<number>;
 }
 
 export interface Judgement {
@@ -220,6 +223,13 @@ export async function judge(
       }
       return { ok: true, id, problems: [] };
     }
+    case "request": {
+      const avail = look.credit ? await look.credit(env.from) : 0;
+      if (avail < 1) {
+        return fail("NO_CREDIT", "a request requires at least 1 earned credit");
+      }
+      return { ok: true, id, problems: [] };
+    }
   }
   return fail("SHAPE", "unhandled type");
 }
@@ -233,10 +243,12 @@ export async function replay(roster: Roster, log: unknown[]): Promise<{
 }> {
   const ids = new Map<string, Envelope>();
   const members = new Map<string, MemberState>();
+  const ledger = new CreditLedger();
   const look: Lookup = {
     has: (id) => Promise.resolve(ids.has(id)),
     get: (id) => Promise.resolve(ids.get(id) ?? null),
     member: (p) => Promise.resolve(members.get(p) ?? null),
+    credit: (p) => Promise.resolve(ledger.available(p)),
   };
   const admitted: { id: string; env: Envelope }[] = [];
   const rejected: { index: number; problems: string[] }[] = [];
@@ -254,6 +266,7 @@ export async function replay(roster: Roster, log: unknown[]): Promise<{
       continue;
     }
     ids.set(j.id!, log[i] as Envelope);
+    ledger.next(j.id!, log[i] as Envelope);
     if (j.member) members.set(j.member.pub, j.member.state);
     admitted.push({ id: j.id!, env: log[i] as Envelope });
   }
@@ -301,6 +314,21 @@ export function countOne(
   };
 }
 
+export function spendOne(
+  had: Record<string, number> | null,
+  from: string,
+  earned: number,
+  logSpent: number,
+): { refused: string } | { next: Record<string, number> } {
+  const map = had ?? {};
+  const prev = Object.hasOwn(map, from) ? map[from] : 0;
+  const used = Math.max(logSpent, prev);
+  if (used >= earned) {
+    return { refused: "NO_CREDIT a request requires at least 1 earned credit" };
+  }
+  return { next: { ...map, [from]: used + 1 } };
+}
+
 export interface Backend {
   /** Takes one of `from`'s challenges of `day`: null, or the refusal. The
    * look and the count are one step, whatever else is being admitted: two
@@ -309,6 +337,13 @@ export interface Backend {
     from: string,
     day: string,
     look?: boolean,
+  ): Promise<string | null>;
+  /** Reserves 1 earned credit of `from` atomically so concurrent requests
+   * cannot overspend. Returns null on success or a NO_CREDIT refusal. */
+  takeCredit(
+    from: string,
+    earned: number,
+    logSpent: number,
   ): Promise<string | null>;
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
@@ -337,6 +372,19 @@ export class MemoryBackend implements Backend {
     if (!look) await this.put(QUOTA, JSON.stringify(r.next));
     return null;
   }
+  async takeCredit(from: string, earned: number, logSpent: number) {
+    // No await between the read and the write, which `put` does first thing.
+    const raw = this.map.get(CREDIT_SPENT);
+    const r = spendOne(
+      raw ? JSON.parse(raw) as Record<string, number> : null,
+      from,
+      earned,
+      logSpent,
+    );
+    if ("refused" in r) return r.refused;
+    await this.put(CREDIT_SPENT, JSON.stringify(r.next));
+    return null;
+  }
   list(prefix: string, cursor: string | undefined, limit: number) {
     const names = [...this.map.keys()].filter((k) =>
       k.startsWith(prefix) && (cursor === undefined || k > cursor)
@@ -353,8 +401,33 @@ export class MemoryBackend implements Backend {
 
 const LOG = "fed:log:";
 const QUOTA = "fed:quota:challenge";
+const CREDIT_SPENT = "fed:quota:credit";
 
-function backendLookup(be: Backend): Lookup {
+async function readBackendLog(be: Backend): Promise<Envelope[]> {
+  const out: Envelope[] = [];
+  let cursor: string | undefined;
+  while (true) {
+    const page = await be.list(LOG, cursor, 500);
+    for (const name of page.names) {
+      const raw = await be.get(name);
+      if (raw) out.push(JSON.parse(raw) as Envelope);
+    }
+    if (page.complete) return out;
+    cursor = page.cursor;
+  }
+}
+
+async function replayBackendLedger(
+  be: Backend,
+  roster: Roster,
+): Promise<CreditLedger> {
+  const r = await replay(roster, await readBackendLog(be));
+  const ledger = new CreditLedger();
+  for (const item of r.admitted) ledger.next(item.id, item.env);
+  return ledger;
+}
+
+function backendLookup(be: Backend, ledger?: CreditLedger): Lookup {
   return {
     has: async (id) => (await be.get(`fed:id:${id}`)) !== null,
     get: async (id) => {
@@ -366,6 +439,7 @@ function backendLookup(be: Backend): Lookup {
       const raw = await be.get(`fed:member:${p}`);
       return raw ? JSON.parse(raw) as MemberState : null;
     },
+    credit: ledger ? (p) => Promise.resolve(ledger.available(p)) : undefined,
   };
 }
 
@@ -378,10 +452,19 @@ export async function admit(
   /** The hub's last word before it stores an admissible one: a refusal. */
   last: () => Promise<string | null> = () => Promise.resolve(null),
 ): Promise<Judgement> {
-  const j = await judge(e, roster, backendLookup(be));
+  const isReq = typeof e === "object" && e !== null &&
+    (e as Record<string, unknown>).type === "request";
+  const ledger = isReq ? await replayBackendLedger(be, roster) : undefined;
+  const j = await judge(e, roster, backendLookup(be, ledger));
   if (!j.ok) return j;
   const refused = await last();
   if (refused) return { ...j, ok: false, problems: [refused] };
+  if (ledger) {
+    const env = e as Envelope;
+    const c = ledger.of(env.from);
+    const noCredit = await be.takeCredit(env.from, c.earned, c.spent);
+    if (noCredit) return { ...j, ok: false, problems: [noCredit] };
+  }
   // Log keys sort by the hub's receive time; the client's `at` is a claim.
   seq = (seq + 1) % 1000;
   const key = `${LOG}${received.toISOString()}:${
@@ -440,6 +523,10 @@ export async function handleFed(
           "(who has done reproduced work) replay from the log",
         reveal: "opens an ask that was sealed: members judged a statement " +
           "without knowing whether it was a canary",
+        request:
+          "any key with earned credit may POST a request asking members to " +
+          "answer a prompt; each admitted request spends 1 credit",
+        credit: `${FED_PREFIX}/credit?key=<pub>`,
         spec: `${FED_PREFIX}/spec`,
       },
       operators: roster.operators.length,
@@ -482,6 +569,16 @@ export async function handleFed(
     const p = url.searchParams.get("key") ?? "";
     const m = await backendLookup(be).member(p);
     return m ? json(m) : json({ error: "not a member" }, 404);
+  }
+  if (path === "/credit" && request.method === "GET") {
+    const r = await replay(roster, await readBackendLog(be));
+    const snap = credits(r.admitted);
+    const p = url.searchParams.get("key");
+    if (p !== null) {
+      const entry = snap.keys[p] ?? { earned: 0, spent: 0, available: 0 };
+      return json({ key: p, ...entry });
+    }
+    return json(snap);
   }
   if (path === "/envelopes" && request.method === "POST") {
     const text = await request.text();

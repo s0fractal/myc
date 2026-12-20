@@ -20,6 +20,7 @@ import {
   stanceScore,
 } from "./x7050_fed_check.ts";
 import { budgets } from "./x7060_fed_budget.ts";
+import { credits } from "./x7065_fed_credit.ts";
 import { catches, outcomeOf, type Sealed } from "./x7055_fed_seal.ts";
 import {
   chat,
@@ -62,9 +63,14 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   fed challenge ANSWER_ID --test "f(10) == 55"
                                 challenge an answer with a check the hub reruns;
                                 any key may: without fed init it signs with a
-                                one-time key (--dry-run prints, posts nothing)
+                                one-time key (--key-seed HEX reuses one;
+                                --dry-run prints, posts nothing)
                                 --run runs the question's program, --test the
                                 answer's, against a test line of the question
+  fed request "PROMPT" [--to a,b] [--seed N] [--key-seed HEX] [--dry-run]
+                                spend 1 earned credit to ask members a prompt
+  fed credit [--key PUB] [--json]
+                                credit earned and spent per key, replayed from the log
   fed check ASK_ID (--count NEEDLE --in TEXT | --arith EXPR | --run) [--dry-run]
                                 settle your own ask: the hub reruns count(NEEDLE
                                 in TEXT), TEXT verbatim from the question, or
@@ -139,6 +145,8 @@ export async function main(argv: string[]): Promise<void> {
       "node",
       "to",
       "seed",
+      "key-seed",
+      "key",
       "port",
       "interval",
       "out",
@@ -220,7 +228,7 @@ export async function main(argv: string[]): Promise<void> {
       const log = await h.log();
       const v = await view(roster, log);
       const mine = new Set(Object.values(k?.members ?? {}).map((m) => m.pub));
-      const waiting = v.asks.filter((a) => {
+      const waiting = [...v.asks, ...v.requests].filter((a) => {
         const to = (a.env.body as { to: string[] }).to;
         return [...mine].some((pub) =>
           v.members.get(pub) && !v.members.get(pub)!.revoked &&
@@ -239,6 +247,7 @@ export async function main(argv: string[]): Promise<void> {
         members: [...v.members.values()].filter((m) => !m.revoked).length,
         members_here: [...mine].filter((p) => v.members.has(p)).length,
         asks: v.asks.length,
+        requests: v.requests.length,
         asks_waiting_here: waiting.map((a) => a.id),
       };
       if (a.json) return console.log(JSON.stringify(s, null, 2));
@@ -259,7 +268,7 @@ export async function main(argv: string[]): Promise<void> {
         `members   ${s.members} active · ${s.members_here} on this node`,
       );
       console.log(
-        `asks      ${s.asks} · waiting here ${s.asks_waiting_here.length}${
+        `asks      ${s.asks} · requests ${s.requests} · waiting here ${s.asks_waiting_here.length}${
           s.asks_waiting_here.length ? " (fed node --once)" : ""
         }`,
       );
@@ -307,6 +316,59 @@ export async function main(argv: string[]): Promise<void> {
       console.log(j.id);
       return;
     }
+    case "request": {
+      const prompt = rest.join(" ").trim() || die("request needs a prompt");
+      const h = hub();
+      const v = await view(roster, await h.log());
+      const to: string[] = [];
+      for (const name of (a.to ?? "").split(",").filter(Boolean)) {
+        const hit = [...v.members].find(([, m]) =>
+          m.name === name || m.model === name || m.name.startsWith(name)
+        );
+        if (!hit) die(`no member named ${name}`);
+        to.push(hit[0]);
+      }
+      const k = a["key-seed"]
+        ? await keyPairFromSeed(a["key-seed"])
+        : loadKeys()?.operator ??
+          die("request needs --key-seed HEX or `fed init`");
+      const env = await sign(k, "request", {
+        prompt,
+        to,
+        seed: Number(a.seed ?? 42) | 0,
+      });
+      if (a["dry-run"]) return console.log(JSON.stringify(env, null, 2));
+      const j = await h.post(env);
+      if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
+      console.log(j.id);
+      console.error(`signed by key:${k.pub}`);
+      return;
+    }
+    case "credit": {
+      const v = await view(roster, await hub().log());
+      const c = credits(v.admitted);
+      if (a.key) {
+        const entry = c.keys[a.key] ?? { earned: 0, spent: 0, available: 0 };
+        const doc = { key: a.key, ...entry };
+        if (a.json) return console.log(canonical(doc as unknown as Json));
+        console.log(
+          `${entry.available} available  (earned ${entry.earned}, spent ${entry.spent})  ` +
+            `${memberName(v, a.key, roster)}  ${a.key.slice(0, 12)}`,
+        );
+        return;
+      }
+      const bytes = canonical(c as unknown as Json);
+      if (a.json) return console.log(bytes);
+      console.log(`# credits  sha256 ${await sha256Hex(bytes)}`);
+      for (const [pub, entry] of Object.entries(c.keys)) {
+        console.log(
+          `${String(entry.available).padStart(4)} avail  ` +
+            `earned ${entry.earned}  spent ${entry.spent}  ` +
+            `${memberName(v, pub, roster)}  ${pub.slice(0, 12)}`,
+        );
+      }
+      return;
+    }
     case "challenge": {
       // Anyone may challenge: the hub stores it only if the replayer reproduces
       // it, and every reader reruns the replayer on replay.
@@ -337,7 +399,9 @@ export async function main(argv: string[]): Promise<void> {
       };
       const r = reproduce(body, String(ans.text ?? ""), prompt);
       if (r.problem) die(`would not reproduce: ${r.problem}`);
-      const k = loadKeys()?.operator ?? await generateKeyPair();
+      const k = a["key-seed"]
+        ? await keyPairFromSeed(a["key-seed"])
+        : loadKeys()?.operator ?? await generateKeyPair();
       const env = await sign(k, "challenge", body);
       if (a["dry-run"]) return console.log(JSON.stringify(env, null, 2));
       const j = await h.post(env);
@@ -463,20 +527,35 @@ export async function main(argv: string[]): Promise<void> {
     }
     case "show": {
       const v = await view(roster, await hub().log());
-      const askId = resolveId(v.asks.map((x) => x.id), rest[0] ?? "");
+      const askId = resolveId(
+        [...v.asks, ...v.requests].map((x) => x.id),
+        rest[0] ?? "",
+      );
       const ask = v.byId.get(askId)!;
       const ab = ask.body as { prompt: string; to: string[] };
+      const answersHere = v.answers.get(askId) ?? [];
+      const operators = new Set<string>();
+      const families = new Set<string>();
+      for (const ans of answersHere) {
+        const m = v.members.get(ans.env.from);
+        if (m) {
+          operators.add(m.operator);
+          families.add(m.model.split(/[:@\-]/)[0]);
+        }
+      }
       if (a.json) {
         return console.log(JSON.stringify(
           {
             ask: { id: askId, ...ask },
+            operators: [...operators].sort(),
+            families: [...families].sort(),
             check: v.checks.has(askId)
               ? { id: v.checks.get(askId)!.id, ...v.checks.get(askId)!.env }
               : null,
             reveal: v.reveals.has(askId)
               ? { id: v.reveals.get(askId)!.id, ...v.reveals.get(askId)!.env }
               : null,
-            answers: (v.answers.get(askId) ?? []).map((x) => ({
+            answers: answersHere.map((x) => ({
               id: x.id,
               ...x.env,
               stances: (v.stances.get(x.id) ?? []).map((y) => ({
@@ -494,7 +573,12 @@ export async function main(argv: string[]): Promise<void> {
         ));
       }
       console.log(
-        `# ask ${askId.slice(0, 12)} by ${memberName(v, ask.from, roster)}`,
+        `# ${ask.type} ${askId.slice(0, 12)} by ${
+          memberName(v, ask.from, roster)
+        }` +
+          (answersHere.length
+            ? `  (${operators.size} operator(s), ${families.size} family/families)`
+            : ""),
       );
       console.log(ab.prompt + "\n");
       const opened = v.reveals.get(askId);
