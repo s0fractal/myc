@@ -1898,8 +1898,27 @@ async function cases(): Promise<void> {
   }
   {
     // Every type the log admits is exported, and a round carries what settles
-    // it: the asker's check, or the reveal of its seal.
+    // it: the asker's check, or the reveal of its seal; and what was said of
+    // that, by one whose card then belongs to the round too.
     const log = s.log.map((x) => x.envelope as Envelope);
+    const about = (await replay(s.roster, log)).admitted.filter((x) =>
+      x.env.type === "check" || x.env.type === "reveal"
+    );
+    const said = new Map<string, string>(); // a stance's id and its ask
+    for (const { id, env } of about) {
+      let target = id;
+      for (const stance of ["agree", "disagree"]) {
+        const on = await sign(
+          s.op,
+          "stance",
+          { target, stance, reason: "" },
+          AT,
+        );
+        log.push(on);
+        target = await envelopeId(on);
+        said.set(target, String(env.body.ask));
+      }
+    }
     const admitted = (await replay(s.roster, log)).admitted;
     const records = async (askId?: string) => {
       const exp = await buildWarrantExport(s.roster, log, {
@@ -1919,6 +1938,16 @@ async function cases(): Promise<void> {
     const all = await records();
     const types = new Set(admitted.map((x) => x.env.type));
     const bad: string[] = [];
+    for (const [id, ask] of said) {
+      const round = await records(ask);
+      const mine = round.filter((r) => r.body.envelope_id === id);
+      if (mine.length !== 1 || !admitted.some((x) => x.id === id)) {
+        bad.push(`a stance on ${id.slice(0, 8)} is not in its round`);
+      }
+      if (round.filter((r) => r.schema === "fed-ask@1").length !== 1) {
+        bad.push(`the round of ${ask.slice(0, 8)} holds another ask`);
+      }
+    }
     for (const type of ["check", "reveal"] as const) {
       const { id, env } = admitted.find((x) => x.env.type === type)!;
       const of = (await records(String(env.body.ask))).find((r) =>

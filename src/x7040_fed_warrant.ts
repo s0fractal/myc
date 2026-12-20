@@ -229,26 +229,15 @@ function selectRoundEnvelopes(
   if (!byId.has(askId)) {
     throw new Error(`UNKNOWN_ASK ask ${askId.slice(0, 12)} is not admitted`);
   }
+  // The round is what refers to the ask, or to what refers to it: an answer,
+  // the check or the reveal, a stance on any of these or on another stance, a
+  // challenge. The log admits nothing before what it refers to, so one pass
+  // reaches all of it.
   const keep = new Set<string>([askId]);
   const parties = new Set<string>([byId.get(askId)!.env.from]);
-  const answerIds = new Set<string>();
   for (const item of admitted) {
     const b = item.env.body as Record<string, unknown>;
-    if (
-      ["answer", "check", "reveal"].includes(item.env.type) && b.ask === askId
-    ) {
-      keep.add(item.id);
-      if (item.env.type === "answer") answerIds.add(item.id);
-      parties.add(item.env.from);
-    }
-  }
-  for (const item of admitted) {
-    const b = item.env.body as Record<string, unknown>;
-    if (
-      (item.env.type === "stance" &&
-        (b.target === askId || answerIds.has(String(b.target)))) ||
-      (item.env.type === "challenge" && answerIds.has(String(b.target)))
-    ) {
+    if (keep.has(String(b.ask)) || keep.has(String(b.target))) {
       keep.add(item.id);
       parties.add(item.env.from);
     }
