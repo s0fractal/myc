@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 COPY = ROOT / "build" / "mutants"
 T = "tests/fed0_test.ts"
-ENV, HUB = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts"
+ENV, HUB, WAR = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts", "src/x7040_fed_warrant.ts"
 RP = "src/x7040_fed_replayer.ts"
 CK, BG = "src/x7050_fed_check.ts", "src/x7060_fed_budget.ts"
 SL = "src/x7055_fed_seal.ts"
@@ -157,6 +157,26 @@ MUTANTS = [
     ("FM98", WEB, "if (!look) await this.ctx.storage.put", "await this.ctx.storage.put", T, ["FED-QUOTA-OBJECT"]),
     ("FM99", WEB, 'if (!quota) return "RATE_LIMITED this hub cannot count challenges now";',
      "if (!quota) return null;", T, ["FED-QUOTA-ABSENT"]),
+    ("FM100", WAR, 'const WARRANT_SIG_DOMAIN = new TextEncoder().encode("warrant-sig-v3:");',
+     'const WARRANT_SIG_DOMAIN = new TextEncoder().encode("warrant-sig-v1:");', T, ["EXPORT-ROUND"]),
+    ("FM101", WAR, "    prev = signed.id;\n    idToRecord.set(item.id, signed.id);",
+     "    idToRecord.set(item.id, signed.id);", T, ["EXPORT-ROUND"]),
+    ("FM102", WAR, '    case "answer": {\n      const askRec = idToRecord.get(String(b.ask ?? ""));',
+     '    case "answer": {\n      const askRec = String(b.ask ?? "");', T, ["EXPORT-ROUND"]),
+    ("FM103", WAR, '    (item.env.type === "card" || item.env.type === "revoke") &&\n      parties.has(String(b.member ?? ""))',
+     "    false", T, ["EXPORT-ROUND"]),
+    ("FM104", WAR, "  const onlyInTarget = [...dstSet].filter((id) => !srcSet.has(id)).sort();",
+     "  const onlyInTarget: string[] = [];", T, ["MIRROR-DIFF"]),
+    ("FM105", WAR, "  const pushed = dryRun\n    ? {}\n    : await postMissing(srcAdmitted, new Set(diff.only_in_source), dstHub);",
+     "  const pushed = await postMissing(srcAdmitted, new Set(diff.only_in_source), dstHub);", T, ["MIRROR-DIFF"]),
+    ("FM106", WAR, 'const text = String(value ?? "").toWellFormed();', 'const text = String(value ?? "");', T, ["EXPORT-TEXT"]),
+    ("FM107", WAR, "const size = (s: string) => enc.encode(JSON.stringify(s)).length - 2;", "const size = (s: string) => s.length;",
+     T, ["EXPORT-TEXT"]),
+    ("FM108", WAR, "for (const ch of text) {", 'for (const ch of text.split("")) {', T, ["EXPORT-TEXT"]),
+    ("FM109", WAR, '["answer", "check", "reveal"].includes(item.env.type)', 'item.env.type === "answer"', T, ["EXPORT-TYPES"]),
+    ("FM110", WAR, "refs.add(askRec);\n      const body = { ...base, ask: askRec, ...settledBy(b) };",
+     "const body = { ...base, ask: askRec, ...settledBy(b) };", T, ["EXPORT-TYPES"]),
+    ("FM111", WAR, 'salt: String(b.salt ?? ""),', 'salt: "",', T, ["EXPORT-TYPES"]),
 ]
 
 

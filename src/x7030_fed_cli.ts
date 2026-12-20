@@ -4,7 +4,14 @@
 // file:<path>, or --hub https://myc.md. MYC_FED_HUB sets the default.
 
 import { parseArgs } from "jsr:@std/cli@1.0.17/parse-args";
-import { canonical, type Json, sha256Hex, sign } from "./x7000_fed_envelope.ts";
+import {
+  canonical,
+  generateKeyPair,
+  type Json,
+  keyPairFromSeed,
+  sha256Hex,
+  sign,
+} from "./x7000_fed_envelope.ts";
 import {
   answerVerdict,
   dailyQuestion,
@@ -29,8 +36,8 @@ import {
   serveHub,
   view,
 } from "./x7020_fed_node.ts";
-import { generateKeyPair } from "./x7000_fed_envelope.ts";
 import { reproduce, runCheck } from "./x7040_fed_replayer.ts";
+import { exportRoundToWarrant, mirrorSync } from "./x7040_fed_warrant.ts";
 
 /** Two a day with a fair coin each: about 30 wrong statements in 30 days. */
 const SEALED_PER_ROUND = 2;
@@ -65,7 +72,10 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   fed verify                    replay the hub log under the roster rule
   fed replay ANSWER_ID          rerun the model locally, compare text hash
   fed serve [--port 8790]       serve the local hub over HTTP (127.0.0.1)
-  fed mirror --to HUB           post every envelope of --hub to HUB, in order
+  fed mirror --to HUB [--diff] [--both] [--json]
+                                diff or sync admitted envelopes between --hub and HUB
+  fed export-warrant --out DIR [--ask ID] [--actor NAME] [--seed HEX] [--json]
+                                export admitted round envelopes as a Warrant 3 store
 
   --hub local | file:PATH | https://myc.md
 `;
@@ -113,6 +123,10 @@ export async function main(argv: string[]): Promise<void> {
       "seed",
       "port",
       "interval",
+      "out",
+      "ask",
+      "actor",
+      "roster",
       "quote",
       "claimed",
       "count",
@@ -121,11 +135,20 @@ export async function main(argv: string[]): Promise<void> {
       "as-of",
       "day",
     ],
-    boolean: ["once", "stances", "help", "json", "dry-run", "no-node"],
+    boolean: [
+      "once",
+      "stances",
+      "help",
+      "json",
+      "diff",
+      "both",
+      "dry-run",
+      "no-node",
+    ],
   });
   const [cmd, ...rest] = a._.map(String);
   if (!cmd || a.help) return console.log(HELP);
-  const roster = loadRoster();
+  const roster = loadRoster(a.roster);
   const hub = () => openHub(a.hub, roster);
 
   switch (cmd) {
@@ -582,15 +605,41 @@ export async function main(argv: string[]): Promise<void> {
     case "mirror": {
       const target = a.to || die("mirror needs --to HUB");
       const dst = openHub(target, roster);
-      const tally: Record<string, number> = {};
-      for (const env of await hub().log()) {
-        const j = await dst.post(env);
-        const k = j.ok
-          ? "ADMITTED"
-          : (j.problems[0] ?? "REFUSED").split(" ")[0];
-        tally[k] = (tally[k] ?? 0) + 1;
-      }
-      console.log(JSON.stringify({ to: dst.label, ...tally }, null, 2));
+      const res = await mirrorSync(hub(), dst, roster, {
+        both: a.both,
+        dryRun: a.diff,
+      });
+      console.log(
+        JSON.stringify(
+          {
+            to: dst.label,
+            ...res,
+            ...(res.pushed_to_target),
+          },
+          null,
+          2,
+        ),
+      );
+      return;
+    }
+    case "export-warrant": {
+      const outDir = a.out || die("export-warrant needs --out DIR");
+      const k = loadKeys();
+      const exporterKey = a.seed
+        ? await keyPairFromSeed(a.seed)
+        : k?.operator ?? die("no local keys (`fed init`) and no --seed HEX");
+      const actorName = a.actor ?? k?.node ?? "exporter";
+      const log = await hub().log();
+      const v = await view(roster, log);
+      const askId = a.ask
+        ? resolveId(v.asks.map((x) => x.id), a.ask)
+        : undefined;
+      const summary = await exportRoundToWarrant(outDir, roster, log, {
+        exporterKey,
+        actorName,
+        askId,
+      });
+      console.log(JSON.stringify(summary, null, 2));
       return;
     }
     case "serve": {
