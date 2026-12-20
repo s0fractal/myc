@@ -11,7 +11,12 @@
 // no op, so the replayer's digest, and its actor in the profile, stay as they
 // are.
 
-import { checkObjectShape, LIMITS, runCheck } from "./x7040_fed_replayer.ts";
+import {
+  checkObjectShape,
+  LIMITS,
+  runCheck,
+  takenFrom,
+} from "./x7040_fed_replayer.ts";
 
 /** Shape problems of a check body (strings, without the SHAPE code). */
 export function checkShape(body: Record<string, unknown>): string[] {
@@ -71,7 +76,7 @@ export function reproduceCheck(
   },
   askPrompt: string,
 ): { problem: string | null; got?: number } {
-  if (!askPrompt.includes(body.check.text)) {
+  if (!takenFrom(askPrompt, body.check)) {
     return {
       problem: "CHECK_NOT_IN_ASK the check's text is not in the question",
     };

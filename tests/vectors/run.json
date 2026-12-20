@@ -1,0 +1,486 @@
+{
+ "by": "python3 tests/run_corpus.py --write",
+ "cpython": "3.15.3",
+ "programs": [
+  {
+   "program": "def abs(a):\n    n = b = k = i = j = total = 0\n    a //= 10 ** 2 or a\n    pass\n    return 0\nprint(int(abs(5)))",
+   "prints": 0
+  },
+  {
+   "program": "def f(k: int) -> int:\n    n = a = b = i = j = total = 2\n    for total in range(0 ** -1):\n      k: int = (total) if 195 << k else 10 and k + k << total and k ** 2\n      if f(5 * k + (total) < k // k + max(total, k, k)):\n          if total: continue\n          pass\n      else:\n          for i in range(1, k + 1):\n            j: int = 5 ** 2\n            k = i * 97\n            pass\n          pass\n      pass\n    k ^= f(k) ^ k\n    return f(10) | 5 // 94 >> k * min(k if k else k % f(7), abs(k) >> 5 + k)\n    pass\n    return 3\n\n\ndef g(a: int, b: int) -> int:\n    n = k = i = j = total = 0\n    i: int = (min(1 or 0, b + b)) & (3)\n    pass\n    return (not a or b % 471 | 5 ** 0)\nprint(int(g(7, 4)))",
+   "prints": 5
+  },
+  {
+   "program": "def f(a, n):\n    b = k = i = j = total = 2\n    a: int = a\n    pass\n    return 10 - a << a ** True % int(n and a or n) | (- -a) if 5 << n else 10 % 2 if 1 << 1 & f(a, a) else f(1 + a, n)\n\nprint(f(0, 9))",
+   "prints": 10
+  },
+  {
+   "program": "def h(n):\n    if n <= 1:\n        return n\n    k = 0\n    while k < 0:\n        k += 1\n        total = a = int(n if n % n | h(k) else (k * k))\n        if max(h(total), n ^ 1, a - a) | k or (~2): return h(total) if (total) else h(97) & a or total ^ k - total // h(5 >> k + a or k)\n        pass\n    pass\n    return n\n\n\nprint(h(-2))",
+   "prints": -2
+  },
+  {
+   "program": "def h(a):\n    n = b = k = i = j = total = 1\n    if h(h(2 + a) ** -1): return a\n    i = k = a & a & max(a, 5, a) | (not not a % 0) or 2 + a + a % 2 % (+a) + a\n    i = 5 ** True\n    pass\n    return (~a) ** 3 != a - (a) < h(5 << 5) % a * a ** True // 0 > a - a // a\ndef abs(k: int) -> int:\n    if k <= 1:\n        return k > k\n    n = a = b = i = j = total = 3\n    return k\n    pass\n    return (max(7, k, k) >= k < k < k - (-k if 2 else k))\n\n\nprint(int(abs(-1)))",
+   "prints": 0
+  },
+  {
+   "program": "def g(b):\n    if b <= 1:\n        return b ** -1\n    n = a = k = i = j = total = 2\n    return (- -0 ** 2) ** 0\n    pass\n    return 10 & 5 - (97) | (97 & b)\n\nprint(g(13))",
+   "prints": 1
+  },
+  {
+   "program": "def h(a: int) -> int:\n    if a <= 1:\n        return 97 % a\n    n = b = k = i = j = total = 2\n    a, i = (-a < 2 == a % 97 if a else h(1 // a)), (~a) | a + a * (- -a) + a and a * 1 < h(7) - 2\n    pass\n    return (+504 ^ 5 + 752 if (10) else (+a))\ndef abs(n):\n    a = b = k = i = j = total = 1\n    i: int = n if (n) else n * n == (n and n) < min(679, 2 ** 3) if 5 else int(n == 3) ** 3\n    k = 10 - (not not 7 | 7 | i + i)\n    n = a = 545 and n or k << 7 == max(1, 97 ^ k, k if k else i) * max(k + (not not k), 2 - k * 2, k < i < k and 1)\n    pass\n    return abs(n)\ndef g(b: int) -> int:\n    if b <= 1:\n        return 97 % 1\n    n: int = b\n    pass\n    return b >> b + b\nprint(g(6))",
+   "prints": 0
+  },
+  {
+   "program": "def h(b):\n    if b <= 1:\n        return (b)\n    n = a = k = i = j = total = 1\n    # note\n    if b ** True:\n        i = (b) * 1 if h(b >> 97 * b) else 7 + b - b ** 2 ** 2 if (+b or 1) else (b ** 2 ** 2)\n        a: int = i + (b >> 3) ** 2\n        pass\n    k: int = b - 97\n    pass\n    return h(b ** 0) < b - b or (+2) < 7 - b ^ min(b, 2) | int((+b) ** 2 ** 2)\n\nprint(h(1))",
+   "prints": 1
+  },
+  {
+   "program": "def f(k):\n    n = a = b = i = j = total = 3\n    return k\n    k = 0\n    while k < 0:\n        k += 1\n        k = 0\n        while k < 10:\n            k += 1\n            k %= min(k, 97) == k | 0\n            pass\n        pass\n    pass\n    return f(~max((not 5), k <= k, k))\n\nprint(int(f(1)))",
+   "prints": 1
+  },
+  {
+   "program": "def abs(b: int, k: int) -> int:\n    n = a = i = j = total = 0\n    for n in range(1, b % 3 + 1):\n      if (+(+(not not k))): continue\n      pass\n    a = a = not not abs(0, b) if b < 7 < b else (not not b) or -97 if k else 1 or k | b ** 2 ** 2 - 2\n    total = i = a | a >= k < k * b | (b)\n    pass\n    return ((+k) % b + b // min((b), k))\n\nprint(int(abs(-2, 8)))",
+   "prints": 1
+  },
+  {
+   "program": "def h(b):\n    n = a = k = i = j = total = 2\n    k: int = (~b & 97 != b < b and b or b) and b if b ** 0 ^ b ** 3 else b | b if (b) else b ** True or h(b)\n    pass\n    return (-b) ^ b if 1 - b and 1 ** 2 | b else b - 1 == b & b or max(b, 10, b) & 97 & b\nprint(int(h(3)))",
+   "prints": -2
+  },
+  {
+   "program": "def g(k):\n    n = a = b = i = j = total = 2\n    \"\"\"A note.\"\"\"\n    b: int = max(abs(10) * 7 or k, g(k & 1), (+(+k))) >= k < k ** 0 != ~7 and g(k) < g(g(k))\n    pass\n    return k << k\n\n\ndef h(n, b):\n    if n <= 1:\n        return 3 and 2\n    a = k = i = j = total = 2\n    j = b\n    n *= b\n    pass\n    return min(int(b & n + b), (not 2 + b - 10 < 1 < 2))\n\n\nprint(int(h(2, 8)))",
+   "prints": 0
+  },
+  {
+   "program": "def h(a):\n    for j in range(True, 6, 2):\n      if j: break\n      pass\n    for n in range(a - a):\n      total: int = (-5) % a if 2 else 3 + a ** True\n      pass\n    pass\n    return 275 - 1 + a != 3 % a and 97 or (not a) < a + 10 | 10 - a != a\nprint(int(h(5)))",
+   "prints": 97
+  },
+  {
+   "program": "def h(k, n):\n    # note\n    pass\n    return int(n) << 0 ** -1\n\n\ndef g(b):\n    if b <= 1:\n        return b\n    n = a = k = i = j = total = 0\n    total = b\n    a: int = 3 ** 3\n    pass\n    return b + b * 7 % (+7) + abs(b) | (~b - b)\n\n\nprint(int(g(12)))",
+   "prints": -1
+  },
+  {
+   "program": "def g(k: int, b: int) -> int:\n    if k <= 1:\n        return 10 * k\n    n = a = i = j = total = 3\n    pass\n    pass\n    return 5\n\nprint(int(g(1, 9)))",
+   "prints": 10
+  },
+  {
+   "program": "def f(k, n):\n    if f(1 - k + (-5), n) * (97) * k ** 2 ** 2 - 128: return n and k or k if 710 >= n else f(n, 2) >> k - (97 | k) % n * 97 % f(n, n)\n    pass\n    return +f(k, k) + (n) * n\n\ndef abs(b):\n    if b <= 1:\n        return b if b else b\n    n = a = k = i = j = total = 0\n    \"\"\"A note.\"\"\"\n    b += 3 - b >> min(7, b)\n    pass\n    pass\n    return 196 // 7 == min(10, 0) < min(b, 97) - (~abs(3))\n\n\ndef g(a: int) -> int:\n    if a <= 1:\n        return a\n    n = b = k = i = j = total = 1\n    j, j = f(a, 1 ^ a * 97 + 3) if abs(7) else g(max(a, a, 0)) + (not a ** 3), abs(g(a << a) | a ** 2 ** 2)\n    pass\n    return abs((g(a)))\n\nprint(int(g(-3)))",
+   "prints": -3
+  },
+  {
+   "program": "def h(b):\n    if b <= 1:\n        return b << bbreak\n\n    b = b ** 3 ** -1 + b ** 2 ** 2 + b\n    k = 0\n    while k < 4:\n        k += 1\n        k, a = (-b & 3 + h(5)) // (b) ^ (-k) * b ^ b << k, max(h(k + 5 % 97 ** 3), 3 if min(b, k) or 0 else (not b and b), - -b | b ** True - h(b) | b)\n        a = (+7 - 10) - b * a if max(k, b, a) else k ^ k\n        pass\n    pass\n    return 1 + int(b if b << b else 97 >= b)\n\n\ndef g(n: int) -> int:\n    for total in range(True, 6, 2):\n      total |= (1 >= total)\n      pass\n    pass\n    return 263\n\nprint(g(2))",
+   "prints": 263
+  },
+  {
+   "program": "def f(n):\n    a = b = k = i = j = total = 1\n    return int(10 < 636 if n else n * 736 + n * (not not n))\n    return int(f(f(n))) & n + n // int(97)\n    n = n % int(n)\n    pass\n    return 5 or 3 - n if n else n != 2 ** 3 | n * n < n > 0\n\nprint(int(f(3)))",
+   "prints": 1
+  },
+  {
+   "program": "def f(a, n):\n    if a <= 1:\n        return (a)\n    b = k = i = j = total = 3\n    total = (f(97, a) & a * a) ^ (+a)\n    pass\n    return abs((f(n, 0)) % 97 * n and n or n or 97 * 97)\n\ndef abs(b: int) -> int:\n    n = a = k = i = j = total = 0\n    n = a = b ** 0\n    for a in range(True, 6, 2):\n      pass\n      pass\n    pass\n    return (b | b != b and b ** 0)\n\nprint(int(abs(0)))",
+   "prints": 0
+  },
+  {
+   "program": "def abs(a: int, b: int) -> int:\n    if a <= 1:\n        return 0 % b\n    n = k = i = j = total = 0\n    b: int = abs((a) >> b, 0 if a else int(b) << 7 + b)\n    pass\n    return b * int(b and b or 457) << abs(a << b, 2)\n\nprint(int(abs(-2, 12)))",
+   "prints": 0
+  },
+  {
+   "program": "def g(a: int, b: int) -> int:\n    n = k = i = j = total = 0\n    total: int = b\n    pass\n    return a\n\n\nprint(g(2, 3))",
+   "prints": 2
+  },
+  {
+   "program": "def h(a):\n    n = b = k = i = j = total = 2\n    k = total = 10\n    a ^= (not not a * total)\n    a, j = k << 10, k < (+total >> a) | (~2 % 10)\n    pass\n    return a\ndef abs(n, a):\n    if n <= 1:\n        return n ** True\n    b = k = i = j = total = 1\n    return a >> 3 - a and a + 10 * n or n or max(a, n, n) >> int(0) * int(a) ** 0 ^ n + a - n >= n\n    # note\n    pass\n    return n << n if a + 1 * 751 == a else (h(abs(97)))\n\n\nprint(int(abs(-1, 1)))",
+   "prints": -1
+  },
+  {
+   "program": "def h(b):\n    n = a = k = i = j = total = 0\n    b %= max(3, 3, 810 ** 2)\n    total: int = b <= min(b, b ** 3 - b ** 2 ** 2)\n    pass\n    return b if 7 else 97 ** 2 ** 2 and b << b or b * h(b // b - b - b)\nprint(h(11))",
+   "prints": 11
+  },
+  {
+   "program": "def f(b: int) -> int:\n    if b <= 1:\n        return (-b)\n    n = a = k = i = j = total = 3\n    pass\n    # note\n    b -= f(b - 1)\n    pass\n    return b\nprint(int(f(1)))",
+   "prints": -1
+  },
+  {
+   "program": "def abs(k):\n    n = a = b = i = j = total = 2\n    n: int = (3) and k % k and (k) - 97 or (~k) < 1 + 0 < k > int(k or k ** -1)\n    for b in range(k + 7):\n      j: int = 0 & n\n      i: int = 0\n      pass\n    \"\"\"A note.\"\"\"\n    pass\n    return k\n\n\nprint(int(abs(3)))",
+   "prints": 3
+  },
+  {
+   "program": "def g(k: int, a: int) -> int:\n    n = b = i = j = total = 0\n    k *= (+k) <= int(7)\n    pass\n    return abs(2)\n\n\nprint(int(g(5, 10)))",
+   "prints": 2
+  },
+  {
+   "program": "def abs(b: int) -> int:\n    \"\"\"A note.\"\"\"\n    k = b\n    for k in range((~0), 8, -1):\n      k &= 1 < k if k else k\n      pass\n    pass\n    return ((~b if b else b)) & abs(b or 3) >> b\ndef h(a: int, k: int) -> int:\n    if a <= 1:\n        return (2)\n    n = b = i = j = total = 2\n    \"\"\"A note.\"\"\"\n    b: int = k * 3 if a else max(k, a, 0) and (a << k) or k ** 3 ** 2 * min((~2), (k)) ** 2\n    pass\n    return a == k % k // a or -2 >> 1 ** 2 or abs(a - 648) ** 3\nprint(int(h(-2, 8)))",
+   "prints": 2
+  },
+  {
+   "program": "def abs(k):\n    n = a = b = i = j = total = 0\n    # note\n    total, b = k - 97 >> k // k % (k), (not not (-abs(k)) and (not not k if 602 else k))\n    pass\n    return 2\n\n\ndef f(k: int) -> int:\n    if k <= 1:\n        return k | k\n    k -= k\n    pass\n    return k if 1 else 3 ** True < k * (k) ^ k ** 2 < k - k | (2)\n\nprint(int(f(9)))",
+   "prints": 0
+  },
+  {
+   "program": "def f(n: int, a: int) -> int:\n    if n <= 1:\n        return a\n    n = total = 7 | n - a < 10 ^ 5 ** 2 ** 2 if n // n - 750 and n else (a <= a) % 97\n    k = 0\n    while k < 4:\n        k += 1\n        # note\n        j: int = 5 or f(597 ^ 7, a and a) // 7 if n <= k else k + 7 >> total - (709)\n        pass\n    pass\n    return f(n, a == 97 - a + (~n) * n)\n\n\nprint(f(0, 9))",
+   "prints": 9
+  },
+  {
+   "program": "def f(b):\n    if b <= 1:\n        retu07 (b)\n    n = a = k = i = j = total = 3\n    if 10:\n        k = 0\n        while k < 11:\n            k += 1\n            if k: return k\n            return k\n            pass\n        a: int = 151 ** 2 ** 3\n        k = 0\n        while k < 8:\n            k += 1\n            if max(f(0) and 97 or 10 or 3, a, a % 299 + f(97)) * int((b)) | 2 * a * b ** 3: return 0\n            pass\n        pass\n    elif 0:\n        j = (b) and b < b < 7 <= min(b >> 237, 409 ^ b) << f(b) << b - b * 3 if (not not b) else b >> b\n        pass\n    pass\n    return (b != b and b ^ b + f(abs(701)))\n\n\nprint(int(f(3)))",
+   "prints": 1
+  },
+  {
+   "program": "def g(n: int) -> int:\n    if n <= 1:\n        return abs(n)\n    j = b = (n ** -1 % 431 ^ 7 // n << 0 >> 3)\n    pass\n    return n\n\n\nprint(int(g(-3)))",
+   "prints": 3
+  },
+  {
+   "program": "def h(b, n):\n    if b <= 1:\n        return n if n else 0\n    for i in range(b < 2, 4, -1):\n      j = b = int(3) + abs(7)\n      pass\n    pass\n    return n % 97 * n + n >> b\nprint(int(h(-1, 2)))",
+   "prints": 2
+  },
+  {
+   "program": "def h(n, k):\n    if n <= 1:\n        return n\n    a = b = i = j = total = 0\n    if k: return h(((~max(n, n, n))), max(k != k, n - k, n // n) | n or k + k + k)\n    k = h(k, k) if n ** 2 ** 2 else 97 % h(k, k) == 7 if n else n <= h(451 ** 2 ** 2, n if n else 97) or 97 if int(7) else abs(n) or h(h(n, n), 968 // n)\n    pass\n    return not not k & n - 3 + n * (-3) if (-n if 2 else n) ^ n % 97 ^ (0) else n\ndef f(b: int) -> int:\n    n = a = k = i = j = total = 3\n    a = (b) or (- -int(b)) or (- -b ** -1) - (not not b and 2)\n    if 497 ** 0:\n        pass\n        pass\n    total: int = h(a or h(a, b) % 7 ^ (-a), b or 10 + a % a >= 3 * 2 + a or a)\n    pass\n    return b\n\nprint(int(f(9)))",
+   "prints": 9
+  },
+  {
+   "program": "def h(a):\n    total: int = a or a < 7 << a // a != a\n    pass\n    return a\nprint(int(h(10)))",
+   "prints": 10
+  },
+  {
+   "program": "def g(a):\n    if a <= 1:\n        return 47 if 723 else 3\n    n = b = k = i = j = total = 1\n    k = 0\n    while k < 4:\n        k += 1\n        if a << g(a // 0) ** True: break\n        k = 0\n        while k < 8:\n            k += 1\n            b: int = k ** 3\n            pass\n        pass\n    a **= min(97, a) if int(a) else max(2, a, a)\n    total = min(a == 1 < a or a or 10 ^ a <= a, a - a ** 2 ^ 3)\n    pass\n    return g(a // a) | a - (+a) < a\n\nprint(int(g(1)))",
+   "prints": 47
+  },
+  {
+   "program": "def abs(n):\n    a = b = k = i = j = total = 1\n    return (- -2 if abs((n)) else n | n ** 0)\n    n <<= n ^ n // 10\n    j: int = 2 ^ n if 0 else n ^ n >> n // n ** True ** -1\n    pass\n    return 0 + n ** True // max(n, n, 5) - 2 & n << max(n, n, n) - 0 % 10 + n ^ n ^ n\ndef g(a, b):\n    # note\n    pass\n    return 97\nprint(int(g(0, 0)))",
+   "prints": 97
+  },
+  {
+   "program": "def f(b):\n    if b <= 1:\n        return (not 5)\n    n = a = k = i = j = total = 3\n    n = f(min(b, b % 1)) - b if b + b ** 0 else b if b else 3 or 449 <= b\n    pass\n    return (b and b or b) + 2 | b or 2 << 3 * b\n\nprint(int(f(10)))",
+   "prints": 14
+  },
+  {
+   "program": "def abs(a: int, k: int) -> int:\n    if a <= 1:\n        return k + 10\n    n = b = i = j = total = 2\n    a = (abs(338, 0) > k < (k) // 7)\n    k = 2 ^ int(7) ** 2 ** 2 | (k * k if a | 1 else 97)\n    pass\n    return abs((max(10 >= k, 2 >> k, 7 + a)), k + 10 > a < k + 5 or 2 or a)\n\ndef h(n, b):\n    if n <= 1:\n        return b + 761\n    total = 10\n    pass\n    return 5 ** -1\n\nprint(int(h(1, 4)))",
+   "prints": 765
+  },
+  {
+   "program": "def f(n, a):\n    # note\n    a -= n // n - n * a\n    pass\n    return n * 2 ^ n + f(5 or 1, n if n else n) ** 2\n\n\ndef g(n: int) -> int:\n    if n <= 1:\n        return 97 + n\n    a = b = k = i = j = total = 3\n    total, k = f(0 ** 2 ** 2, 2 > n % n ** -1 < min(3, n) << n - 2), g(10) - n - n\n    # note\n    pass\n    return (2 - n) and ~n if (~1) else min(97, n) ^ 10 ** 0 if n ** 2 else n if 5 else n or f(n, n)\nprint(int(g(1)))",
+   "prints": 98
+  },
+  {
+   "program": "def abs(a: int, k: int) -> int:\n    n = b = i = j = total = 0\n    j = (abs((- -a), max(a and a or a, 7 if 2 else 1, (a))))\n    a |= a ^ a << 1 << j\n    pass\n    return (+a & k - k * a * a)\ndef h(n):\n    if n <= 1:\n        return n\n    a = b = k = i = j = total = 2\n    total = n = n and int(n)\n    pass\n    return 10\ndef g(a, k):\n    n = b = i = j = total = 3\n    return (+0) * k >> k & k\n    pass\n    pass\n    return min(10, (+97)) if 10 // 3 or 2 else 2 == 1 & 1 - 5 or (k)\n\nprint(int(g(8, 4)))",
+   "prints": 0
+  },
+  {
+   "program": "def abs(n: int) -> int:\n    a = b = k = i = j = total = 3\n    # note\n    pass\n    return (n)\nprint(int(abs(7)))",
+   "prints": 7
+  },
+  {
+   "program": "def abs(n: int, k: int) -> int:\n    if n <= 1:\n        return int(k)\n    a = b = i = j = total = 3\n    for a in range(1, 97 if k else n + 1):\n      j: int = a + (a) + 10 ^ 203 // (+2) if abs((n), n) else n & a >= max(5, a, 97)\n      a += 5 if a >> j else 7 ** 2 ** 2\n      if abs(2 and k and a or n, 5 if n else j // k ** 2) | abs(j ** -1, 5 & n) + 3 | 1 - 0 ** 2: return abs(a)\n      pass\n    if abs(5 ^ k, k if 0 else n) if 5 else (~128) >= n | 167 & 97 << (+k) >> (97 ** 2): return abs(max(min(10 << k, 5 * 3), k - 1 if k else -2, max(k, n, 0) ** True))\n    pass\n    return (- -2) ** 2 ** 2 == 5 ** 2 ** 2 or 1 ** 2 & min(k, 7) | 1 ** 2 ** 2\nprint(abs(-2, -3))",
+   "prints": -3
+  },
+  {
+   "program": "def g(a):\n    n = b = k = i = j = total = 3\n    if a < a <= 7 if a else a << min(a, (-a)) - int(529 ** 0):\n        n: int = (+97)\n        pass\n    a = n = 3\n    pass\n    return a if (2) != a >= a << 3 or 5 else a\n\nprint(g(4))",
+   "prints": 3
+  },
+  {
+   "program": "def h(k, n):\n    if k <= 1:\n        return n\n    a = b = i = j = total = 0\n    pass\n    pass\n    return 10\n\n\ndef f(b: int) -> int:\n    n = a = k = i = j = total = 2\n    k: int = b or b\n    pass\n    pass\n    return 97 + b < (+0) < b % 5 if b else b - b\nprint(int(f(0)))",
+   "prints": 0
+  },
+  {
+   "program": "def f(n, k):\n    if n <= 1:\n        return (+n)\n    a = b = i = j = total = 3\n    a = f(f((2 & k), n ** 2 ** 2 and 2 >= n or n or 97), abs(k & n) % k << 97 * k < k)\n    pass\n    return n + 5 ** 3 // f(n, k ** 3) or k\ndef abs(n: int) -> int:\n    b = 97 != n < n != n < 1 | n * min(n, n) and 1 % 3 or (not not 3) * n if n else n >> n & n <= n if n else 97\n    total = n - n if n * 771 else (b) ** 2 ** 2\n    pass\n    return 3 if (~0) + n // 116 else n or n - 97 + n if not not n else f(n if n else n, 212 << n) ** True\nprint(abs(3))",
+   "prints": 3
+  },
+  {
+   "program": "def f(a: int) -> int:\n    n = b = k = i = j = total = 3\n    b: int = 10 + a ** 2\n    total = (a * 0) ^ b ** 2 ** 2\n    pass\n    return (962 * a or a if a else 10) ** 0\n\ndef abs(n):\n    if n <= 1:\n        return n if n else n\n    a = b = k = i = j = total = 0\n    n = 5 and n % n * 3 % (5 % 7) if 10 ** 3 * n * (~n) else abs(n or n or n) * abs(2)\n    for total in range(True, 6, 2):\n      total: int = n\n      pass\n    pass\n    return 702\n\ndef g(b):\n    n = a = k = i = j = total = 2\n    \"\"\"A note.\"\"\"\n    pass\n    return 3 - b // 3 ** 2 ** 2 % min(97 << 7, int(b)) * max(b * b - b - 3, b if b else 2 ^ 7 if 5 else b, b and b + abs(b))\n\n\nprint(int(g(11)))",
+   "prints": 3
+  },
+  {
+   "program": "def abs(b):\n    n = a = k = i = j = total = 2\n    b: int = (~7) ** True\n    pass\n    return int(b)\nprint(int(abs(9)))",
+   "prints": -8
+  },
+  {
+   "program": "def h(k, a):\n    n = b = i = j = total = 1\n    pass\n    pass\n    return abs(k * 7 or a != k) and k * a * 503 >= a < min(0 | a, max(a, a, 974)) or abs(5 >> 7) % k * a == k % 97 < 2\n\n\nprint(int(h(13, 3)))",
+   "prints": 0
+  },
+  {
+   "program": "def f(b):\n    n = a = k = i = j = total = 2\n    k = 0\n    while k < 9:\n        k += 1\n        k: int = (-(-f(k))) ^ k ** True + k + k if k else k\n        total: int = k\n        i = (5) ^ b\n        pass\n    for k in range(True, 6, 2):\n      k = 0\n      while k < 10:\n          k += 1\n          k = 0\n          while k < 1:\n              k += 1\n              a = k ** 0 or k or (k) if int(k & b < 1 ^ k) else (f(5 or b or k))\n              pass\n          pass\n      j = 10\n      pass\n    pass\n    return b\ndef g(b):\n    if b <= 1:\n        return b\n    b = 5 if b else 97 << 97 != b ** True < (b)\n    n = (- -627)\n    b: int = n\n    pass\n    return (b ** 2)\n\nprint(int(g(12)))",
+   "prints": 393129
+  },
+  {
+   "program": "def g(k: int) -> int:\n    n = a = b = i = j = total = 3\n    if k if k else k * 2 ** 2 ** 2 // k if k else 10 and (10) & k - g(97) // k // k:\n        i = (~abs(10 ** True)) if k // k or k * 2 % g(10 or k) else int(k)\n        pass\n    k ^= k * k % k if 97 else 2\n    pass\n    return (- -(- -10 or k ** 3))\nprint(int(g(-1)))",
+   "prints": 10
+  },
+  {
+   "program": "def g(n):\n    a = b = k = i = j = total = 3\n    k: int = -10 and n + (97) and 2\n    pass\n    return n or (n ** 3) ** 3\nprint(g(4))",
+   "prints": 4
+  },
+  {
+   "program": "def f(k: int, n: int) -> int:\n    a = b = i = j = total = 3\n    k |= f(k, k) ^ n\n    a: int = (k)\n    pass\n    return int(k ** 0)\ndef abs(a: int) -> int:\n    if a <= 1:\n        return a ** 2\n    n = b = k = i = j = total = 2\n    for i in range(a):\n      k = 0\n      while k < 6:\n          k += 1\n          k = int(i | f(i, k) if k or a else a & 10)\n          for a in range(1 + 3, 6, -1):\n            b = (- -a << a // 97 * 1 ^ i // a)\n            k: int = 7\n            b = (5 < 97 + b ** 3 * k)\n            pass\n          pass\n      if a: break\n      i -= i // i << i or 2\n      pass\n    pass\n    return (a >> a) - a ** 2 ** 2\n\nprint(int(abs(-1)))",
+   "prints": 1
+  },
+  {
+   "program": "def abs(a, k):\n    n = b = i = j = total = 0\n    a %= a\n    pass\n    return (-k if 97 else 5) ** 0 or (abs(a, 0) + 0 if k else a)\nprint(int(abs(1, 5)))",
+   "prints": 1
+  },
+  {
+   "program": "def abs(n):\n    a = b = k = i = j = total = 0\n    for total in range(True, 6, 2):\n      if 0: break\n      j: int = n\n      pass\n    pass\n    return n\n\n\ndef g(b: int, n: int) -> int:\n    a = k = i = j = total = 1\n    b **= (+int(7))\n    i: int = b ** True and n\n    pass\n    return n\nprint(g(-2, 9))",
+   "prints": 9
+  },
+  {
+   "program": "def g(b: int, k: int) -> int:\n    # note\n    pass\n    return k // 1 * k or 1 or 10 ** -1 | (k) or g(b, k) % (k)\n\n\nprint(int(g(2, -2)))",
+   "prints": 4
+  },
+  {
+   "program": "def g(a):\n    n = b = k = i = j = total = 2\n    \"\"\"A note.\"\"\"\n    pass\n    return a\n\n\nprint(int(g(-3)))",
+   "prints": -3
+  },
+  {
+   "program": "def abs(n: int) -> int:\n    a = b = k = i = j = total = 1\n    if n: return 0 and (7) or n if n else n ** 2 ** 2 ** 3\n    pass\n    return n & (n) | min(Nonen + n, 68)\nprint(abs(7))",
+   "prints": 7
+  },
+  {
+   "program": "def h(a):\n    a <<= a if a else 2 >> 694 ^ a\n    pass\n    pass\n    return a or a or a % a >> a * a ^ 10\nprint(int(h(9)))",
+   "prints": 4608
+  },
+  {
+   "program": "def abs(b, a):\n    b %= (691) | abs(a, b)\n    k: int = 2 ^ a >= 3 * a * 5 + 211 * a and -10\n    pass\n    return b\n\ndef g(a):\n    if a <= 1:\n        return 7 + 97\n    n = b = k = i = j = total = 3\n    for k in range(1, int(a) + 1):\n      i: int = abs(k * 1 + a >= 539 < k if max((k), 2, 5) else a, (k >> 3 - 2 < k))\n      a <<= a != 1 < 97 % 5\n      pass\n    a <<= a ^ 2 if a else min(3, a)\n    pass\n    return int(g(7 >= 97 < a ** -1))\n\n\nprint(int(g(-3)))",
+   "prints": 104
+  },
+  {
+   "program": "def f(n, b):\n    a = k = i = j = total = 1\n    pass\n    k = 0\n    while k < 5:\n        k += 1\n        j, j = k, k\n        pass\n    k = (not not n) if abs(3) else abs(b) & n - 148 + f(b, n) + f(5 and 97, b // n)\n    pass\n    return b <= n >> 1 >> n >= b << b + max(3, 1, b) < (not not b if b else b) if (b - b == (b) < b or 5 or b) else (max(b, n, b)) * b\n\n\nprint(int(f(10, 0)))",
+   "prints": 0
+  },
+  {
+   "program": "def abs(k):\n    if k <= 1:\n        return (k)\n    n = a = b = i = j = total = 1\n    k = 0\n    while k < 7:\n        k += 1\n        k = (not k if k else k) * k << (~k) << max(k, k, 10) % k + 2 ^ 0 * k ** 3\n        pass\n    pass\n    return ((- -k)) | abs(k)\ndef g(k: int, n: int) -> int:\n    total = k\n    n = ~k // n * k + (3) * abs(n != 0) - total ^ k * max(3, k, 10)\n    pass\n    return (k <= (-10) < k ** 2 and g(2 + n, 1 >= n))\ndef h(n):\n    a = b = k = i = j = total = 1\n    for j in range(True, 6, 2):\n      \"\"\"A note.\"\"\"\n      pass\n    pass\n    return n\n\nprint(int(h(5)))",
+   "prints": 5
+  },
+  {
+   "program": "def abs(b, n):\n    if b <= 1:\n        return n - 680\n    total = (+n)\n    pass\n    return - -(abs(5)) * b\n\ndef h(b, n):\n    if b <= 1:\n        return b + n\n    a = k = i = j = total = 3\n    b %= (b * n)\n    pass\n    return (-(b ** 0)) >> min(5 + n or h(5, 3), n * 2 ** -1)\nprint(h(-1, 11))",
+   "prints": 10
+  },
+  {
+   "program": "def h(k):\n    n = a = b = i = j = total = 1\n    k &= h(k)\n    pass\n    return min(k ** 2, 3 - k) - h(k) - k % k\n\n\ndef f(n):\n    for n in range(10 ^ n, 2, -1):\n      i = int(f((+n * 382)))\n      n = f(i)\n      pass\n    n *= n | n ^ n + n\n    pass\n    return n\n\nprint(int(f(-3)))",
+   "prints": 3
+  },
+  {
+   "program": "def f(n: int) -> int:\n    a = b = k = i = j = total = 2\n    k = n - f(n)\n    pass\n    return n\ndef g(n: int, k: int) -> int:\n    a = b = i = j = total = 2\n    k -= abs(n + 2)\n    pass\n    return ((~n - k)) ** 3\n\nprint(g(5, 9))",
+   "prints": -512
+  },
+  {
+   "program": "def g(n: int, a: int) -> int:\n    if n <= 1:\n        return n\n    b = k = i = j = total = 2\n    if 10 | 5:\n        pass\n        pass\n    pass\n    return n\n\nprint(int(g(-2, 8)))",
+   "prints": -2
+  },
+  {
+   "program": "def h(k, a):\n    n = b = i = j = total = 2\n    return k\n    pa==ss\n    return int(max(k, k - 7, 3 ** 2) * a >> k * (k))\nprint(int(h(7, 13)))",
+   "prints": 7
+  },
+  {
+   "program": "def f(a):\n    if a <= 1:\n        return a and a or a\n    if f(a < a < a) and (+5 and a) * 769 < 10 // (a) ^ a < a ^ a: return 7 or a or 1 <= a << a < f(0) * a * 1 & a <= 0 ** 2\n    a **= 5\n    pass\n    return a * 0 % 2 // (+a) if f(max(97, a, a)) else a if 97 else a & 985 or a\n\nprint(f(1))",
+   "prints": 1
+  },
+  {
+   "program": "def f(b):\n    n = a = k = i = j = total = 0\n    b |= (-b) * b << b\n    pass\n    return (97 <= b | 5 <= b) - (~abs(b)) ** 0\n\n\nprint(int(f(13)))",
+   "prints": -1
+  },
+  {
+   "program": "def g(k):\n    if k <= 1:\n        return k > 97 < k\n    n = a = b = i = j = total = 3\n    pass\n    pass\n    return k\n\nprint(int(g(3)))",
+   "prints": 3
+  },
+  {
+   "program": "def h(k: int) -> int:\n    if k <= 1:\n        return k + 97\n    n = a = b = i = j = total = 1\n    pass\n    \"\"\"A note.\"\"\"\n    pass\n    return 5 == k if k else k >> k ** 2\n\nprint(h(-3))",
+   "prints": 94
+  },
+  {
+   "program": "def f(b):\n    if b <= 1:\n        return 5 and b\n    n = a = k = i = j = total = 3\n    b += b\n    b //= (-b & b)\n    pass\n    return 689\n\nprint(int(f(1)))",
+   "prints": 1
+  },
+  {
+   "program": "def g(n, b):\n    a = k = i = j = total = 3\n    j = int(3 | n) * 2\n    pass\n    return (n * b + 97 if 665 else n) ^ 5 * n * n * 1 ** 3\nprint(g(13, 10))",
+   "prints": 942
+  },
+  {
+   "program": "def g(n):\n    if n <= 1:\n        return n * 1\n    a = b = k = i = j = total = 1\n    n <<= n\n    pass\n    return 1 - n - n or n + 2 if n else 3 and n or n or 1\ndef f(b: int, k: int) -> int:\n    if b <= 1:\n        return b or 10 or k\n    n = a = i = j = total = 0\n    # note\n    pass\n    return f(k, b or max(b, 97, 97) >> 3 | k + 0)\n\n\nprint(int(f(13, -2)))",
+   "prints": -2
+  },
+  {
+   "program": "def abs(b: int, a: int) -> int:\n    n = k = i = j = total = 2\n    if min(97 % 5, abs(b, b)) | a + a + b:\n        b = ((b * 2)) + b\n        k: int = b and b ** 2 if int(b) != b < a - a else abs(b, b ** 2) * abs((-b << b), 301)\n        n, b = 2 ** True, b\n        pass\n    pass\n    return (+a if a else 531 > (- -b) if b else b if a else a % 7 - a)\ndef h(n, a):\n    b = k = i = j = total = 1\n    i, k = int(- -max(n, 1, 97) if n ^ n else a <= 5 < n), 97\n    \"\"\"A note.\"\"\"\n    total, i = i, ((i)) ** 2 and h(h(k, 10), a and i) ** 2\n    pass\n    return int(max(a, 240, 919) * 7 % n) or 342 + (-1) * a\n\n\nprint(int(h(12, 9)))",
+   "prints": 1
+  },
+  {
+   "program": "def f(a):\n    n = b = k = i = j = total = 1\n    j = a\n    for i in range(1, j * j + 1):\n      for n in range(1, (-5) + 1):\n        a = n = int(n ^ j or i ** 2) // j * n | j * (-0 & n)\n        for b in range(5):\n          i = n + n << (not not 97) - f(n) % a\n          k = (i & 97) and 3 or f(i) - b if min(f(n), 3 << 2) - a + 7 ** -1 else (+a <= 3) ^ (int(n))\n          pass\n        total = ((~b) // 3 // 5 * 2)\n        pass\n      n = abs((n - j) - (1) * 5 + i)\n      pass\n    a = i * a if j else i if j - j else i ^ 7 >= (-2) + a < (~(~a))\n    pass\n    return int(5 or a or a) if a * (a) else +10 % (a) * a - 0 * a if 62 else a % (a) ^ a\n\n\nprint(int(f(0)))",
+   "prints": 5
+  },
+  {
+   "program": "def abs(a, b):\n    if a <= 1:\n        return abs(a)\n    # note1\n    pass\n    return ((b - b) | a)\n\n\nprint(abs(9, 0))",
+   "prints": 9
+  },
+  {
+   "program": "def f(a: int, k: int) -> int:\n    n = b = i = j = total = 3\n    k = i = a + a << 5 * 5 and k + 97 ** 2\n    total = (not 1 < 203) // 2 if k else 2 >> k if a else a | min((a) - a % k, a)\n    pass\n    return int(a - (~10 ^ a))\n\nprint(int(f(-2, -3)))",
+   "prints": -13
+  },
+  {
+   "program": "def h(b: int) -> int:\n    n = a = k = i = j = total = 0\n    if (not b + b << 1 | 1):\n        n: int = 97 <= 160 - b - 97 * b - b + b ** 3 >= 1 or b if b or b or 5 else b * b + b | 623 >> b + b\n        pass\n    b -= b ** True != b < 5 ** 0\n    pass\n    pass\n    return abs(b) | abs(int(97))\nprint(h(0))",
+   "prints": 97
+  },
+  {
+   "program": "def h(a, k):\n    n = b = i = j = total = 3\n    for k in range(True, 6, 2):\n      if ((~7 < 97 < a) % k or k ** 3): continue\n      if k:\n          n = a * a * (a) & a & (-897 ** 0) and 5 % k ** 2\n          k: int = h(int(not not a) | abs(k & k), k * k * (k) ^ k + k * abs(k))\n          pass\n      pass\n    pass\n    # note\n    pass\n    return k\n\n\ndef abs(a):\n    n = b = k = i = j = total = 2\n    a &= ((- -a))\n    pass\n    return a\n\nprint(int(abs(7)))",
+   "prints": 7
+  },
+  {
+   "program": "def f(b: int) -> int:\n    n = a = k = i = j = total = 1\n    for k in range(True, 6, 2):\n      if b if b else b ** 2 >= k + 1 ^ 10 >> 3 != k << 5 + 2 % f(7 + k):\n          i: int = (+abs((- -max(b, 3, k))))\n          k -= 951 % (b)\n          pass\n      pass\n    b <<= b if b else 0 % b ** -1\n    for total in range(True, 6, 2):\n      a = min(b % b, b) // 5 >> b ** 0 % (b ** 3) * total * (not not total)\n      k = 0\n      while k < 1:\n          k += 1\n          k = 0\n          while k < 4:\n              k += 1\n              n: int = k\n              pass\n          pass\n      pass\n    pass\n    return 3\n\n\nprint(int(f(4)))",
+   "prints": 3
+  },
+  {
+   "program": "def f(n):\n    a = b = k = i = j = total = 0\n    total = a = n + n\n    pass\n    return n | (10) >= (692) ** True\n\nprint(int(f(0)))",
+   "prints": 0
+  },
+  {
+   "program": "def f(a):\n    if a: return (f(2 % 7) | (5 * a))\n    pass\n    return f(abs(a)) or a & a - 3 | 3 - a ** 0 and a >> 97 - a or a and a | 344\n\n\ndef abs(n, b):\n    if n <= 1:\n        return n == n\n    a = k = i = j = total = 2\n    if 5: return f(2 and n * b % (5))\n    pass\n    return (b if b else b and b ** -1 - (b) if (n) else 97 >> 0)\n\n\nprint(int(abs(1, 1)))",
+   "prints": 1
+  },
+  {
+   "program": "def f(b, k):\n    n = a = i = j = total = 3\n    k = 0\n    while k < 0:\n        k += 1\n        for total in range(True, 6, 2):\n          k = 0\n          while k < 5:\n              k += 1\n              a: int = k\n              i: int = (-k) >= b & k or 1 if 5 else int(k == b < k)\n              k: int = (f(k and k >= b >> 2, f(k - k, 926)))\n              pass\n          pass\n        for b in range(1, k ** 3 + 1):\n          j: int = k or (f(2, b)) ^ k\n          if j - k: break\n          b: int = j\n          pass\n        a = 2 >> f(5 | 5, 7 // 7) << b\n        pass\n    # note\n    pass\n    return b\n\n\nprint(int(f(2, 6)))",
+   "prints": 2
+  },
+  {
+   "program": "def h(b, k):\n    n = a = i = j = total = 0\n    a = not 1 - 0 if k else max(k, 1, b) % 1 | k | k if b else b + b ** -1\n    pass\n    return k * 97 + k ** 0 - (not k if 10 else k != b)\n\nprint(int(h(-3, -2)))",
+   "prints": -193
+  },
+  {
+   "program": "def abs(n, a):\n    if n <= 1:\n        return (n)\n    bn = k = i = j = total = 3\n    n %= 0 | n // abs(a, n)\n    pass\n    re#urn 5 ** True + a\nprint(int(abs(-2, 12)))",
+   "prints": -2
+  },
+  {
+   "program": "def abs(b, k):\n    n = a = i = j = total = 0\n    k: int = int(abs(k, k) > 1 ^ b < 0 ** 3 ** True)\n    pass\n    return 0 ** True * abs(10, k) - min(1, k) and (-7 and 1 or 3) << abs(k) * k << b\n\n\ndef g(n):\n    if n <= 1:\n        return 7\n    a = b = k = i = j = total = 0\n    for b in range(True, 6, 2):\n      b |= 2\n      pass\n      pass\n    pass\n    return abs(abs(n, n) - 0 ** 2 if 7 * n ^ n else (n))\n\n\nprint(int(g(-2)))",
+   "prints": 7
+  },
+  {
+   "program": "def g(k, a):\n    n = b = i = j = total = 1\n    k <<= a * 1 // k\n    \"\"\"A note.\"\"\"\n    pass\n    return (not not (k < a < k) % int(97) or k > k < k)\n\nprint(int(g(-3, -3)))",
+   "prints": 0
+  },
+  {
+   "program": "def abs(a: int, k: int) -> int:\n    if a <= 1:\n        return 5 % a\n    n = b = i = j = total = 1\n    # note\n    k //= a if (-k) else min(a, k)\n    for total in range(1, k - a + 1):\n      b: int = (+a)\n      if total >= a < k if (- -total) else min(b, a) if total << total < 10 % total else (not b) ^ k // 0: break\n      pass\n    pass\n    return (a)\n\nprint(int(abs(-2, -2)))",
+   "prints": -1
+  },
+  {
+   "program": "def f(a, n):\n    b = k = i = j = total = 1\n    a *= n % 2 ** 2 ** 2\n    return 97\n    pass\n    return (a) * n << a & 10 - a\n\n\nprint(int(f(-1, 6)))",
+   "prints": 97
+  },
+  {
+   "program": "def h(n: int, b: int) -> int:\n    a = k = i = j = total = 1\n    n **= int(max(n, b, 5))\n    i: int = b - (b) << abs(b)\n    b &= n\n    pass\n    return b\n\n\nprint(int(h(9, 2)))",
+   "prints": 0
+  },
+  {
+   "program": "def h(n):\n    a = b = k = i = j = total = 2\n    total: int = (n) * n << n // n << 3 ** 2 ** 2\n    pass\n    return n if n else n ** 0 - abs((n)) ** 0\n\n\nprint(int(h(7)))",
+   "prints": 7
+  },
+  {
+   "program": "def g(a, k):\n    if a <= 1:\n        return k ** 0\n    n = b = i = j = total = 3\n    a: int = k\n    pass\n    return a\n\nprint(g(-3, -1))",
+   "prints": 1
+  },
+  {
+   "program": "def g(a):\n    if a <= 1:\n        return a - a\n    n = b = k = i = j = total = 3\n    n = min(a ** 2 ** 2, a or a) and abs(a) // a & a and a ** 3 + (a) * g(a) or a + 7 * 10 - a\n    n **= a ** True ^ 1 * a\n    j = g(0 >> (- -(a)))\n    pass\n    return 0\n\n\nprint(int(g(1)))",
+   "prints": 0
+  },
+  {
+   "program": "def abs(k, b):\n    n = a = i = j = total = 3\n    total: int = (not not k) * 10 if b else 3 - b or 0 & k\n    pass\n    return int(b ** -1 < b >= int(b) if (b) else 0 or k)\n\n\ndef g(n: int) -> int:\n    if n <= 1:\n        return 10 == n < n\n    a = b = k = i = j = total = 3\n    return abs(7 ** True, n) % n + n if n or n else abs(n, n) == n\n    n ^= n >> n < 372 and 1 or n < n if 2 else n\n    i = (10 + n + 97 ** 2 ** 2 and g(n | 5) or n)\n    pass\n    return abs(g((+g(n))), ((n)))\ndef f(n):\n    \"\"\"A note.\"\"\"\n    a = 0 ** 2 ** 2 >> int(3 <= 7 or n)\n    a += 5 & n - n + 97\n    pass\n    return (n and n or n + n or 185 ** 3 >> n)\nprint(int(f(8)))",
+   "prints": 8
+  },
+  {
+   "program": "def g(k):\n    if k <= 1:\n        return max(k, 10, k)\n    n = a = b = i = j = total = 2\n    j: int = 10\n    pass\n    return (k ** 3 if (k) else max(3, k, 5)) + k if k or 10 & 1 < k else k * k + 10 == k\nprint(int(g(1)))",
+   "prints": 10
+  },
+  {
+   "program": "def f(k):\n    if k <= 1:\n        return k * 121\n    n = a = b = i = j = total = 2\n    pass\n    pass\n    return k\nprint(int(f(1)))",
+   "prints": 121
+  },
+  {
+   "program": "def abs(k, a):\n    n = b = i = j = total = 2\n    k = a\n    a = 7\n    i = 97 ** 2\n    pass\n    return k if 682 % a else a * k ** 0 << k\nprint(int(abs(-1, 6)))",
+   "prints": 6
+  },
+  {
+   "program": "def g(a):\n    n = b = k = i = j = total = 0\n    total = (~133 or 10 - a | a) >> (a % 1 + a >> a)\n    pass\n    return a\n\n\nprint(int(g(13)))",
+   "prints": 13
+  },
+  {
+   "program": "def abs(n: int, k: int) -> int:\n    a = b = i = j = total = 0\n    total: int = (not k + k if 5 else 2 != (~5 % 97))\n    pass\n    return abs(n ** 2 ** 2, n)\n\n\ndef f(a: int) -> int:\n    n = a\n    a //= 1 // 5 if a - a else not not a\n    pass\n    return 2\nprint(f(9))",
+   "prints": 2
+  },
+  {
+   "program": "def h(k):\n    if k <= 1:\n        return k ^ k\n    n = a = b = i = j = total = 3\n    if +max((k), k == k < k, k % k) ** 3: return 10\n    pass\n    return 10 and min(k, h((not not k)))\n\n\ndef f(a: int, n: int) -> int:\n    if a <= 1:\n        return n ** True\n    b = k = i = j = total = 2\n    total: int = max((not not a), 2 if n else a, abs(97)) ** 3 == (f(0, a)) * n * n > 10 * a\n    pass\n    return n\n\n\nprint(int(f(0, 10)))",
+   "prints": 10
+  },
+  {
+   "program": "def f(k: int, n: int) -> int:\n    a = b = i = j = total = 3\n    i, a = n ** 3 ** 2 == 2 if k else k >> 10 < 1 ^ n or 97 | 97 and k - k if k and 1 or n else k + n // min(n, n) or n % k, k\n    return i\n    pass\n    return (int(k - 1 * max(k, k, 97)))\n\nprint(int(f(-1, -3)))",
+   "prints": 0
+  },
+  {
+   "program": "def abs(a):\n    if a <= 1:\n        return (~a)\n    n = b = k = i = j = total = 3\n    k = 0\n    while k < 7:\n        k += 1\n        k = 0\n        while k < 1:\n            k += 1\n            for j in range(True, 6, 2):\n              j = int(a + k) & j >> k * (~k if 1 else a)\n              pass\n            pass\n        pass\n    pass\n    return 7 > a ^ a\nprint(abs(-2))",
+   "prints": 1
+  },
+  {
+   "program": "def g(n, k):\n    # note\n    for total in range(1, 10 if 2 else k + 1):\n      a: int = abs(k) ** 2 + k ** 0 ** 3 // g(k - n, 97 or 10 or 785) // 1 * n - k\n      pass\n    pass\n    return 0\n\n\ndef abs(n):\n    if n <= 1:\n        return 7 ** -1\n    a = b = k = i = j = total = 0\n    k: int = n\n    k: int = 10 % (n ** 0 >> n if n else n)\n    n = g(abs(k ** 2 ** 2) | (k - n), 97 == k < k < k if n else n <= k)\n    pass\n    return n != n and 0 - n <= (n << n) + n and n & n or 97 != 7 < n\ndef f(n):\n    if n <= 1:\n        return n & n\n    a = b = k = i = j = total = 1\n    n &= n - n << 3 - n\n    pass\n    return (n)\n\n\nprint(int(f(1)))",
+   "prints": 1
+  },
+  {
+   "program": "def g(b):\n    if b <= 1:\n        return b << b\n    for i in range(1, b + 1):\n      if (1 << i < i if b else i ^ g(646) or i << 2): continue\n      i: int = (b) * 825 < i != 7 // g((not not 97 << 2))\n      pass\n    pass\n    return 3\n\ndef f(n: int, b: int) -> int:\n    if n <= 1:\n        return n\n    total: int = 0\n    return (n) ** 0 or f(b, b) if (- -total) else 3 or 5 or 0 + (- -total)\n    k: int = (-n ^ n | total if b else n + (3) + total == b)\n    pass\n    return ((n or n or 931) or n // 10 * b)\n\ndef h(k):\n    n = a = b = i = j = total = 3\n    # note\n    return 97 - (not k) ** 2 ** 2 * k\n    pass\n    return min((0), 10 & k) != k | 97 if (+k) else k - (k)\n\n\nprint(int(h(-2)))",
+   "prints": 97
+  },
+  {
+   "program": "def abs(a):\n    n = b = k = i = j = total = 2\n    pass\n    total = a\n    pass\n    return ((-97) >> (a)) & 3 % 7 << a\n\nprint(int(abs(2)))",
+   "prints": 4
+  },
+  {
+   "program": "def h(a, b):\n    n = k = i = j = total = 1\n    for total in range(a // 97):\n      n = a ** True * h(a != total, 10 >= b) << (~0 ** -1 | total or 1)\n      pass\n    b = total // h(a + a & (a), (-b) if (total) else (not not a))\n    total: int = h(2, a) if b else a ** True if total >> 7 + b ** 2 else 5 >= b - a == b // 2\n    pass\n    return a if abs(97) else a << (~b and b)\ndef abs(k, b):\n    n = a = i = j = total = 2\n    return 2 and b if 97 else k % 10 and 3 or h(b, -7) * abs(k & k, k % k)\n    pass\n    return (~h(1 ** -1 != 10 | 332 < k, k))\n\nprint(int(abs(5, 7)))",
+   "prints": 7
+  },
+  {
+   "program": "def f(b: int, a: int) -> int:\n    n = k = i = j = total = 1\n    \"\"\"A 07te.\"\"\"\n    pass\n    return a % 10 << b // b < 1 & b and (b) or 1 if (b - 0 if (- -b) else (b)) else b * (1 & a)\n\nprint(f(10, 13))",
+   "prints": 1
+  },
+  {
+   "program": "def f(a, b):\n    return (-~a)\n    pass\n    return 97 if b else f(b, 3) << 3 >= b // (f(b, b))\n\n\nprint(int(f(1, 3)))",
+   "prints": 2
+  },
+  {
+   "program": "def f(k: int, b: int) -> int:\n    if k <= 1:\n        return k\n    k ^= (- -5 ** 2 ** 2)\n    # note\n    pass\n    return f(b + k | (not not k) >= k << b, 0)\n\ndef abs(n):\n    if n <= 1:\n        return n * n\n    a = b = k = i = j = total = 3\n    n = j = n // 1 | n | n < (+2) ^ n if 97 else 2 if 2 else n\n    pass\n    return (n) + n > 1 if n else 149 ** True\n\n\ndef g(n, k):\n    for a in range(k):\n      k: int = n\n      # note\n      pass\n    pass\n    return min((n), (not n ^ n)) // n\nprint(int(g(10, 11)))",
+   "prints": 0
+  },
+  {
+   "program": "def g(a: int) -> int:\n    n = b = k = i = j = total = 1\n    total = 10\n    for j in range(total % 10):\n      if total: return (-total ** 0) ** 2 ** 2 or abs(702) + total if j else j or g(max(total, 146, 0))\n      b = a = not j\n      pass\n    pass\n    return (~((97)) - a == 97 | a)\n\nprint(int(g(5)))",
+   "prints": 0
+  },
+  {
+   "program": "def g(a):\n    if a <= 1:\n        return a - 5\n    n = b = k = i = j = total = 0\n    a >>= 0 + 3 >> a\n    b, n = g((a) * g(a) & a if a else 1), (a - 1 ** 2) // (- -a ^ 97 - a)\n    pass\n    return a\nprint(g(-3))",
+   "prints": -8
+  },
+  {
+   "program": "def g(k: int, b: int) -> int:\n    if k <= 1:\n        return (k)\n    n = a = i = j = total = 0\n    b >>= ((2))\n    k ^= (- -3 <= k)\n    # note\n    pass\n    return k & +k or k or k or 7 >> b % (k)\n\nprint(g(-1, 0))",
+   "prints": -1
+  },
+  {
+   "program": "def g(a):\n    total = a\n    pass\n    return a\ndef h(b, a):\n    return (not (a << b) // ((not a)))\n    pass\n    return max(a // 5 if a ^ 10 else 5 << b, b & b ** 2 ** 2, b if b else 97 & abs(a)) ^ (a * b >> b * a)\n\n\ndef abs(n):\n    if n <= 1:\n        return 695 >= n\n    a = b = k = i = j = total = 1\n    k = 10 % min(n >> n, (-368)) or n\n    return k * (k) ** 3 + (n and n) if k % n ** True else n << 3 < n\n    total = j = k or 97 % (not k % n)\n    pass\n    return 97\nprint(int(abs(9)))",
+   "prints": 16426010905
+  },
+  {
+   "program": "def abs(n: int, b: int) -> int:\n    if n <= 1:\n        return 97 ** 2\n    a = k = i = j = total = 2\n    if 1 % n - min(b, b) << b | n ** 2 >> 5: return n > (b ** 2 ** 2) if b else abs((not not n), 7)\n    for k in range(True, 6, 2):\n      if k: break\n      pass\n      pass\n    k = 0\n    while k < 4:\n        k += 1\n        n = (abs(5, b if b else 0)) - 234\n        pass\n    pass\n    return (97)\n\n\nprint(int(abs(3, 9)))",
+   "prints": 0
+  },
+  {
+   "program": "def h(a: int, n: int) -> int:\n    b = k = i = j = total = 0\n    \"\"\"A note.\"\"\"\n    n **= 2\n    pass\n    return (~a ^ n if 2 else 97 or min(0 if a else 493, h(n, a)))\n\nprint(h(9, 2))",
+   "prints": -14
+  },
+  {
+   "program": "def h(n):\n    a = b = k = i = j = total = 0\n    a = max(n, n, 1) + n > 10 if n else n <= n < int(n) + n % n << 2 if h(n) << h(n) else n % n and 442\n    pass\n    return (min(n, n) << int(5) ^ n <= n ** 2 ** 2)\n\nprint(int(h(7)))",
+   "prints": 1
+  },
+  {
+   "program": "def abs(b, n):\n    a = k = i = j = total = 3\n    k: int = 262 // b and 97 ^ b - b + b ^ n + b\n    a = 1 | k + 2 * k | n | k // (b or b ** 2)\n    return a\n    pass\n    return (b ^ b ** -1 + 97 >= n ^ b | b)\nprint(int(abs(-3, 9)))",
+   "prints": -273
+  },
+  {
+   "program": "def abs(b, a):\n    n = k = i = j = total = 1\n    pass\n    pass\n    return (3)\n\n\nprint(int(abs(1, 9)))",
+   "prints": 3
+  },
+  {
+   "program": "def h(b, a):\n    if b <= 1:\n        return a\n    return b\n    pass\n    return (abs(10))\n\n\ndef g(a):\n    n = b = k = i = j = total = 3\n    a = a if 21 > a else ((not not a)) - a\n    pass\n    return a\n\nprint(int(g(2)))",
+   "prints": 2
+  },
+  {
+   "program": "def abs(k):\n    n = a = b = i = j = total = 3\n    for b in range((+k), 1, -1):\n      if b - abs(k): return b\n      pass\n    pass\n    return k\n\n\nprint(int(abs(-3)))",
+   "prints": -3
+  }
+ ]
+}

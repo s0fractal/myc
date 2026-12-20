@@ -1309,6 +1309,284 @@
    "canonical": "{\"at\":\"2026-12-14T00:00:00Z\",\"body\":{\"ask\":\"46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f\",\"text\":\"Indeed 3\",\"text_sha256\":\"7044d61e78ec44885528965552f9ed437a7a9071463c0a43fb24e684836e0659\"},\"from\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"sig\":\"47f14761356b672f935048574fdbbcb8fde7c9bc365c16fac12bd598e73dff8cccd30f658ffa5c567d23c056ae51ef17a45c5477ccda587aa45f0c6f1666620d\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
    "id": "042c50cec80aeb92606c1516d4b0024b68aeb490c264321995883d2ae15ab380",
    "verdict": "ADMITTED"
+  },
+  {
+   "note": "operator asks what a program prints",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "ask",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-21T00:00:00Z",
+    "body": {
+     "prompt": "What does it print?\n\n```python\ndef f(n):\n    return n * n % 7\nprint(f(10))\n```",
+     "to": [],
+     "seed": 7
+    },
+    "sig": "99672a35dd468eac1d8058949b711bef25843109d95ca09cea51317cc6c28c03a2432a7910591d789631799cdf5166899909f0e963c21cda371911fecd23bb00"
+   },
+   "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"prompt\":\"What does it print?\\n\\n```python\\ndef f(n):\\n    return n * n % 7\\nprint(f(10))\\n```\",\"seed\":7,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"99672a35dd468eac1d8058949b711bef25843109d95ca09cea51317cc6c28c03a2432a7910591d789631799cdf5166899909f0e963c21cda371911fecd23bb00\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+   "id": "5744fe5389f9088ad64cc9f008483d9dfe1c94112baa9763d1de15ba32a8811c",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "a run check whose program gives its expect",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "check",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-21T00:00:00Z",
+    "body": {
+     "ask": "5744fe5389f9088ad64cc9f008483d9dfe1c94112baa9763d1de15ba32a8811c",
+     "check": {
+      "op": "run",
+      "text": "def f(n):\n    return n * n % 7\nprint(f(10))"
+     },
+     "expect": 2
+    },
+    "sig": "9fe9bab97be294461fa26fbe5502642d13d9f803f7415d7cf69d6c81a3c80236b17793572679f7e360ae71403d7337e15cf103a602721f9e9d57e9f616374904"
+   },
+   "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"ask\":\"5744fe5389f9088ad64cc9f008483d9dfe1c94112baa9763d1de15ba32a8811c\",\"check\":{\"op\":\"run\",\"text\":\"def f(n):\\n    return n * n % 7\\nprint(f(10))\"},\"expect\":2},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"9fe9bab97be294461fa26fbe5502642d13d9f803f7415d7cf69d6c81a3c80236b17793572679f7e360ae71403d7337e15cf103a602721f9e9d57e9f616374904\",\"type\":\"check\",\"v\":\"myc.fed/0\"}",
+   "id": "3e5db198cd1495c10fa02789e5fcb310761cb148e7223953c874f2782afd7f26",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "a run check whose expect is another number",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "check",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-21T00:00:00Z",
+    "body": {
+     "ask": "5744fe5389f9088ad64cc9f008483d9dfe1c94112baa9763d1de15ba32a8811c",
+     "check": {
+      "op": "run",
+      "text": "def f(n):\n    return n * n % 7\nprint(f(10))"
+     },
+     "expect": 3
+    },
+    "sig": "dcfd5b25a13ab7d5046b8365390403e772bdfd012be6af9c38d3ca42c9baac040e216f82663b9afcee2ebc15382a463f9c3ce347a0b1e4046562f8cfbc86dd01"
+   },
+   "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"ask\":\"5744fe5389f9088ad64cc9f008483d9dfe1c94112baa9763d1de15ba32a8811c\",\"check\":{\"op\":\"run\",\"text\":\"def f(n):\\n    return n * n % 7\\nprint(f(10))\"},\"expect\":3},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"dcfd5b25a13ab7d5046b8365390403e772bdfd012be6af9c38d3ca42c9baac040e216f82663b9afcee2ebc15382a463f9c3ce347a0b1e4046562f8cfbc86dd01\",\"type\":\"check\",\"v\":\"myc.fed/0\"}",
+   "id": "6033692edcdc2131451f059257bd0dafbb926f7db2b7ae10933199f18ce13e34",
+   "verdict": "NOT_REPRODUCED"
+  },
+  {
+   "note": "a run check of a part of the program",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "check",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-21T00:00:00Z",
+    "body": {
+     "ask": "5744fe5389f9088ad64cc9f008483d9dfe1c94112baa9763d1de15ba32a8811c",
+     "check": {
+      "op": "run",
+      "text": "print(f(10))"
+     },
+     "expect": 2
+    },
+    "sig": "906533143a8d0a8dfb84e380d424b1d8f8d9b3c92e0b9c4eb933feeaca2d6a4212f15865fe1cf37c4b8f4ed958394e2bdc5cfc1862a4d7a3df81436c91778f0c"
+   },
+   "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"ask\":\"5744fe5389f9088ad64cc9f008483d9dfe1c94112baa9763d1de15ba32a8811c\",\"check\":{\"op\":\"run\",\"text\":\"print(f(10))\"},\"expect\":2},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"906533143a8d0a8dfb84e380d424b1d8f8d9b3c92e0b9c4eb933feeaca2d6a4212f15865fe1cf37c4b8f4ed958394e2bdc5cfc1862a4d7a3df81436c91778f0c\",\"type\":\"check\",\"v\":\"myc.fed/0\"}",
+   "id": "00f9e2ace96fe3e73a26055baf5637ca43c8da12903cb5cd9eead960a12692ac",
+   "verdict": "CHECK_NOT_IN_ASK"
+  },
+  {
+   "note": "operator asks for a program that passes two tests",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "ask",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-12-21T00:00:00Z",
+    "body": {
+     "prompt": "Write f(n), the sum of the whole numbers from 1 to n.\nIt must pass:\nassert f(10) == 55\nf(0) == 0",
+     "to": [],
+     "seed": 8
+    },
+    "sig": "c0c67dfb31b39a768ab54248a8beaea2b0578d64ad9cd538dfa192ecc3fcf7ee560f3050e91549b0e892e858b93a1a2629070ae05c80875b061e67d3ff4be704"
+   },
+   "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"prompt\":\"Write f(n), the sum of the whole numbers from 1 to n.\\nIt must pass:\\nassert f(10) == 55\\nf(0) == 0\",\"seed\":8,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"c0c67dfb31b39a768ab54248a8beaea2b0578d64ad9cd538dfa192ecc3fcf7ee560f3050e91549b0e892e858b93a1a2629070ae05c80875b061e67d3ff4be704\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+   "id": "2f2299ba60e25427f7619ed487d7f9575d71c8c926ade90491e570c1c6cd0bef",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "m2 gives a program that stops one short",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "answer",
+    "from": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+    "at": "2026-12-21T00:00:00Z",
+    "body": {
+     "ask": "2f2299ba60e25427f7619ed487d7f9575d71c8c926ade90491e570c1c6cd0bef",
+     "text": "Here it is:\n\n```python\ndef f(n: int) -> int:\n    total = 0\n    for i in range(n):\n        total += i\n    return total\n```\n\nIt adds them up.",
+     "text_sha256": "cc3eba877a281404b8d0a46b3408a153116ab9011e9ebc001c05ca0c67fedf7f"
+    },
+    "sig": "e6edc81eb2488339287d9b4771b8a5cf2b66af6f3cdff62feef98fac554d9a1b208db5fa03fc4f808450e4c0a3afb0153b41a19a5659aa1f3be1ba3c25b5b00c"
+   },
+   "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"ask\":\"2f2299ba60e25427f7619ed487d7f9575d71c8c926ade90491e570c1c6cd0bef\",\"text\":\"Here it is:\\n\\n```python\\ndef f(n: int) -> int:\\n    total = 0\\n    for i in range(n):\\n        total += i\\n    return total\\n```\\n\\nIt adds them up.\",\"text_sha256\":\"cc3eba877a281404b8d0a46b3408a153116ab9011e9ebc001c05ca0c67fedf7f\"},\"from\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"sig\":\"e6edc81eb2488339287d9b4771b8a5cf2b66af6f3cdff62feef98fac554d9a1b208db5fa03fc4f808450e4c0a3afb0153b41a19a5659aa1f3be1ba3c25b5b00c\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
+   "id": "6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "a stranger's test the answer's program fails",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "challenge",
+    "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+    "at": "2026-12-21T00:00:00Z",
+    "body": {
+     "target": "6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e",
+     "quote": "def f(n: int) -> int:\n    total = 0\n    for i in range(n):\n        total += i\n    return total",
+     "claimed": 55,
+     "check": {
+      "op": "test",
+      "text": "f(10) == 55"
+     },
+     "expect": 45
+    },
+    "sig": "08ea569027dc37122b671a8d0d50e0fc0437193bfd934a94c92e7de0697cbf1e260a130093677078cd5598e6250b9868c4d20e58f7f6914a45e15c51c16f5303"
+   },
+   "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"check\":{\"op\":\"test\",\"text\":\"f(10) == 55\"},\"claimed\":55,\"expect\":45,\"quote\":\"def f(n: int) -> int:\\n    total = 0\\n    for i in range(n):\\n        total += i\\n    return total\",\"target\":\"6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"08ea569027dc37122b671a8d0d50e0fc0437193bfd934a94c92e7de0697cbf1e260a130093677078cd5598e6250b9868c4d20e58f7f6914a45e15c51c16f5303\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+   "id": "8f2388a2cf79a19e20f411f98c7e7eddb5c7e8b4d75486dfb7ba5bcbfce9976f",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "a test the answer's program passes",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "challenge",
+    "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+    "at": "2026-12-21T00:00:00Z",
+    "body": {
+     "target": "6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e",
+     "quote": "def f(n: int) -> int:\n    total = 0\n    for i in range(n):\n        total += i\n    return total",
+     "claimed": 0,
+     "check": {
+      "op": "test",
+      "text": "f(0) == 0"
+     },
+     "expect": 0
+    },
+    "sig": "0cf0fb23c5896ec00234058c38b5c3659dba086e2074d6648bf4cb04732d65ced6deddf62413bbbee33c72409c37afd12cbffab5a9dddd69eed808dad0766b06"
+   },
+   "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"check\":{\"op\":\"test\",\"text\":\"f(0) == 0\"},\"claimed\":0,\"expect\":0,\"quote\":\"def f(n: int) -> int:\\n    total = 0\\n    for i in range(n):\\n        total += i\\n    return total\",\"target\":\"6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"0cf0fb23c5896ec00234058c38b5c3659dba086e2074d6648bf4cb04732d65ced6deddf62413bbbee33c72409c37afd12cbffab5a9dddd69eed808dad0766b06\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+   "id": "d0365eb07e4876963c96c65f14f5e6502e133e045efe5d14fc25cf33f5768198",
+   "verdict": "NO_CONTRADICTION"
+  },
+  {
+   "note": "a test whose expect is not what the program gives",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "challenge",
+    "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+    "at": "2026-12-21T00:00:00Z",
+    "body": {
+     "target": "6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e",
+     "quote": "def f(n: int) -> int:\n    total = 0\n    for i in range(n):\n        total += i\n    return total",
+     "claimed": 55,
+     "check": {
+      "op": "test",
+      "text": "f(10) == 55"
+     },
+     "expect": 54
+    },
+    "sig": "a7d997ea8112184d762090f9d8f35ad820c5c74e63f9f19988e69a51377b8a3e109fbb64154ac0d2bc4256706439e480641fdd804a391104eb2dde534432ff03"
+   },
+   "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"check\":{\"op\":\"test\",\"text\":\"f(10) == 55\"},\"claimed\":55,\"expect\":54,\"quote\":\"def f(n: int) -> int:\\n    total = 0\\n    for i in range(n):\\n        total += i\\n    return total\",\"target\":\"6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"a7d997ea8112184d762090f9d8f35ad820c5c74e63f9f19988e69a51377b8a3e109fbb64154ac0d2bc4256706439e480641fdd804a391104eb2dde534432ff03\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+   "id": "e55f57465e51e05c65a22dd0ca44f63f41d6be2751f391e521e4a8d7761f4952",
+   "verdict": "NOT_REPRODUCED"
+  },
+  {
+   "note": "a test the question does not set",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "challenge",
+    "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+    "at": "2026-12-21T00:00:00Z",
+    "body": {
+     "target": "6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e",
+     "quote": "def f(n: int) -> int:\n    total = 0\n    for i in range(n):\n        total += i\n    return total",
+     "claimed": 55,
+     "check": {
+      "op": "test",
+      "text": "f(1) == 55"
+     },
+     "expect": 0
+    },
+    "sig": "f067bbbb1263815b86d83a995ab89035ff8062674ae6d1a5f748de6b671c830458e14fca93aceab8560860bedd5b00d34066775b4eec010eb471f057e96c290a"
+   },
+   "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"check\":{\"op\":\"test\",\"text\":\"f(1) == 55\"},\"claimed\":55,\"expect\":0,\"quote\":\"def f(n: int) -> int:\\n    total = 0\\n    for i in range(n):\\n        total += i\\n    return total\",\"target\":\"6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"f067bbbb1263815b86d83a995ab89035ff8062674ae6d1a5f748de6b671c830458e14fca93aceab8560860bedd5b00d34066775b4eec010eb471f057e96c290a\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+   "id": "f2cef90616f349baaa43256d9fddf25e0834f613c164302695dfcbe8a8ffda4e",
+   "verdict": "CHECK_NOT_IN_ASK"
+  },
+  {
+   "note": "a test cut short, f(10) == 5 of f(10) == 55",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "challenge",
+    "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+    "at": "2026-12-21T00:00:00Z",
+    "body": {
+     "target": "6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e",
+     "quote": "def f(n: int) -> int:\n    total = 0\n    for i in range(n):\n        total += i\n    return total",
+     "claimed": 5,
+     "check": {
+      "op": "test",
+      "text": "f(10) == 5"
+     },
+     "expect": 45
+    },
+    "sig": "d54545a22f0bf5caf0dceed132935d799ca77032e82004795b5135dcde5bff06b1054c8e6cc5639c60d963bb2c09e2d6d87d0b0f9e3f5957e16c96c7689f2509"
+   },
+   "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"check\":{\"op\":\"test\",\"text\":\"f(10) == 5\"},\"claimed\":5,\"expect\":45,\"quote\":\"def f(n: int) -> int:\\n    total = 0\\n    for i in range(n):\\n        total += i\\n    return total\",\"target\":\"6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"d54545a22f0bf5caf0dceed132935d799ca77032e82004795b5135dcde5bff06b1054c8e6cc5639c60d963bb2c09e2d6d87d0b0f9e3f5957e16c96c7689f2509\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+   "id": "12483d2b6f28476c9485bb1795c01849a420cd3cd89336b9d1511809fc794114",
+   "verdict": "CHECK_NOT_IN_ASK"
+  },
+  {
+   "note": "a test of a part of the answer's program",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "challenge",
+    "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+    "at": "2026-12-21T00:00:00Z",
+    "body": {
+     "target": "6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e",
+     "quote": "def f(n: int) -> int:\n    total = 0\n    for i in range(n):\n        total += i\n    return 1",
+     "claimed": 55,
+     "check": {
+      "op": "test",
+      "text": "f(10) == 55"
+     },
+     "expect": 45
+    },
+    "sig": "7f6308a99ac947551192758228fc87345e3220914a33875e2a86768e2a7df6f15b73eca0bfbf6f5fd2dcd692a279050048a66dc1bab3374ff78ac8abdba10d04"
+   },
+   "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"check\":{\"op\":\"test\",\"text\":\"f(10) == 55\"},\"claimed\":55,\"expect\":45,\"quote\":\"def f(n: int) -> int:\\n    total = 0\\n    for i in range(n):\\n        total += i\\n    return 1\",\"target\":\"6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"7f6308a99ac947551192758228fc87345e3220914a33875e2a86768e2a7df6f15b73eca0bfbf6f5fd2dcd692a279050048a66dc1bab3374ff78ac8abdba10d04\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+   "id": "4658d256b78a964d69546cde9d26074c7102791f2653a295cb89e512c5fbd066",
+   "verdict": "QUOTE_ABSENT"
+  },
+  {
+   "note": "a test that claims another number than it names",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "challenge",
+    "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+    "at": "2026-12-21T00:00:00Z",
+    "body": {
+     "target": "6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e",
+     "quote": "def f(n: int) -> int:\n    total = 0\n    for i in range(n):\n        total += i\n    return total",
+     "claimed": 54,
+     "check": {
+      "op": "test",
+      "text": "f(10) == 55"
+     },
+     "expect": 45
+    },
+    "sig": "b47cd6cfd7de96a71d8215665e27696bb2850657b291703e13c1e331df92cc95cf0b51db544031308233ffe30ce5cb8cbd2d7228141cf22f85b0d4362aa86506"
+   },
+   "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"check\":{\"op\":\"test\",\"text\":\"f(10) == 55\"},\"claimed\":54,\"expect\":45,\"quote\":\"def f(n: int) -> int:\\n    total = 0\\n    for i in range(n):\\n        total += i\\n    return total\",\"target\":\"6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"b47cd6cfd7de96a71d8215665e27696bb2850657b291703e13c1e331df92cc95cf0b51db544031308233ffe30ce5cb8cbd2d7228141cf22f85b0d4362aa86506\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
+   "id": "7dfc368049a99cec36affecf0275d18a8c5f672ab54ca0f7710075f14183b673",
+   "verdict": "CLAIM_NOT_QUOTED"
   }
  ],
  "budget": {
