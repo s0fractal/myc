@@ -1597,8 +1597,9 @@ async function cases(): Promise<void> {
       budgets(adm).members[s.m1.pub] === undefined,
       "revoked m1 has a budget",
     );
-    // A challenge pays its member when it is the first of that answer, the
-    // answer is another's, and the question is not settled yet.
+    // A challenge pays its member when the question is settled, by the number
+    // the asker's own check or reveal gives: the first that gave it of an
+    // answer that is wrong, another's, and its member's first to the question.
     {
       const at = "2026-12-12T00:00:01Z";
       const m3 = await seedKey("m3");
@@ -1608,31 +1609,191 @@ async function cases(): Promise<void> {
         node: "n",
         model,
       }, at);
-      const q = await sign(s.op, "ask", {
-        prompt: "How many letters 'r' are in 'strawberry'?",
-        to: [],
-        seed: 5,
-      }, at);
-      const id = await envelopeId(q);
-      const said = await s.answer(id, "There are 2 r in it.", at);
-      const target = await envelopeId(said);
-      const against = (by: typeof m3, n = 0) => s.chal({ target, n }, by, at);
-      const settled = await s.chk({ ask: id });
-      const pay = async (who: typeof m3, ...more: unknown[]) => {
-        const log = [...unsealed.map((x) => x.envelope), card3, q, said];
-        const r = await replay(s.roster, [...log, ...more]);
-        const all = r.admitted.length === adm.length + 3 + more.length;
-        const m = budgets(r.admitted, "2026-12-12").members[who.pub];
-        return all ? `${m?.budget}/${m?.challenges}` : "refused";
+      const asks = async (prompt: string, by: typeof m3, more = {}) => {
+        const q = await sign(
+          by,
+          "ask",
+          { prompt, to: [], seed: 5, ...more },
+          at,
+        );
+        return { q, id: await envelopeId(q) };
       };
+      const op = s.op as typeof m3;
+      const { q, id } = await asks("What is 439 * 31 + 425?", op);
+      const said = await s.answer(id, "It is 14000.", at);
+      const true1 = await s.answer(id, "439 * 31 + 425 = 14034.", at);
+      const whole = { op: "arith", text: "439 * 31 + 425" };
+      const part = { op: "arith", text: "439 * 31" };
+      const settled = await s.chk({ ask: id, check: whole, expect: 14034 });
+      const at12 = async (log: unknown[], as = "2026-12-12") => {
+        const r = await replay(s.roster, [
+          ...unsealed.map((x) => x.envelope),
+          card3,
+          ...log,
+        ]);
+        if (r.admitted.length !== adm.length + 1 + log.length) return "refused";
+        const m = budgets(r.admitted, as).members;
+        const of = (k: string) => `${m[k]?.budget}/${m[k]?.challenges}`;
+        return { m2: of(m2), m3: of(m3.pub), late: of(s.stranger.pub) };
+      };
+      const of3 = async (...log: unknown[]) => {
+        const r = await at12(log);
+        return typeof r === "string" ? r : r.m3;
+      };
+      const against = async (
+        answer: unknown,
+        by: typeof m3,
+        rest: Record<string, unknown> = {},
+        n = 0,
+      ) =>
+        await s.chal(
+          {
+            target: await envelopeId(answer as Envelope),
+            quote: "14000",
+            claimed: 14000,
+            check: whole,
+            expect: 14034,
+            n,
+            ...rest,
+          },
+          by,
+          at,
+        );
+      const half = { check: part, expect: 13609 };
+      const mine = await against(said, m3);
       const got = [
-        await pay(m3, await against(m3)),
-        await pay(m3, await against(m3), await against(m3, 1)),
-        await pay(m3, await against(s.stranger), await against(m3)),
-        await pay(m3, settled, await against(m3)),
-        await pay(s.m2, await against(s.m2)),
+        await of3(q, said, mine, settled),
+        await of3(q, said, mine, await against(said, m3, {}, 1), settled),
+        await of3(q, said, await against(said, s.stranger), mine, settled),
+        await of3(q, said, settled, mine),
+        await of3(q, said, mine),
       ].join();
-      check("BUDGET-CHALLENGE", got === "110/1,110/1,100/0,100/0,90/0", got);
+      check(
+        "BUDGET-CHALLENGE",
+        got === "110/1,110/1,100/0,100/0,100/0",
+        got,
+      );
+      // A key enrolled after its challenge was no member when it made it.
+      const cardLate = await sign(op, "card", {
+        member: s.stranger.pub,
+        name: "late",
+        node: "n",
+        model,
+      }, at);
+      const early = await against(said, s.stranger);
+      const joined = await at12([q, said, early, cardLate, settled]);
+      check(
+        "BUDGET-LATE-MEMBER",
+        typeof joined !== "string" && joined.late === "100/0",
+        JSON.stringify(joined),
+      );
+      // `439 * 31` stands in the question and gives 13609, so a challenge of
+      // the right 14034 by it reproduces and is admitted. It earns nothing,
+      // and one of a wrong answer does not stand before the true one.
+      const right = { quote: "14034", claimed: 14034, ...half };
+      const halves = [
+        await of3(q, true1, await against(true1, m3, right), settled),
+        await of3(q, said, await against(said, m3, half), settled),
+        await of3(
+          q,
+          said,
+          await against(said, s.stranger, half),
+          mine,
+          settled,
+        ),
+      ].join();
+      check("BUDGET-TRUE-CHALLENGE", halves === "100/0,100/0,110/1", halves);
+      // The number is right and so is the answer, which also names another.
+      const both = await s.answer(id, "It is 14034, not 14000.", at);
+      const aside = await of3(q, both, await against(both, m3), settled);
+      check("BUDGET-RIGHT-ANSWER", aside === "100/0", aside);
+      // A member's second answer, its own, and the asker's own.
+      const again = await s.answer(id, "No: 14001.", at);
+      const second = { quote: "14001", claimed: 14001 };
+      const own = await at12([q, said, await against(said, s.m2), settled]);
+      const { q: q2, id: id2 } = await asks("What is 439 * 31 + 425?", s.m2);
+      const self = await s.answer(id2, "It is 14000.", at);
+      const closes = await s.chk(
+        { ask: id2, check: whole, expect: 14034 },
+        s.m2,
+      );
+      const spare = [
+        await of3(q, said, again, await against(again, m3, second), settled),
+        typeof own === "string" ? own : own.m2,
+        await of3(q2, self, await against(self, m3), closes),
+      ].join();
+      check("BUDGET-CHALLENGED-ANSWER", spare === "100/0,90/0,100/0", spare);
+      // A program that fails the question's own test needs no check to be
+      // wrong: the question may have no number. Once an answer, any op.
+      const { q: code, id: cid } = await asks(
+        "Write f so that this holds:\n\nf(3) == 6",
+        op,
+      );
+      const body = "def f(n):\n    return n + 2";
+      const prog = await s.answer(cid, body, at);
+      const test = {
+        quote: body,
+        claimed: 6,
+        check: { op: "test", text: "f(3) == 6" },
+        expect: 5,
+      };
+      const fails = await against(prog, m3, test);
+      const three = { op: "count", text: "Write f", needle: "f" };
+      const one = await s.chk({ ask: cid, check: three, expect: 1 });
+      const bait = { quote: "2", claimed: 2, check: three, expect: 1 };
+      const tested = [
+        await of3(code, prog, fails),
+        await of3(code, prog, await against(prog, s.stranger, test), fails),
+        await of3(code, prog, await against(prog, m3, bait), fails, one),
+        await of3(code, prog, one, fails),
+      ].join();
+      check("BUDGET-TEST", tested === "110/1,100/0,110/1,100/0", tested);
+      // Under a sealed ask the reveal settles, by what the answer called.
+      const sealed = async (text: string, x: Sealed, ...rest: unknown[]) => {
+        const shut = await asks(x.statement, op, { sealed: await sealOf(x) });
+        const a = await s.answer(shut.id, text, at);
+        const c = await against(a, m3, {
+          quote: text,
+          claimed: 4,
+          check: CANARY.check,
+          expect: 3,
+        });
+        return await of3(
+          shut.q,
+          a,
+          c,
+          ...rest,
+          await s.reveal(shut.id, x, at),
+        );
+      };
+      // After the first reveal everyone knows; a second one settles nothing.
+      const lateToReveal = async () => {
+        const shut = await asks(CANARY.statement, op, {
+          sealed: await sealOf(CANARY),
+        });
+        const a = await s.answer(shut.id, "RIGHT: 4", at);
+        const c = await against(a, m3, {
+          quote: "4",
+          claimed: 4,
+          check: CANARY.check,
+          expect: 3,
+        });
+        const first = await s.reveal(shut.id, CANARY, at);
+        const more = await s.reveal(shut.id, CANARY, "2026-12-12T00:00:02Z");
+        return await of3(shut.q, a, first, c, more);
+      };
+      const opened = [
+        await sealed("RIGHT: 4 letters", CANARY),
+        await sealed("WRONG: not 4 letters", CANARY),
+        await sealed("WRONG: there are 4", TRUE_ONE),
+        await sealed("4 letters", CANARY),
+        await lateToReveal(),
+      ].join();
+      check(
+        "BUDGET-SEALED-CHALLENGE",
+        opened === "110/1,100/0,110/1,100/0,100/0",
+        opened,
+      );
     }
     // Codex on #24: an operator may ask members another operator enrolled, and
     // need not have signed a card for its asks to count.
@@ -1725,6 +1886,7 @@ async function cases(): Promise<void> {
         q3,
         said,
         await s.chal({ target: await envelopeId(said) }, m3, at),
+        await s.chk({ ask: await envelopeId(q3) }, m3),
       ]);
       const got = [
         await paid(s.op as typeof s.m2),
@@ -1732,7 +1894,7 @@ async function cases(): Promise<void> {
         r3.admitted.length - adm.length,
         budgets(r3.admitted, DAY4).members[m3.pub].budget,
       ].join();
-      check("BUDGET-ASKER", got === "92/1,72/0,4,100", got);
+      check("BUDGET-ASKER", got === "92/1,72/0,5,100", got);
     }
     // A node does not ask a dormant member.
     {
