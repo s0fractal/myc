@@ -20,6 +20,14 @@ import {
   stanceScore,
 } from "./x7050_fed_check.ts";
 import { budgets } from "./x7060_fed_budget.ts";
+import {
+  BUDGET_RULES,
+  budgetByRule,
+  parseBudgetRule,
+  silenceByRule,
+  WITNESS_WINDOW_DAYS,
+  witnesses,
+} from "./x7070_fed_selection.ts";
 import { catches, outcomeOf, type Sealed } from "./x7055_fed_seal.ts";
 import {
   chat,
@@ -55,8 +63,9 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   fed members [--json]          members derived from the hub log
   fed ask "PROMPT" [--to a,b] [--seed N]
                                 sign an ask as the operator; prints its id
-  fed node [--once] [--stances] [--interval S]
+  fed node [--once] [--stances] [--rule NAME] [--interval S]
                                 answer asks addressed to local members
+                                (--rule canary-door keeps sealed asks open for dormant members)
   fed show ASK_ID               ask, answers, stances, challenges side by side
   fed challenge ANSWER_ID --quote TEXT --claimed N (--count NEEDLE --in TEXT | --arith EXPR | --run)
   fed challenge ANSWER_ID --test "f(10) == 55"
@@ -76,8 +85,13 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 check and open the seals
   fed catches [--json]          what each member made of the sealed asks: wrong
                                 statements caught, right ones called wrong
-  fed budget [--as-of YYYY-MM-DD] [--json]
+  fed budget [--rule NAME] [--as-of YYYY-MM-DD] [--json]
                                 every member's budget, replayed from the log
+                                (rules: ${BUDGET_RULES.join(", ")})
+  fed silence [--rule NAME] [--as-of YYYY-MM-DD] [--json]
+                                dormant members and asks admitted while each was dormant
+  fed witnesses [--as-of YYYY-MM-DD] [--window ${WITNESS_WINDOW_DAYS}] [--rule NAME] [--json]
+                                witnesses per checkable class over the last N days
   fed verify                    replay the hub log under the roster rule
   fed replay ANSWER_ID          rerun the model locally, compare text hash
   fed serve [--port 8790]       serve the local hub over HTTP (127.0.0.1)
@@ -153,6 +167,8 @@ export async function main(argv: string[]): Promise<void> {
       "test",
       "as-of",
       "day",
+      "rule",
+      "window",
     ],
     boolean: [
       "once",
@@ -414,11 +430,38 @@ export async function main(argv: string[]): Promise<void> {
     }
     case "budget": {
       const v = await view(roster, await hub().log());
-      const b = budgets(v.admitted, a["as-of"]);
+      if (!a.rule) {
+        const b = budgets(v.admitted, a["as-of"]);
+        const bytes = canonical(b as unknown as Json);
+        if (a.json) return console.log(bytes);
+        console.log(
+          `# budgets as of ${b.as_of}  sha256 ${await sha256Hex(bytes)}`,
+        );
+        for (const [pub, m] of Object.entries(b.members)) {
+          console.log(
+            `${String(m.budget).padStart(5)}  ${
+              m.dormant ? "dormant" : "active "
+            }  ` +
+              `confirmed ${m.confirmed}  challenges ${m.challenges}  ${m.name}  ${
+                pub.slice(0, 12)
+              }`,
+          );
+        }
+        return;
+      }
+      let rule;
+      try {
+        rule = parseBudgetRule(a.rule);
+      } catch (err) {
+        die((err as Error).message);
+      }
+      const b = budgetByRule(v.admitted, rule, a["as-of"]);
       const bytes = canonical(b as unknown as Json);
       if (a.json) return console.log(bytes);
       console.log(
-        `# budgets as of ${b.as_of}  sha256 ${await sha256Hex(bytes)}`,
+        `# budgets (${b.rule}) as of ${b.as_of}  sha256 ${await sha256Hex(
+          bytes,
+        )}`,
       );
       for (const [pub, m] of Object.entries(b.members)) {
         console.log(
@@ -429,6 +472,109 @@ export async function main(argv: string[]): Promise<void> {
               pub.slice(0, 12)
             }`,
         );
+      }
+      for (const w of b.wakes) {
+        console.log(
+          `# wake ${
+            w.at.slice(0, 10)
+          }  ${w.name}  via ${w.via}  budget ${w.budget}  [${
+            w.envelope.slice(0, 12)
+          }]`,
+        );
+      }
+      return;
+    }
+    case "silence": {
+      let rule;
+      try {
+        rule = parseBudgetRule(a.rule ?? "default");
+      } catch (err) {
+        die((err as Error).message);
+      }
+      const v = await view(roster, await hub().log());
+      const rep = silenceByRule(v.admitted, rule, a["as-of"]);
+      const bytes = canonical(rep as unknown as Json);
+      if (a.json) return console.log(bytes);
+      console.log(
+        `# silence (${rep.rule}) as of ${rep.as_of}  sha256 ${await sha256Hex(
+          bytes,
+        )}`,
+      );
+      console.log(
+        `dormant ${rep.dormant.length}  silenced_pairs ${rep.total_silenced_pairs}`,
+      );
+      for (const d of rep.dormant) {
+        const count = rep.silenced_by_member[d.member] ?? 0;
+        console.log(
+          `dormant  ${d.name.padEnd(32)} since ${
+            d.silent_since ?? "?"
+          }  silenced ${count}  ${d.member.slice(0, 12)}`,
+        );
+      }
+      for (const [pub, count] of Object.entries(rep.silenced_by_member)) {
+        if (rep.dormant.some((d) => d.member === pub)) continue;
+        console.log(
+          `active   ${
+            memberName(v, pub, roster).padEnd(32)
+          } silenced ${count}  ${pub.slice(0, 12)}`,
+        );
+      }
+      return;
+    }
+    case "witnesses": {
+      let rule;
+      try {
+        rule = parseBudgetRule(a.rule ?? "default");
+      } catch (err) {
+        die((err as Error).message);
+      }
+      const windowDays = a.window !== undefined
+        ? Number(a.window)
+        : WITNESS_WINDOW_DAYS;
+      if (!Number.isSafeInteger(windowDays) || windowDays < 1) {
+        die(`INVALID_WINDOW ${a.window} (expected positive integer)`);
+      }
+      const v = await view(roster, await hub().log());
+      const rep = witnesses(v.admitted, {
+        asOf: a["as-of"],
+        windowDays,
+        rule,
+      });
+      const bytes = canonical(rep as unknown as Json);
+      if (a.json) return console.log(bytes);
+      console.log(
+        `# witnesses (${rep.rule}) ${rep.window_start}..${rep.as_of} (${rep.window_days}d)  sha256 ${await sha256Hex(
+          bytes,
+        )}`,
+      );
+      console.log(
+        `operators seen: ${rep.operators_seen.length}` +
+          (rep.last_witness_classes.length
+            ? `  last_witness: ${rep.last_witness_classes.join(",")}`
+            : "") +
+          (rep.lost_classes.length
+            ? `  lost: ${rep.lost_classes.join(",")}`
+            : ""),
+      );
+      for (const [cls, cw] of Object.entries(rep.classes)) {
+        const tag = cw.status === "last_witness"
+          ? "LAST_WITNESS"
+          : cw.status.toUpperCase().padEnd(12);
+        const opsLabel = cw.operators.length === 1
+          ? `sole operator ${memberName(v, cw.sole_operator!, roster)}`
+          : `${cw.operators.length} operators`;
+        console.log(
+          `${
+            cls.padEnd(14)
+          } ${tag}  witnesses ${cw.witness_count} (active ${cw.active_count})  ${opsLabel}`,
+        );
+        for (const m of cw.members) {
+          console.log(
+            `   - ${m.name} (${m.model})${
+              m.dormant ? " [dormant]" : ""
+            }  hits ${m.count}  last ${m.last_day}`,
+          );
+        }
       }
       return;
     }
@@ -458,9 +604,18 @@ export async function main(argv: string[]): Promise<void> {
     }
     case "node": {
       const k = loadKeys() ?? die("no keys: run `fed init` first");
+      let rule;
+      try {
+        rule = a.rule ? parseBudgetRule(a.rule) : undefined;
+      } catch (err) {
+        die((err as Error).message);
+      }
       const interval = Number(a.interval ?? 30) * 1000;
       while (true) {
-        const n = await nodeOnce(k, roster, hub(), { stances: a.stances });
+        const n = await nodeOnce(k, roster, hub(), {
+          stances: a.stances,
+          rule,
+        });
         console.error(`posted ${n}`);
         if (a.once) return;
         await new Promise((r) => setTimeout(r, interval));

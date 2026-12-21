@@ -7,6 +7,11 @@
 
 import { dirname, fromFileUrl, join } from "jsr:@std/path@1.1.4";
 import { budgets } from "./x7060_fed_budget.ts";
+import {
+  budgetByRule,
+  type BudgetRule,
+  parseBudgetRule,
+} from "./x7070_fed_selection.ts";
 import { revealBody, type Sealed, sealedQuestion } from "./x7055_fed_seal.ts";
 import { isSeal } from "./x7050_fed_check.ts";
 import {
@@ -362,6 +367,7 @@ export function memberName(v: View, pub: string, roster: Roster): string {
 
 export interface NodeOptions {
   stances: boolean;
+  rule?: BudgetRule;
   log?: (line: string) => void;
   chatFn?: typeof chat;
 }
@@ -397,17 +403,27 @@ export async function nodeOnce(
   for (const m of await localModels().catch(() => [])) models.set(m.name, m);
   let posted = 0;
   const v = await view(roster, await hub.log());
-  // A member whose budget replays to zero is dormant: it is not asked.
-  const bud = budgets(v.admitted);
+  // A member whose budget replays to zero is dormant: it is not asked
+  // (under `canary-door`, sealed asks stay open as its door back).
+  const rule = parseBudgetRule(opts.rule ?? "default");
+  const bud = rule === "default"
+    ? budgets(v.admitted)
+    : budgetByRule(v.admitted, rule);
   const dormant = (pub: string) => bud.members[pub]?.dormant === true;
   for (const [modelName, kp] of Object.entries(keys.members)) {
     const me = v.members.get(kp.pub);
     if (!me || me.revoked) continue;
+    let canaryOnly = false;
     if (dormant(kp.pub)) {
-      say(`skip ${me.name}: dormant (budget 0)`);
-      continue;
+      if (rule === "canary-door") {
+        canaryOnly = true;
+      } else {
+        say(`skip ${me.name}: dormant (budget 0)`);
+        continue;
+      }
     }
     for (const ask of v.asks) {
+      if (canaryOnly && !isSeal(ask.env.body.sealed)) continue;
       const b = ask.env.body as { prompt: string; to: string[]; seed: number };
       if (b.to.length && !b.to.includes(kp.pub)) continue;
       if ((v.answers.get(ask.id) ?? []).some((a) => a.env.from === kp.pub)) {

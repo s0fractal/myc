@@ -22,6 +22,8 @@ T = "tests/fed0_test.ts"
 ENV, HUB, WAR = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts", "src/x7040_fed_warrant.ts"
 RP = "src/x7040_fed_replayer.ts"
 CK, BG = "src/x7050_fed_check.ts", "src/x7060_fed_budget.ts"
+SEL = "src/x7070_fed_selection.ts"
+TS = "tests/fed_selection_test.ts"
 SL = "src/x7055_fed_seal.ts"
 NODE = "src/x7020_fed_node.ts"
 WEB = "sites/myc.md/worker.ts"
@@ -217,6 +219,42 @@ MUTANTS = [
     ("FM139", BG, '["missed", "alarm"].includes(outcomeOf(text, r))', 'outcomeOf(text, r) === "missed"', T,
      ["BUDGET-SEALED-CHALLENGE"]),
     ("FM140", BG, "      challenge(env);\n      continue;", "      continue;", T, ["BUDGET-CHALLENGE", "BUDGET-TEST"]),
+    ("SM01", SEL, '    return { rule: "default", ...budgets(admitted, asOf), wakes: sim.wakes };',
+     '    return { rule: "default", as_of: "", members: {}, wakes: sim.wakes };', TS, ["RULE-DEFAULT-PARITY"]),
+    ("SM02", SEL, "  for (const pub of [...sim.state.keys()].sort()) {\n    const m = sim.state.get(pub)!;\n    members[pub] = {",
+     "  for (const pub of [...sim.state.keys()].reverse()) {\n    const m = sim.state.get(pub)!;\n    members[pub] = {",
+     TS, ["RULE-DETERMINISTIC"]),
+    ("SM03", SEL, '  if (rule === "floor") {', "  if (false) {", TS, ["RULE-FLOOR"]),
+    ("SM04", SEL, "      m.budget = Math.max(0, m.budget + (won ? 1 : -1) * stepOf(from));",
+     '      m.budget = Math.max(rule === "floor" ? BUDGET_FLOOR : 0, m.budget + (won ? 1 : -1) * stepOf(from));',
+     TS, ["RULE-FLOOR"]),
+    ("SM05", SEL, '    if (rule !== "equal-operator") return BUDGET.ANSWER;', "    return BUDGET.ANSWER;",
+     TS, ["RULE-EQUAL-OP"]),
+    ("SM06", SEL, "    return Math.max(1, Math.floor(BUDGET.ANSWER / Math.max(1, count)));",
+     "    return Math.floor(BUDGET.ANSWER / Math.max(1, count));", TS, ["RULE-EQUAL-OP"]),
+    ("SM07", SEL, "      if (m.operator === op) count++;", "      count++;", TS, ["RULE-EQUAL-OP"]),
+    ("SM08", SEL, '            if (rule === "canary-door" && sealed) continue;', "            if (false) continue;",
+     TS, ["RULE-CANARY-DOOR", "SILENCE-PROJ"]),
+    ("SM09", SEL, "    if (was <= 0 && m.budget > 0) {", "    if (false) {", TS, ["RULE-CANARY-DOOR"]),
+    ("SM10", NODE, "      if (canaryOnly && !isSeal(ask.env.body.sealed)) continue;",
+     "      if (canaryOnly) continue;", TS, ["RULE-NODE-DOOR"]),
+    ("SM11", SEL, "          if (m.budget <= 0) {\n            if (rule === \"canary-door\" && sealed) continue;\n            silenced.push({",
+     "          if (false) {\n            if (rule === \"canary-door\" && sealed) continue;\n            silenced.push({",
+     TS, ["SILENCE-PROJ"]),
+    ("SM12", SEL, "    silencedByMember[s.member] = (silencedByMember[s.member] ?? 0) + 1;", "",
+     TS, ["SILENCE-PROJ"]),
+    ("SM13", SEL, "  if ((BUDGET_RULES as readonly string[]).includes(name)) {", "  if (true) {",
+     TS, ["RULE-UNKNOWN"]),
+    ("SM14", SEL, '        if (isRight && outcome === "kept") {', "        if (false) {",
+     TS, ["WITNESS-CLASSES"]),
+    ("SM15", SEL, '        } else if (!isRight && outcome === "caught") {', "        } else if (false) {",
+     TS, ["WITNESS-CLASSES"]),
+    ("SM16", SEL, '  if (n === 1) return "last_witness";', '  if (n === 1) return "covered";',
+     TS, ["WITNESS-LOST", "WITNESS-CLASSES"]),
+    ("SM17", SEL, "        if (h.day < windowStartDay || h.day > endDay) continue;",
+     "        if (h.day > endDay) continue;", TS, ["WITNESS-LOST"]),
+    ("SM18", SEL, '    if (env.type === "challenge" && !knownMembers.has(env.from)) continue;',
+     "    if (false) continue;", TS, ["WITNESS-CLOCK"]),
 ]
 
 
