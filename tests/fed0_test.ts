@@ -2712,6 +2712,168 @@ async function cases(): Promise<void> {
       );
     }
 
+    // The stored ledger against Codex's four cases on s0fractal/myc#37 (at
+    // dc145c87): a name stored late behind it, a name it cannot read yet, two
+    // copies of one request at once, and a request whose store failed. In
+    // each the hub must answer as a replay of what it stored.
+    {
+      const { roster: vr, log: vl } = JSON.parse(
+        Deno.readTextFileSync(VECTORS),
+      );
+      const e = (i: number) => vl[i].envelope as Envelope;
+      const at = (i: number) => new Date(Date.UTC(2020, 11, 19, 0, 0, i));
+      // A setup that fails is a failed case, not a crash that hides the rest.
+      const broken: string[] = [];
+      const add = async (be: MemoryBackend, i: number, t: number) => {
+        const j = await admit(be, vr, e(i), at(t));
+        if (!j.ok) broken.push(`${i}: ${j.problems}`);
+      };
+      const storedLog = (be: MemoryBackend) =>
+        [...be.map.keys()].filter((k) => k.startsWith("fed:log:")).sort()
+          .map((k) => JSON.parse(be.map.get(k)!) as Envelope)
+          .filter((x) => x.type !== "request");
+      const agrees = async (be: MemoryBackend, ok: boolean) => {
+        const r = await replay(vr, [...storedLog(be), e(73)]);
+        return ok === (r.rejected.length === 0);
+      };
+
+      // A name stored late, behind the ledger's place: the last of its day,
+      // and then with a name after it, too new to count, where a pass stops before the day ends (ask 35 changes no credit).
+      const lates: string[] = [];
+      for (const newer of [false, true]) {
+        const late = new MemoryBackend();
+        for (const [t, i] of [15, 16].entries()) await add(late, i, t);
+        const go = Promise.withResolvers<void>();
+        const ready = Promise.withResolvers<void>();
+        const slow = admit(late, vr, e(27), at(2), async () => {
+          ready.resolve();
+          await go.promise;
+          return null;
+        });
+        await Promise.race([ready.promise, slow]); // refused: no wait
+        for (const [t, i] of [[3, 17], [4, 18], [5, 28]]) await add(late, i, t);
+        await creditLedger(late, at(6));
+        go.resolve();
+        const first = await slow;
+        if (newer) await add(late, 35, 200);
+        const j1 = await admit(late, vr, e(73), at(150));
+        if (
+          !first.ok || !await agrees(late, j1.ok) ||
+          code(j1.problems) !== "NO_CREDIT"
+        ) lates.push(`${newer}: ${JSON.stringify(j1)}`);
+      }
+      check(
+        "CREDIT-LATE",
+        broken.length === 0 && lates.length === 0,
+        [...broken, ...lates].join("; "),
+      );
+
+      // A name the store lists but cannot read yet.
+      const gap = new MemoryBackend();
+      for (const [t, i] of [15, 16, 27, 17, 18, 28].entries()) {
+        await add(gap, i, t);
+      }
+      gap.settle = 120_000;
+      const get = gap.get.bind(gap);
+      let missed = false;
+      gap.get = (k: string) => {
+        if (!missed && k.startsWith("fed:log:") && k.endsWith(vl[27].id)) {
+          missed = true;
+          return Promise.resolve(null);
+        }
+        return get(k);
+      };
+      await creditLedger(gap, at(140));
+      gap.get = get;
+      const j2 = await admit(gap, vr, e(73), at(150));
+      check(
+        "CREDIT-GAP",
+        broken.length === 0 &&
+          missed && await agrees(gap, j2.ok) &&
+          code(j2.problems) === "NO_CREDIT",
+        JSON.stringify(j2),
+      );
+
+      // Two copies of one request at once, then another request.
+      const twice = new MemoryBackend();
+      for (const [t, i] of [15, 16, 17, 18, 28, 63, 64, 65].entries()) {
+        await add(twice, i, t);
+      }
+      const tget = twice.get.bind(twice);
+      let n = 0;
+      const both = Promise.withResolvers<void>();
+      twice.get = async (k: string) => {
+        const v = await tget(k);
+        if (k === "fed:id:" + vl[73].id && ++n <= 2) {
+          if (n === 2) both.resolve();
+          await Promise.race([
+            both.promise,
+            new Promise((r) => setTimeout(r, 200)),
+          ]);
+        }
+        return v;
+      };
+      const post = async (i: number) =>
+        (await handleFed(
+          new Request("https://hub/fed/v0/envelopes", {
+            method: "POST",
+            body: JSON.stringify(e(i)),
+          }),
+          twice,
+          vr,
+        ))!.status;
+      const pair = (await Promise.all([post(73), post(73)])).sort().join();
+      const other = await post(75);
+      check(
+        "REQ-TWICE",
+        broken.length === 0 &&
+          pair === "201,409" && other === 201,
+        JSON.stringify({ pair, other }),
+      );
+
+      // A request whose store failed gives its credit back.
+      const fail = new MemoryBackend();
+      for (const [t, i] of [15, 63, 64, 65].entries()) await add(fail, i, t);
+      const put = fail.put.bind(fail);
+      let failed = false;
+      fail.put = (k: string, v: string) => {
+        if (!failed && k.startsWith("fed:log:")) {
+          failed = true;
+          return Promise.reject(new Error("simulated append failure"));
+        }
+        return put(k, v);
+      };
+      let threw = false;
+      try {
+        await admit(fail, vr, e(73), at(6));
+      } catch {
+        threw = true;
+      }
+      fail.put = put;
+      const retry = await admit(fail, vr, e(73), at(8));
+      const after = (await creditLedger(fail, at(9))).ledger.of(e(73).from);
+      check(
+        "REQ-RETRY",
+        broken.length === 0 &&
+          threw && retry.ok && after.spent === 1 && after.available === 0,
+        JSON.stringify({ retry, after }),
+      );
+
+      // A hub that took longer than half of `settle` stores nothing.
+      const slowHub = new MemoryBackend();
+      slowHub.settle = 20;
+      const waited = await admit(slowHub, vr, e(15), at(0), async () => {
+        await new Promise((r) => setTimeout(r, 30));
+        return null;
+      });
+      const quick = await admit(slowHub, vr, e(15), at(0));
+      check(
+        "REQ-SLOW",
+        code(waited.problems) === "RETRY" && quick.ok,
+        JSON.stringify([waited, quick]),
+      );
+    }
+
     // Durable Object FedQuota serializes concurrent credit spends.
     {
       const mem = new Map<string, unknown>();
@@ -2727,23 +2889,33 @@ async function cases(): Promise<void> {
           },
         },
       });
-      const take = () =>
+      const take = (id: string, kind = "credit") =>
         quota.fetch(
           new Request("https://quota/", {
             method: "POST",
             body: JSON.stringify({
-              kind: "credit",
+              kind,
               from: s.stranger.pub,
+              id,
               earned: 1,
               logSpent: 0,
             }),
           }),
         ).then((r) => r.json() as Promise<{ refused: string | null }>);
-      const [r1, r2] = await Promise.all([take(), take()]);
+      const [r1, r2] = await Promise.all([take("a"), take("b")]);
       const ok = [r1, r2].filter((x) => x.refused === null).length;
       const no = [r1, r2].filter((x) => x.refused?.startsWith("NO_CREDIT"))
         .length;
-      check("REQ-QUOTA-OBJECT", ok === 1 && no === 1, JSON.stringify([r1, r2]));
+      const held = r1.refused === null ? "a" : "b";
+      const again = await take(held);
+      await take(held, "release");
+      const freed = await take("c");
+      check(
+        "REQ-QUOTA-OBJECT",
+        ok === 1 && no === 1 && !!again.refused?.startsWith("DUPLICATE") &&
+          freed.refused === null,
+        JSON.stringify([r1, r2, again, freed]),
+      );
     }
 
     // Worker fails closed without FED_QUOTA binding.
@@ -2765,7 +2937,7 @@ async function cases(): Promise<void> {
         },
         undefined,
       );
-      const refused = await beNoQuota.takeCredit(s.stranger.pub, 1, 0);
+      const refused = await beNoQuota.takeCredit(s.stranger.pub, "r", 1, 0);
       const noQuotaRes = await worker.fetch(
         new Request("https://myc.md/fed/v0/envelopes", {
           method: "POST",
@@ -2872,6 +3044,7 @@ async function cases(): Promise<void> {
       );
       // Dormant member m3 far in the future (operator ask advances clock) is skipped.
       const futureLog: Envelope[] = [
+        card2,
         card3,
         cq,
         cAns,
@@ -2911,11 +3084,14 @@ async function cases(): Promise<void> {
           },
         } as never,
       );
+      // The late request is admitted, and only then is m3's silence a skip.
+      const fr = await replay(s.roster, futureLog);
+      const asleep = budgets(fr.admitted).members[m3.pub]?.dormant === true;
       check(
         "REQ-NODE",
         answeredBy.sort().join(",") === "deepseek-coder-v2:16b,qwen3:8b" &&
-          askedLate.length === 0,
-        JSON.stringify({ answeredBy, askedLate }),
+          fr.rejected.length === 0 && asleep && askedLate.length === 0,
+        JSON.stringify({ answeredBy, askedLate, fr: fr.rejected, asleep }),
       );
     }
   }

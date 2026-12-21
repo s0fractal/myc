@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+- **[protocol] Credit for keys outside the roster and the `request` envelope** (MYC-3, 59f0e8ab). A key earns credit
+  for each challenge of its own that the replayer reproduces, and spends 1 credit on each admitted `request`. The hub
+  keeps its credit ledger under one key and reads only what has come since. It never steps over a name it cannot read
+  yet. It counts its day again when a name was stored behind its place. It takes credit per request id, so two copies
+  posted at once spend 1, and it gives the credit back when the store fails. A hub slower than half of its settling time
+  stores nothing and answers 503 RETRY (Codex's five findings at dc145c87).
+
 - **[protocol] Programs: the ops `run` and `test`** (MYC-4, c534b58e; claims FED-5.4-1..6, FED-5-16). A question may show
   a program and an answer may be one. `run` settles what the question's program prints; `test` runs the answer's program
   against a line of the question such as `f(10) == 55`, so a wrong function can be challenged by anyone and every reader

@@ -13,8 +13,10 @@ import {
   countOne,
   type DayCount,
   handleFed,
+  releaseOne,
   type Roster as FedRoster,
   spendOne,
+  type Spent,
 } from "../../src/x7010_fed_hub.ts";
 
 // The /verify page — a stranger confirms the federation's Substrate Court verdict
@@ -1053,13 +1055,21 @@ export class FedQuota {
     },
   ) {}
   async fetch(request: Request): Promise<Response> {
-    const { from, day, look, kind, earned, logSpent } = await request.json();
+    const { from, day, look, kind, id, earned, logSpent } = await request
+      .json();
     const turn = this.#last.then(async () => {
-      if (kind === "credit") {
+      if (kind === "credit" || kind === "release") {
         const had = await this.ctx.storage.get("credit_spent") as
-          | Record<string, number>
+          | Spent
           | undefined;
-        const r = spendOne(had ?? null, from, earned, logSpent);
+        if (kind === "release") {
+          await this.ctx.storage.put(
+            "credit_spent",
+            releaseOne(had ?? null, from, id),
+          );
+          return null;
+        }
+        const r = spendOne(had ?? null, from, id, earned, logSpent);
         if ("refused" in r) return r.refused;
         await this.ctx.storage.put("credit_spent", r.next);
         return null;
@@ -1094,15 +1104,24 @@ export function fedBackend(
       );
       return (await r.json()).refused;
     },
-    takeCredit: async (from, earned, logSpent) => {
+    takeCredit: async (from, id, earned, logSpent) => {
       if (!quota) return "NO_CREDIT this hub cannot count request credit now";
       const r = await quota.get(quota.idFromName("challenges")).fetch(
         new Request("https://quota/", {
           method: "POST",
-          body: JSON.stringify({ kind: "credit", from, earned, logSpent }),
+          body: JSON.stringify({ kind: "credit", from, id, earned, logSpent }),
         }),
       );
       return (await r.json()).refused;
+    },
+    releaseCredit: async (from, id) => {
+      if (!quota) return;
+      await quota.get(quota.idFromName("challenges")).fetch(
+        new Request("https://quota/", {
+          method: "POST",
+          body: JSON.stringify({ kind: "release", from, id }),
+        }),
+      );
     },
     get: (k) => kv.get(k),
     put: (k, v) => kv.put(k, v),

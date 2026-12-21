@@ -314,19 +314,40 @@ export function countOne(
   };
 }
 
+/** What a key has spent, as the quota counts it: `n` credits, and the ids of
+ * the requests it holds them for (the last SPENT_IDS of them). */
+export type Spent = Record<string, { n: number; ids: string[] }>;
+export const SPENT_IDS = 64;
+
+/** Takes 1 credit of `from` for the request `id`. A second take for an id it
+ * holds is a copy of the same request, posted twice at once: DUPLICATE. */
 export function spendOne(
-  had: Record<string, number> | null,
+  had: Spent | null,
   from: string,
+  id: string,
   earned: number,
   logSpent: number,
-): { refused: string } | { next: Record<string, number> } {
+): { refused: string } | { next: Spent } {
   const map = had ?? {};
-  const prev = Object.hasOwn(map, from) ? map[from] : 0;
-  const used = Math.max(logSpent, prev);
+  const prev = Object.hasOwn(map, from) ? map[from] : { n: 0, ids: [] };
+  if (prev.ids.includes(id)) {
+    return { refused: "DUPLICATE this request is already being admitted" };
+  }
+  const used = Math.max(logSpent, prev.n);
   if (used >= earned) {
     return { refused: "NO_CREDIT a request requires at least 1 earned credit" };
   }
-  return { next: { ...map, [from]: used + 1 } };
+  const ids = [...prev.ids, id].slice(-SPENT_IDS);
+  return { next: { ...map, [from]: { n: used + 1, ids } } };
+}
+
+/** Gives back the credit taken for `id`, whose request was not stored. */
+export function releaseOne(had: Spent | null, from: string, id: string): Spent {
+  const map = had ?? {};
+  const prev = Object.hasOwn(map, from) ? map[from] : null;
+  if (!prev || !prev.ids.includes(id)) return map;
+  const ids = prev.ids.filter((x) => x !== id);
+  return { ...map, [from]: { n: Math.max(0, prev.n - 1), ids } };
 }
 
 export interface Backend {
@@ -342,9 +363,14 @@ export interface Backend {
    * cannot overspend. Returns null on success or a NO_CREDIT refusal. */
   takeCredit(
     from: string,
+    id: string,
     earned: number,
     logSpent: number,
   ): Promise<string | null>;
+  /** Gives back what `takeCredit` took for `id` when its request was not
+   * stored. A crash between the two keeps it: the hub refuses more, never
+   * admits a request a replay refuses. */
+  releaseCredit(from: string, id: string): Promise<void>;
   /** Milliseconds until a listing surely shows what was put: credit is not
    * counted from envelopes younger than this. */
   readonly settle: number;
@@ -376,18 +402,29 @@ export class MemoryBackend implements Backend {
     if (!look) await this.put(QUOTA, JSON.stringify(r.next));
     return null;
   }
-  async takeCredit(from: string, earned: number, logSpent: number) {
+  async takeCredit(
+    from: string,
+    id: string,
+    earned: number,
+    logSpent: number,
+  ) {
     // No await between the read and the write, which `put` does first thing.
     const raw = this.map.get(CREDIT_SPENT);
     const r = spendOne(
-      raw ? JSON.parse(raw) as Record<string, number> : null,
+      raw ? JSON.parse(raw) as Spent : null,
       from,
+      id,
       earned,
       logSpent,
     );
     if ("refused" in r) return r.refused;
     await this.put(CREDIT_SPENT, JSON.stringify(r.next));
     return null;
+  }
+  async releaseCredit(from: string, id: string) {
+    const raw = this.map.get(CREDIT_SPENT);
+    const next = releaseOne(raw ? JSON.parse(raw) as Spent : null, from, id);
+    await this.put(CREDIT_SPENT, JSON.stringify(next));
   }
   list(prefix: string, cursor: string | undefined, limit: number) {
     const names = [...this.map.keys()].filter((k) =>
@@ -412,51 +449,88 @@ const CREDIT = "fed:credit";
  * operations an invocation; a log of any length is read over several calls. */
 export const CREDIT_READS = 500;
 
+/** Where the stored ledger stands: the last name it counted, the state after
+ * it, and for the day of that name the state before the day and how many of
+ * its names it counted. */
+interface Stored {
+  through: string;
+  state: LedgerState;
+  day: { day: string; start: LedgerState; count: number };
+}
+
 /** The credit ledger of this hub's log, up to the envelopes received `settle`
  * ago. It is kept under one key with the place it has reached, so a call reads
- * only what came since. What it has not read can only be missing credit, for
- * `earned` never falls, and `takeCredit` holds what was spent: so a hub that
- * is behind may refuse a request, and never admits one a replay refuses.
- * Two calls at once, or a stale read of the key, read the same stretch twice
- * and store the same state. */
+ * only what came since. The ledger is not monotone in what it has read (missing
+ * the first answer to an ask makes the second one first), so it never steps
+ * over a name it could not read, and it counts again from the start of its day
+ * when that day shows more names up to its place than it counted: a name
+ * stored late, behind it. `takeCredit` holds what was spent. Two calls at once,
+ * or a stale read of the key, read the same stretch twice and store the same
+ * state. A name stored behind it into a day it has left is not seen: `admit`
+ * refuses to store one more than half of `settle` after it was received. */
 export async function creditLedger(
   be: Backend,
   now: Date,
 ): Promise<{ ledger: CreditLedger; asOf: string | null }> {
   const raw = await be.get(CREDIT);
-  const had = raw
-    ? JSON.parse(raw) as { through: string; state: LedgerState }
-    : null;
-  const ledger = new CreditLedger(had?.state);
+  const had = raw ? JSON.parse(raw) as Stored : null;
+  const copy = (x: LedgerState) => structuredClone(x);
+  let ledger = new CreditLedger(had ? copy(had.state) : undefined);
   let through = had?.through ??
     (await be.list(LOG, undefined, 1)).names[0]?.slice(0, LOG.length + 10);
   if (!through) return { ledger, asOf: null };
-  const until = LOG + new Date(now.getTime() - be.settle).toISOString();
   const dayOfKey = (k: string) => k.slice(LOG.length, LOG.length + 10);
+  let day = had?.day.day === dayOfKey(through)
+    ? { ...had.day, start: copy(had.day.start) }
+    : { day: dayOfKey(through), start: copy(ledger.state), count: 0 };
+  const until = LOG + new Date(now.getTime() - be.settle).toISOString();
   let left = CREDIT_READS;
   // A listing has no "from this key on", so it goes by day.
   days: while (dayOfKey(through) <= dayOfKey(until)) {
-    const day = dayOfKey(through);
     let cursor: string | undefined;
+    let behind = 0;
     do {
       if (left-- <= 0) break days;
-      const page = await be.list(LOG + day, cursor, 1000);
+      const page = await be.list(LOG + day.day, cursor, 1000);
       for (const name of page.names) {
-        if (name <= through) continue;
+        if (name <= through) {
+          behind++;
+          continue;
+        }
+        if (behind !== day.count) {
+          // A name came in behind the place: count the day again.
+          ledger = new CreditLedger(copy(day.start));
+          through = LOG + day.day;
+          day = { ...day, count: 0 };
+          cursor = undefined;
+          behind = 0;
+          continue days;
+        }
         if (name.slice(0, until.length) > until) break days;
         if (left-- <= 0) break days;
         const env = await be.get(name);
-        if (env) ledger.next(name.slice(-64), JSON.parse(env) as Envelope);
+        if (env === null) break days; // not readable yet: no step over it
+        ledger.next(name.slice(-64), JSON.parse(env) as Envelope);
         through = name;
+        behind++;
+        day = { ...day, count: day.count + 1 };
       }
       cursor = page.complete ? undefined : page.cursor;
     } while (cursor);
-    if (day === dayOfKey(until)) break;
-    const next = new Date(Date.parse(day) + 86_400_000).toISOString();
+    if (behind !== day.count) {
+      ledger = new CreditLedger(copy(day.start));
+      through = LOG + day.day;
+      day = { ...day, count: 0 };
+      continue days;
+    }
+    if (day.day === dayOfKey(until)) break;
+    const next = new Date(Date.parse(day.day) + 86_400_000).toISOString();
     through = LOG + next.slice(0, 10);
+    day = { day: next.slice(0, 10), start: copy(ledger.state), count: 0 };
   }
-  if (through !== had?.through) {
-    await be.put(CREDIT, JSON.stringify({ through, state: ledger.state }));
+  const stored: Stored = { through, state: ledger.state, day };
+  if (raw !== JSON.stringify(stored)) {
+    await be.put(CREDIT, JSON.stringify(stored));
   }
   return { ledger, asOf: through.slice(LOG.length, until.length) };
 }
@@ -485,6 +559,7 @@ export async function admit(
   /** The hub's last word before it stores an admissible one: a refusal. */
   last: () => Promise<string | null> = () => Promise.resolve(null),
 ): Promise<Judgement> {
+  const started = Date.now();
   // `judge` checks the signature before it looks anything up.
   let credit = { earned: 0, spent: 0 };
   const j = await judge(e, roster, {
@@ -498,9 +573,20 @@ export async function admit(
   if (!j.ok) return j;
   const refused = await last();
   if (refused) return { ...j, ok: false, problems: [refused] };
-  if ((e as Envelope).type === "request") {
+  // A name stored more than `settle` after the time it sorts by could land
+  // behind a ledger that has left its day.
+  if (be.settle > 0 && Date.now() - started > be.settle / 2) {
+    return {
+      ...j,
+      ok: false,
+      problems: ["RETRY the hub was too slow; post again"],
+    };
+  }
+  const request = (e as Envelope).type === "request";
+  if (request) {
     const noCredit = await be.takeCredit(
       (e as Envelope).from,
+      j.id!,
       credit.earned,
       credit.spent,
     );
@@ -511,7 +597,12 @@ export async function admit(
   const key = `${LOG}${received.toISOString()}:${
     String(seq).padStart(3, "0")
   }:${j.id}`;
-  await be.put(key, canonical(e));
+  try {
+    await be.put(key, canonical(e));
+  } catch (err) {
+    if (request) await be.releaseCredit((e as Envelope).from, j.id!);
+    throw err;
+  }
   await be.put(`fed:id:${j.id}`, key);
   if (j.member) {
     await be.put(`fed:member:${j.member.pub}`, JSON.stringify(j.member.state));
@@ -652,6 +743,8 @@ export async function handleFed(
       ? 409
       : isCode(j.problems[0], "RATE_LIMITED")
       ? 429
+      : isCode(j.problems[0], "RETRY")
+      ? 503
       : 403;
     return json(
       { ok: j.ok, id: j.id, problems: j.problems },
