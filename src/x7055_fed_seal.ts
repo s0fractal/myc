@@ -140,18 +140,29 @@ export interface Catches {
    * suits it is seen here. */
   unopened: Record<string, number>;
   members: Record<string, Record<Outcome, number>>;
+  /** The days (UTC) on which a seal was opened, in order: a record over 30
+   * days is one of 30 here, whatever the day of the first. */
+  days: string[];
 }
 
 /** What every key made of the sealed asks, replayed from admitted envelopes. */
 export function catches(admitted: { id: string; env: Envelope }[]): Catches {
   const reader = new SealReader();
-  const out: Catches = { wrong: 0, right: 0, unopened: {}, members: {} };
+  const out: Catches = {
+    wrong: 0,
+    right: 0,
+    unopened: {},
+    members: {},
+    days: [],
+  };
+  const days = new Set<string>();
   for (const { id, env } of admitted) {
     const was = reader.open.size;
     const judged = reader.next(id, env);
     if (env.type === "reveal" && reader.open.size < was) {
       const b = env.body as unknown as Sealed;
       out[b.claimed !== b.expect ? "wrong" : "right"]++;
+      days.add(env.at.slice(0, 10));
     }
     for (const j of judged) {
       const m = out.members[j.from] ??= {
@@ -167,6 +178,7 @@ export function catches(admitted: { id: string; env: Envelope }[]): Catches {
   for (const { from } of reader.open.values()) {
     out.unopened[from] = (out.unopened[from] ?? 0) + 1;
   }
+  out.days = [...days].sort();
   return out;
 }
 

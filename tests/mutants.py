@@ -132,6 +132,8 @@ MUTANTS = [
     ("FM81", NODE, "if (isSeal(ask.env.body.sealed)) continue;", "", T, ["SEAL-NODE"]),
     ("FM82", SL, "const claimed = r[8] % 2 === 0 ? expect : expect + (below ? -off : off);",
      "const claimed = expect + (below ? -off : off);", T, ["SEAL-DRAW"]),
+    ("FM83b", SL, "days.add(env.at.slice(0, 10));", "", T, ["CATCHES"]),
+    ("FM83c", SL, "days.add(env.at.slice(0, 10));", "days.add(env.at);", T, ["CATCHES"]),
     ("FM83", SL, "for (const { from } of reader.open.values()) {", "for (const { from } of [] as { from: string }[]) {", T, ["CATCHES"]),
     ("FM84", HUB, 'if (!sealed) return fail("UNKNOWN_REF", "the ask is not admitted");',
      "if (!sealed) return { ok: true, id, problems: [] };", T, ["SEAL-REF"]),

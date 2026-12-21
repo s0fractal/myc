@@ -10,7 +10,9 @@
   yet. It counts its day again when a name was stored behind its place. It takes credit per request id, so two copies
   posted at once spend 1, and it gives the credit back when the store fails. A hub slower than half of its settling time
   stores nothing and answers 503 RETRY (Codex's five findings at dc145c87).
-
+- `fed catches` says on how many days sealed asks were opened, and from when to when (`days` in `--json`). The daily round ran from a
+  checkout that lagged the repository from 2026-12-17 to 2026-12-20 and put none, and nothing said so: the 30 days MYC-2 and
+  WAR-1 wait for begin with the first of these days.
 - **[protocol] Programs: the ops `run` and `test`** (MYC-4, c534b58e; claims FED-5.4-1..6, FED-5-16). A question may show
   a program and an answer may be one. `run` settles what the question's program prints; `test` runs the answer's program
   against a line of the question such as `f(10) == 55`, so a wrong function can be challenged by anyone and every reader

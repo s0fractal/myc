@@ -503,6 +503,11 @@ export async function main(argv: string[]): Promise<void> {
       console.log(
         `# sealed asks opened: ${c.wrong} wrong statements, ${c.right} right`,
       );
+      console.log(
+        c.days.length
+          ? `# on ${c.days.length} day(s), ${c.days[0]} to ${c.days.at(-1)}`
+          : "# on no day: no round has put one to the members here yet",
+      );
       for (const [from, n] of Object.entries(c.unopened)) {
         console.log(`# not opened: ${n} by ${memberName(v, from, roster)}`);
       }

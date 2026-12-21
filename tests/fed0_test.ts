@@ -2102,7 +2102,11 @@ async function cases(): Promise<void> {
           ...all,
           x.ask,
           x.answer,
-          x.reveal,
+          await s.reveal(
+            await envelopeId(x.ask),
+            TRUE_ONE,
+            "2026-12-15T00:00:09Z",
+          ),
           y.ask,
           y.answer,
         ])).admitted,
@@ -2123,7 +2127,10 @@ async function cases(): Promise<void> {
                   silent: 0,
                 },
               },
+              days: c.days,
             }) &&
+          c.days.join() === "2026-12-14" &&
+          more.days.join() === "2026-12-14,2026-12-15" &&
           more.wrong === 1 && more.right === 1 &&
           more.unopened[s.op.pub] === 5 && more.members[s.m2.pub].kept === 1,
         JSON.stringify([c, more]),
