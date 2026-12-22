@@ -281,10 +281,10 @@ MUTANTS = [
     ("ND21", NEED, "q.record !== ask.need.record", "false", NEED_T, ["NEED-RECORD"]),
     ("ND22", NEED, "q.repository !== ask.need.repository || ", "", NEED_T, ["NEED-RECORD"]),
     ("ND23", NEED, "x.name === r.name && x.member !== r.member", "false", NEED_T, ["NEED-KEYS"]),
-    ("ND24", NEED, "prompt.startsWith(head) && ", "", NEED_T, ["NEED-PROMPT-HELD"]),
-    ("ND25", NEED, "prompt.endsWith(tail) &&", "true &&", NEED_T, ["NEED-PROMPT-HELD"]),
-    ("ND26", NEED, '.every((l) => l.startsWith("> "))', ".every(() => true)", NEED_T, ["NEED-PROMPT-HELD"]),
-    ("ND27", NEED, "if (unlike(ask, q)) return null;", "", NEED_T, ["NEED-RECORD", "NEED-PROMPT-HELD"]),
+    ("ND24", NEED, "ask.prompt === needPrompt(q, words)", "ask.prompt.endsWith(needPrompt(q, words))", NEED_T, ["NEED-PROMPT-HELD"]),
+    ("ND25", NEED, "ask.prompt === needPrompt(q, words)", "ask.prompt.startsWith(needPrompt(q, words))", NEED_T, ["NEED-PROMPT-HELD"]),
+    ("ND26", NEED, """if (words === null) return "no store read here holds the record's words";""", "if (words === null) return null;", NEED_T, ["NEED-UNREAD"]),
+    ("ND27", NEED, "if (unlike(ask, q, words)) return null;", "", NEED_T, ["NEED-RECORD", "NEED-UNREAD"]),
     ("ND17", NEED, 'programOf(a.text.replace(/\\n```\\s*$/, ""))', 'null', NEED_T, ["NEED-STRAY-FENCE"]),
 ]
 
