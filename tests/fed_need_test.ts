@@ -366,8 +366,8 @@ async function cases() {
   );
 
   // In a log: only an ask that names a record is one, and a hub admits it.
-  const [op, m] = await Promise.all(
-    ["1", "2"].map((x) => keyPairFromSeed(x.repeat(64))),
+  const [op, m, twin] = await Promise.all(
+    ["1", "2", "3"].map((x) => keyPairFromSeed(x.repeat(64))),
   );
   const roster = {
     v: "myc.fed/0",
@@ -375,7 +375,7 @@ async function cases() {
   } as Roster;
   const at = "2026-12-22T00:00:00Z";
   const need = {
-    repository: "o/r",
+    repository: Q.repository,
     record: Q.record,
     question: "c".repeat(64),
   };
@@ -395,9 +395,9 @@ async function cases() {
   ];
   const v0 = await view(roster, log);
   const got = needs(v0);
-  const text = fence(down);
-  log.push(
-    await sign(m, "answer", {
+  const answered = async (k: typeof m, program: string) => {
+    const text = fence(program);
+    return await sign(k, "answer", {
       ask: got[0]?.id ?? "",
       text,
       text_sha256: await sha256Hex(text),
@@ -405,16 +405,54 @@ async function cases() {
       options: { seed: 1 },
       eval_ms: 1,
       done_reason: "stop",
-    }, at),
-  );
+    }, at);
+  };
+  log.push(await answered(m, down));
   const v1 = await view(roster, log);
-  const back = readNeed(v1, got[0]?.id ?? "", Q);
+  const back = readNeed(v1, got[0], Q) ?? [];
   check(
     "NEED-LOG",
     v1.rejected === 0 && got.length === 1 && got[0].need.record === Q.record &&
-      back.length === 1 && back[0].member === "m@n" &&
-      back[0].state === "parts",
+      back.length === 1 && back[0].member === m.pub &&
+      back[0].name === "m@n" && back[0].state === "parts",
     [v1.rejected, got, back],
+  );
+
+  // Two members may carry one name: each keeps its own first answer.
+  log.push(
+    await sign(op, "card", {
+      member: twin.pub,
+      node: "n",
+      name: "m@n",
+      model: { runtime: "ollama", name: "m", digest: "d" },
+    }, at),
+    await answered(m, Q.reference.trim()),
+    await answered(twin, down + " + 0"),
+  );
+  const v2 = await view(roster, log);
+  const twins = readNeed(v2, got[0], Q) ?? [];
+  const said = fmtReading(Q, twins);
+  check(
+    "NEED-KEYS",
+    v2.rejected === 0 &&
+      JSON.stringify(twins.map((r) => [r.member, r.state, r.alike])) ===
+        JSON.stringify([
+          [m.pub, "parts", [twin.pub]],
+          [twin.pub, "parts", [m.pub]],
+        ]) &&
+      said.includes(`m@n (${m.pub.slice(0, 8)}): apart`) &&
+      said.includes(`as m@n (${twin.pub.slice(0, 8)})`),
+    [v2.rejected, twins, said],
+  );
+
+  // An ask that names one record and a question about another is not read.
+  const elsewhere = { ...got[0].need, record: "d".repeat(64) };
+  const otherRepo = { ...got[0].need, repository: "o/else" };
+  check(
+    "NEED-RECORD",
+    readNeed(v2, { ...got[0], need: elsewhere }, Q) === null &&
+      readNeed(v2, { ...got[0], need: otherRepo }, Q) === null,
+    readNeed(v2, { ...got[0], need: elsewhere }, Q),
   );
 
   // Every question kept here can be asked, and serves a record of a store.

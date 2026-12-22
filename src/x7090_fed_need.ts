@@ -186,7 +186,10 @@ export function needPrompt(q: Question, words: string): string {
 // ---- reading the answers --------------------------------------------------
 
 export interface Reading {
+  /** Who answered: the member's key where there is one. Names are not unique. */
   member: string;
+  /** What to call it. */
+  name: string;
   answer: string;
   /** `same` everywhere, `parts` somewhere, `fails` a test it was shown,
    * `none` when the answer holds no program that runs. */
@@ -202,7 +205,7 @@ export interface Reading {
 /** Each member's first answer to the ask, run over the whole grid. */
 export function readAnswers(
   q: Question,
-  answers: { id: string; member: string; text: string }[],
+  answers: { id: string; member: string; name?: string; text: string }[],
 ): Reading[] {
   const grid = inputs(q);
   const truth = grid.map((x) => at(q, q.reference, x) as number);
@@ -224,6 +227,7 @@ export function readAnswers(
     );
     rows.push({
       member: a.member,
+      name: a.name ?? a.member,
       answer: a.id,
       state: !runs ? "none" : fails ? "fails" : k < 0 ? "same" : "parts",
       apart: got.filter((g, i) => g !== truth[i]).length,
@@ -264,17 +268,23 @@ export function needs(v: View): { id: string; at: string; need: Need }[] {
   });
 }
 
-/** One ask read back: its question's file, or why it cannot be read. */
+/** One ask read back with the question its digest names, or null when that
+ * question is about another record: an ask cannot lend its record the answers
+ * to a question asked of another. */
 export function readNeed(
   v: View,
-  id: string,
+  ask: { id: string; need: Need },
   q: Question,
-): Reading[] {
+): Reading[] | null {
+  if (q.repository !== ask.need.repository || q.record !== ask.need.record) {
+    return null;
+  }
   return readAnswers(
     q,
-    (v.answers.get(id) ?? []).map((x) => ({
+    (v.answers.get(ask.id) ?? []).map((x) => ({
       id: x.id,
-      member: v.members.get(x.env.from)?.name ?? x.env.from,
+      member: x.env.from,
+      name: v.members.get(x.env.from)?.name,
       text: String(x.env.body.text ?? ""),
     })),
   );
@@ -282,6 +292,13 @@ export function readNeed(
 
 export function fmtReading(q: Question, rs: Reading[]): string {
   const size = inputs(q).length;
+  // Two members of one name are told apart by their keys.
+  const called = new Map(rs.map((r) => [
+    r.member,
+    rs.some((x) => x.name === r.name && x.member !== r.member)
+      ? `${r.name} (${r.member.slice(0, 8)})`
+      : r.name,
+  ]));
   return rs.map((r) => {
     const f = r.first;
     const where = f
@@ -289,11 +306,15 @@ export function fmtReading(q: Question, rs: Reading[]): string {
         f.input.join(", ")
       }) gives ${f.gives}, the reference ${f.reference}`
       : "";
-    const with_ = r.alike.length ? `; as ${r.alike.join(", ")}` : "";
+    const with_ = r.alike.length
+      ? `; as ${r.alike.map((m) => called.get(m) ?? m).join(", ")}`
+      : "";
     return r.state === "none"
-      ? `  none   ${r.member}: ${f?.gives}`
-      : `  ${r.state.padEnd(6)} ${r.member}: apart at ${r.apart} of ${size}${
-        r.state === "same" ? "" : where
-      }${r.state === "same" ? "" : with_}`;
+      ? `  none   ${called.get(r.member)}: ${f?.gives}`
+      : `  ${r.state.padEnd(6)} ${
+        called.get(r.member)
+      }: apart at ${r.apart} of ${size}${r.state === "same" ? "" : where}${
+        r.state === "same" ? "" : with_
+      }`;
   }).join("\n");
 }
