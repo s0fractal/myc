@@ -51,7 +51,7 @@ async function run(cmd: string, args: string[]): Promise<string> {
 
 /** What the worker of `commit` answers, from a copy of that commit alone. */
 async function page(commit: string): Promise<string> {
-  const dir = await Deno.makeTempDir();
+  const dir = await Deno.realPath(await Deno.makeTempDir());
   try {
     await run("git", ["archive", "-o", `${dir}/tree.tar`, commit]);
     await run("tar", ["-xf", `${dir}/tree.tar`, "-C", dir]);
