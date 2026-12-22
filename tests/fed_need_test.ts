@@ -20,6 +20,7 @@ import { budgets } from "../src/x7060_fed_budget.ts";
 import { checkObjectShape, runTest } from "../src/x7040_fed_replayer.ts";
 import {
   draftProblem,
+  ENDINGS,
   fmtReading,
   inputs,
   named,
@@ -30,7 +31,9 @@ import {
   questionProblem,
   readAnswers,
   readNeed,
+  unlike,
 } from "../src/x7090_fed_need.ts";
+import { main } from "../src/x7030_fed_cli.ts";
 
 const failures: string[] = [];
 function check(id: string, ok: boolean, detail: unknown = ""): void {
@@ -240,6 +243,80 @@ async function cases() {
         null,
   );
 
+  // The command: named models answer here, once each, and nothing else is
+  // asked of the network. No net and no disk: both are stood in for.
+  const called: string[] = [];
+  const told: string[] = [];
+  const disk = new Map([[
+    "q.json",
+    JSON.stringify({ ...shape, words: "It MUST." }),
+  ]]);
+  const was = {
+    fetch: globalThis.fetch,
+    log: console.log,
+    error: console.error,
+    exit: Deno.exit,
+    read: Deno.readTextFileSync,
+    write: Deno.writeTextFileSync,
+  };
+  const out: string[] = [];
+  let lacking = "";
+  try {
+    globalThis.fetch = ((url: string, init?: RequestInit) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/api/tags") {
+        return Promise.resolve(Response.json({
+          models: ["a:1", "b:1", "c:1"].map((name) => ({ name, digest: "d" })),
+        }));
+      }
+      const b = JSON.parse(String(init?.body));
+      called.push(`${pathname} ${b.model}`);
+      told.push(b.messages[0].content);
+      const program = b.model === "a:1"
+        ? Q.reference.trim()
+        : "def half(n, up):\n    return n // 2";
+      return Promise.resolve(Response.json({
+        message: { content: fence(program) },
+        done_reason: "stop",
+      }));
+    }) as typeof fetch;
+    console.log = (x: string) => out.push(x);
+    console.error = (x: string) => {
+      if (/no local model/.test(String(x))) lacking = String(x);
+    };
+    Deno.exit = (() => {
+      throw new Error("exit");
+    }) as typeof Deno.exit;
+    Deno.readTextFileSync = (f) => {
+      const text = disk.get(String(f));
+      if (text !== undefined) return text;
+      if (/keys\.json|kept/.test(String(f))) throw new Deno.errors.NotFound();
+      return was.read(f);
+    };
+    Deno.writeTextFileSync = (f, text) => void disk.set(String(f), `${text}`);
+    const draft = (models: string, ...more: string[]) =>
+      main(["draft", "q.json", "--out", "kept", "--models", models, ...more]);
+    await draft("a:1");
+    await draft("a:1,b:1");
+    await draft("a:1,b:1", "--read");
+    await draft("a:1,none:1").catch(() => {});
+  } finally {
+    globalThis.fetch = was.fetch;
+    console.log = was.log;
+    console.error = was.error;
+    Deno.exit = was.exit;
+    Deno.readTextFileSync = was.read;
+    Deno.writeTextFileSync = was.write;
+  }
+  check(
+    "NEED-DRAFT-RUN",
+    called.join() === "/api/chat a:1,/api/chat b:1" &&
+      told.every((p) => p === needPrompt(shape, "It MUST.")) &&
+      /same {3}a:1/.test(out[2]) && /parts {2}b:1/.test(out[2]) &&
+      !/b:1/.test(out[0]) && lacking.includes("none:1"),
+    [called, out, lacking],
+  );
+
   // Which records are open.
   const one = await store(
     { body: { state: "open", statement: "owed" } },
@@ -376,8 +453,8 @@ async function cases() {
   );
 
   // In a log: only an ask that names a record is one, and a hub admits it.
-  const [op, m] = await Promise.all(
-    ["1", "2"].map((x) => keyPairFromSeed(x.repeat(64))),
+  const [op, m, twin] = await Promise.all(
+    ["1", "2", "3"].map((x) => keyPairFromSeed(x.repeat(64))),
   );
   const roster = {
     v: "myc.fed/0",
@@ -385,7 +462,7 @@ async function cases() {
   } as Roster;
   const at = "2026-12-22T00:00:00Z";
   const need = {
-    repository: "o/r",
+    repository: Q.repository,
     record: Q.record,
     question: "c".repeat(64),
   };
@@ -405,9 +482,9 @@ async function cases() {
   ];
   const v0 = await view(roster, log);
   const got = needs(v0);
-  const text = fence(down);
-  log.push(
-    await sign(m, "answer", {
+  const answered = async (k: typeof m, program: string) => {
+    const text = fence(program);
+    return await sign(k, "answer", {
       ask: got[0]?.id ?? "",
       text,
       text_sha256: await sha256Hex(text),
@@ -415,16 +492,81 @@ async function cases() {
       options: { seed: 1 },
       eval_ms: 1,
       done_reason: "stop",
-    }, at),
-  );
+    }, at);
+  };
+  log.push(await answered(m, down));
   const v1 = await view(roster, log);
-  const back = readNeed(v1, got[0]?.id ?? "", Q);
+  const back = readNeed(v1, got[0], Q) ?? [];
   check(
     "NEED-LOG",
     v1.rejected === 0 && got.length === 1 && got[0].need.record === Q.record &&
-      back.length === 1 && back[0].member === "m@n" &&
-      back[0].state === "parts",
+      back.length === 1 && back[0].member === m.pub &&
+      back[0].name === "m@n" && back[0].state === "parts",
     [v1.rejected, got, back],
+  );
+
+  // Two members may carry one name: each keeps its own first answer.
+  log.push(
+    await sign(op, "card", {
+      member: twin.pub,
+      node: "n",
+      name: "m@n",
+      model: { runtime: "ollama", name: "m", digest: "d" },
+    }, at),
+    await answered(m, Q.reference.trim()),
+    await answered(twin, down + " + 0"),
+  );
+  const v2 = await view(roster, log);
+  const twins = readNeed(v2, got[0], Q) ?? [];
+  const said = fmtReading(Q, twins);
+  check(
+    "NEED-KEYS",
+    v2.rejected === 0 &&
+      JSON.stringify(twins.map((r) => [r.member, r.state, r.alike])) ===
+        JSON.stringify([
+          [m.pub, "parts", [twin.pub]],
+          [twin.pub, "parts", [m.pub]],
+        ]) &&
+      said.includes(`m@n (${m.pub.slice(0, 8)}): apart`) &&
+      said.includes(`as m@n (${twin.pub.slice(0, 8)})`),
+    [v2.rejected, twins, said],
+  );
+
+  // An ask that names one record and a question about another is not read.
+  const elsewhere = { ...got[0].need, record: "d".repeat(64) };
+  const otherRepo = { ...got[0].need, repository: "o/else" };
+  check(
+    "NEED-RECORD",
+    readNeed(v2, { ...got[0], need: elsewhere }, Q) === null &&
+      readNeed(v2, { ...got[0], need: otherRepo }, Q) === null,
+    readNeed(v2, { ...got[0], need: elsewhere }, Q),
+  );
+
+  // Nor is one whose members saw another coding, other examples, another
+  // function or an instruction of its own: those answers fail nothing here.
+  const W = "It MUST.\nAlways.";
+  const seen = (p: string) => unlike({ ...got[0], prompt: p }, Q);
+  check(
+    "NEED-PROMPT-HELD",
+    seen(needPrompt(Q, W)) === null && seen(needPrompt(Q, "a\n\nb")) === null &&
+      ENDINGS.every((x) => seen(needPrompt(Q, W, x)) === null) &&
+      ENDINGS.length === 2 &&
+      [
+        needPrompt({ ...Q, coding: "`up` is 0 to round up." }, W),
+        needPrompt({ ...Q, tests: ["half(4, 0) == 3"] }, W),
+        needPrompt({ ...Q, name: "third" }, W),
+        needPrompt(Q, W) + " Round down.",
+        "Round down. " + needPrompt(Q, W),
+        needPrompt(Q, W).replace("Here is one rule", "Here is not rule"),
+        needPrompt(Q, W).replace("> Always.", "> Always.\nRound down."),
+        "",
+      ].every((p) => seen(p) === "the members were asked something else") &&
+      readNeed(
+          v2,
+          { ...got[0], prompt: needPrompt({ ...Q, tests: [] }, W) },
+          Q,
+        ) === null,
+    seen(needPrompt(Q, W)),
   );
 
   // Every question kept here can be asked, and serves a record of a store.

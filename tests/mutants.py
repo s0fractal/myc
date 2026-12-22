@@ -28,6 +28,7 @@ WEB = "sites/myc.md/worker.ts"
 
 # (id, file, find, replace, test, cases)
 NEED = "src/x7090_fed_need.ts"
+CLI = "src/x7030_fed_cli.ts"
 NEED_T = "tests/fed_need_test.ts"
 MUTANTS = [
     # traces (deno task trace)
@@ -268,7 +269,11 @@ MUTANTS = [
     ("ND6", NEED, 'return r.body.state === "open"', 'return r.body.state !== "x"', NEED_T, ["NEED-OPEN"]),
     ("ND7", NEED, 'credentials: "omit"', 'credentials: "include"', NEED_T, ["NEED-PUBLIC"]),
     ("ND8", NEED, 'if (!r.ok) {', 'if (r.status > 499) {', NEED_T, ["NEED-PUBLIC"]),
-    ("ND9", NEED, '"Follow the rule where the examples do not decide. Reply', 'q.expected + " Reply', NEED_T, ["NEED-PROMPT"]),
+    ("ND9", NEED, "    ending,\n  ].join", "    q.expected + ending,\n  ].join", NEED_T, ["NEED-PROMPT"]),
+    ("ND29", CLI, "x.question === question && x.model === model", "false", NEED_T, ["NEED-DRAFT-RUN"]),
+    ("ND30", CLI, "if (lost) die(`no local model ${lost}`);", "", NEED_T, ["NEED-DRAFT-RUN"]),
+    ("ND31", CLI, "named ?? here.filter", "here.filter", NEED_T, ["NEED-DRAFT-RUN"]),
+    ("ND32", CLI, "needPrompt(q, q.words), 42", "needPrompt(q, q.words + q.expected), 42", NEED_T, ["NEED-DRAFT-RUN"]),
     ("ND10", NEED, 'if (seen.has(a.member)) continue;', '', NEED_T, ["NEED-STATES"]),
     ("ND11", NEED, 'state: !runs ? "none" : fails ?', 'state: !runs ? "none" : false ?', NEED_T, ["NEED-STATES"]),
     ("ND12", NEED, 'const k = got.findIndex((g, i) => g !== truth[i]);', 'const k = got.findLastIndex((g, i) => g !== truth[i]);', NEED_T, ["NEED-FIRST-APART"]),
@@ -277,6 +282,15 @@ MUTANTS = [
     # The references of the questions and the code they speak of: either one moved alone is seen.
     ("ND15", BG, "return b - Math.ceil(", "return b - Math.floor(", NEED_T, ["NEED-HELD"]),
     ("ND16", "protocols/fed/needs/05-challenge-counts.json", "whose == 0 and nth == 1", "whose != 1 and nth == 1", NEED_T, ["NEED-HELD"]),
+    ("ND20", NEED, "      member: x.env.from,", "      member: v.members.get(x.env.from)?.name ?? x.env.from,", NEED_T, ["NEED-KEYS", "NEED-LOG"]),
+    ("ND21", NEED, "q.record !== ask.need.record", "false", NEED_T, ["NEED-RECORD"]),
+    ("ND22", NEED, "q.repository !== ask.need.repository || ", "", NEED_T, ["NEED-RECORD"]),
+    ("ND23", NEED, "x.name === r.name && x.member !== r.member", "false", NEED_T, ["NEED-KEYS"]),
+    ("ND28", NEED, "ENDINGS.some((ending)", "ENDINGS.slice(0, 1).some((ending)", NEED_T, ["NEED-PROMPT-HELD"]),
+    ("ND24", NEED, "prompt.startsWith(head) && ", "", NEED_T, ["NEED-PROMPT-HELD"]),
+    ("ND25", NEED, "prompt.endsWith(tail) &&", "true &&", NEED_T, ["NEED-PROMPT-HELD"]),
+    ("ND26", NEED, '.every((l) => l.startsWith("> "))', ".every(() => true)", NEED_T, ["NEED-PROMPT-HELD"]),
+    ("ND27", NEED, "if (unlike(ask, q)) return null;", "", NEED_T, ["NEED-RECORD", "NEED-PROMPT-HELD"]),
     ("ND17", NEED, 'programOf(a.text.replace(/\\n```\\s*$/, ""))', 'null', NEED_T, ["NEED-STRAY-FENCE"]),
     ("ND18", NEED, 'q.words?.trim() ? shapeProblem(q) : "words', 'q.words ? shapeProblem(q) : "words', NEED_T, ["NEED-DRAFT"]),
     ("ND19", NEED, 'return q.words?.trim() ? shapeProblem(q)', 'return q.words?.trim() ? null', NEED_T, ["NEED-DRAFT"]),

@@ -182,8 +182,24 @@ export async function publicStore(
   return await r.text();
 }
 
+/** How a prompt has ended, the present way first. An ask is signed as it was
+ * sent, so an earlier ending stays here for its answers to be read. */
+export const ENDINGS = [
+  "Use whole numbers only: no text, lists, tuples, `in`, fractions, imports " +
+  "or printing. Return a number, never the value of a comparison. " +
+  "Follow the rule where the examples do not decide. Reply with the " +
+  "function alone, between two lines of three backquotes.",
+  "Use whole numbers only: no text, lists, fractions, imports or printing. " +
+  "Follow the rule where the examples do not decide. Reply with the " +
+  "function alone, between two lines of three backquotes.",
+];
+
 /** The prompt: the record's words, the coding, the tests. Nothing else. */
-export function needPrompt(q: Shape, words: string): string {
+export function needPrompt(
+  q: Shape,
+  words: string,
+  ending = ENDINGS[0],
+): string {
   return [
     "Here is one rule of a protocol, word for word:",
     "",
@@ -196,17 +212,17 @@ export function needPrompt(q: Shape, words: string): string {
     "It must give:",
     ...q.tests,
     "",
-    "Use whole numbers only: no text, lists, tuples, `in`, fractions, imports " +
-    "or printing. Return a number, never the value of a comparison. " +
-    "Follow the rule where the examples do not decide. Reply with the " +
-    "function alone, between two lines of three backquotes.",
+    ending,
   ].join("\n");
 }
 
 // ---- reading the answers --------------------------------------------------
 
 export interface Reading {
+  /** Who answered: the member's key where there is one. Names are not unique. */
   member: string;
+  /** What to call it. */
+  name: string;
   answer: string;
   /** `same` everywhere, `parts` somewhere, `fails` a test it was shown,
    * `none` when the answer holds no program that runs. */
@@ -222,7 +238,7 @@ export interface Reading {
 /** Each member's first answer to the ask, run over the whole grid. */
 export function readAnswers(
   q: Shape,
-  answers: { id: string; member: string; text: string }[],
+  answers: { id: string; member: string; name?: string; text: string }[],
 ): Reading[] {
   const grid = inputs(q);
   const truth = grid.map((x) => at(q, q.reference, x) as number);
@@ -244,6 +260,7 @@ export function readAnswers(
     );
     rows.push({
       member: a.member,
+      name: a.name ?? a.member,
       answer: a.id,
       state: !runs ? "none" : fails ? "fails" : k < 0 ? "same" : "parts",
       apart: got.filter((g, i) => g !== truth[i]).length,
@@ -276,25 +293,56 @@ export function needOf(body: Record<string, unknown>): Need | null {
     : null;
 }
 
+export interface NeedAsk {
+  id: string;
+  at: string;
+  need: Need;
+  prompt: string;
+}
+
 /** The asks of the log that name a record, in log order. */
-export function needs(v: View): { id: string; at: string; need: Need }[] {
+export function needs(v: View): NeedAsk[] {
   return v.asks.flatMap(({ id, env }) => {
     const need = needOf(env.body);
-    return need ? [{ id, at: env.at, need }] : [];
+    const prompt = String(env.body.prompt ?? "");
+    return need ? [{ id, at: env.at, need, prompt }] : [];
   });
 }
 
-/** One ask read back: its question's file, or why it cannot be read. */
+/** Why the answers to an ask cannot be read by the question its digest names,
+ * or null. The digest is the asker's word: what the members saw is the signed
+ * prompt. The rule's words in it are not compared, for the record may lie in
+ * a store this reader does not hold. */
+export function unlike(ask: NeedAsk, q: Question): string | null {
+  if (q.repository !== ask.need.repository || q.record !== ask.need.record) {
+    return "that question names another record";
+  }
+  const { prompt } = ask;
+  const alike = ENDINGS.some((ending) => {
+    const [head, tail] = needPrompt(q, "\0", ending).split("> \0");
+    return prompt.length > head.length + tail.length &&
+      prompt.startsWith(head) && prompt.endsWith(tail) &&
+      prompt.slice(head.length, -tail.length).split("\n")
+        .every((l) => l.startsWith("> "));
+  });
+  return alike ? null : "the members were asked something else";
+}
+
+/** One ask read back with the question its digest names, or null when the
+ * two are not alike: an ask lends neither its record nor its members the
+ * answers to another question. */
 export function readNeed(
   v: View,
-  id: string,
+  ask: NeedAsk,
   q: Question,
-): Reading[] {
+): Reading[] | null {
+  if (unlike(ask, q)) return null;
   return readAnswers(
     q,
-    (v.answers.get(id) ?? []).map((x) => ({
+    (v.answers.get(ask.id) ?? []).map((x) => ({
       id: x.id,
-      member: v.members.get(x.env.from)?.name ?? x.env.from,
+      member: x.env.from,
+      name: v.members.get(x.env.from)?.name,
       text: String(x.env.body.text ?? ""),
     })),
   );
@@ -302,6 +350,13 @@ export function readNeed(
 
 export function fmtReading(q: Shape, rs: Reading[]): string {
   const size = inputs(q).length;
+  // Two members of one name are told apart by their keys.
+  const called = new Map(rs.map((r) => [
+    r.member,
+    rs.some((x) => x.name === r.name && x.member !== r.member)
+      ? `${r.name} (${r.member.slice(0, 8)})`
+      : r.name,
+  ]));
   return rs.map((r) => {
     const f = r.first;
     const where = f
@@ -309,11 +364,15 @@ export function fmtReading(q: Shape, rs: Reading[]): string {
         f.input.join(", ")
       }) gives ${f.gives}, the reference ${f.reference}`
       : "";
-    const with_ = r.alike.length ? `; as ${r.alike.join(", ")}` : "";
+    const with_ = r.alike.length
+      ? `; as ${r.alike.map((m) => called.get(m) ?? m).join(", ")}`
+      : "";
     return r.state === "none"
-      ? `  none   ${r.member}: ${f?.gives}`
-      : `  ${r.state.padEnd(6)} ${r.member}: apart at ${r.apart} of ${size}${
-        r.state === "same" ? "" : where
-      }${r.state === "same" ? "" : with_}`;
+      ? `  none   ${called.get(r.member)}: ${f?.gives}`
+      : `  ${r.state.padEnd(6)} ${
+        called.get(r.member)
+      }: apart at ${r.apart} of ${size}${r.state === "same" ? "" : where}${
+        r.state === "same" ? "" : with_
+      }`;
   }).join("\n");
 }

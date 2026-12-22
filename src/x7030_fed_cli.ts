@@ -54,6 +54,7 @@ import {
   questionProblem,
   readAnswers,
   readNeed,
+  unlike,
 } from "./x7090_fed_need.ts";
 import { exportRoundToWarrant, mirrorSync } from "./x7040_fed_warrant.ts";
 
@@ -419,14 +420,23 @@ export async function main(argv: string[]): Promise<void> {
       }
       const rows = needs(v).map((n) => {
         const [file, q] = files.get(n.need.question) ?? [null, null];
-        return { ...n, file, readings: q ? readNeed(v, n.id, q) : null };
+        // The prompt stays in the log; `unread` says why nothing was read.
+        const { prompt: _, ...ask } = n;
+        return {
+          ...ask,
+          file,
+          unread: q ? unlike(n, q) : "its question is not in " + dir,
+          readings: q ? readNeed(v, n, q) : null,
+        };
       });
       if (a.json) return console.log(JSON.stringify(rows, null, 2));
       for (const r of rows) {
         console.log(
           `# ${r.need.repository}:${r.need.record.slice(0, 12)}  ask ${
             r.id.slice(0, 12)
-          }  ${r.at}  ${r.file ?? "its question is not in " + dir}`,
+          }  ${r.at}  ${r.file ?? ""}  ${
+            r.unread ? `not read: ${r.unread}` : ""
+          }`.trimEnd(),
         );
         if (r.readings) {
           console.log(
