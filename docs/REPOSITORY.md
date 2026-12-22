@@ -70,7 +70,7 @@ them. `warrant roadmap oblige --goal G1 --statement S` files an obligation, `clo
    established and what it left (`records: A closes ID (...), with residuals`).
 5. Main reaches myc.md by itself: once `check` is green on main's tip, its last job wakes `.github/workflows/deploy.yml`,
    which does what `deno task site:deploy` does with the owner's token (environment `myc-md`). A change to what
-   myc.md shows at `/` (its page, styles or script, by the worker's `/attestation` digests against
+   myc.md shows at `/` (its page, styles or script: the status, headers and bytes the worker answers with, against
    `.github/front-page.sha256`) is not deployed by it: the owner deploys that one by hand. `MYC_DEPLOY=hold` stops it.
 
 ## The earlier membrane
