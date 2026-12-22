@@ -27,6 +27,8 @@ NODE = "src/x7020_fed_node.ts"
 WEB = "sites/myc.md/worker.ts"
 
 # (id, file, find, replace, test, cases)
+NEED = "src/x7090_fed_need.ts"
+NEED_T = "tests/fed_need_test.ts"
 MUTANTS = [
     # traces (deno task trace)
     ("TM01", 'src/x7080_fed_trace.ts', 'return a.startsWith(b) || b.startsWith(a);', 'return a.startsWith(b);',
@@ -258,6 +260,20 @@ MUTANTS = [
     ("FM139", BG, '["missed", "alarm"].includes(outcomeOf(text, r))', 'outcomeOf(text, r) === "missed"', T,
      ["BUDGET-SEALED-CHALLENGE"]),
     ("FM140", BG, "      challenge(env);\n      continue;", "      continue;", T, ["BUDGET-CHALLENGE", "BUDGET-TEST"]),
+    ("ND1", NEED, 'if (got !== testClaims(t)) return `the reference', 'if (false) return `the reference', NEED_T, ["NEED-QUESTION"]),
+    ("ND2", NEED, 'if (none) return `the reference', 'if (none && size < 0) return `the reference', NEED_T, ["NEED-QUESTION"]),
+    ("ND3", NEED, 'if (size > MAX_GRID)', 'if (size > 2 * MAX_GRID)', NEED_T, ["NEED-QUESTION"]),
+    ("ND4", NEED, 'x.kind === "entity" && x.lineage === id', 'false', NEED_T, ["NEED-OPEN"]),
+    ("ND5", NEED, 'x.body.verdict === "accept" && x.actor !== r.actor', 'x.body.verdict === "accept"', NEED_T, ["NEED-OPEN"]),
+    ("ND6", NEED, 'return r.body.state === "open"', 'return r.body.state !== "x"', NEED_T, ["NEED-OPEN"]),
+    ("ND7", NEED, 'credentials: "omit"', 'credentials: "include"', NEED_T, ["NEED-PUBLIC"]),
+    ("ND8", NEED, 'if (!r.ok) {', 'if (r.status > 499) {', NEED_T, ["NEED-PUBLIC"]),
+    ("ND9", NEED, '"Follow the rule where the examples do not decide. Reply', 'q.expected + " Reply', NEED_T, ["NEED-PROMPT"]),
+    ("ND10", NEED, 'if (seen.has(a.member)) continue;', '', NEED_T, ["NEED-STATES"]),
+    ("ND11", NEED, 'state: !runs ? "none" : fails ?', 'state: !runs ? "none" : false ?', NEED_T, ["NEED-STATES"]),
+    ("ND12", NEED, 'const k = got.findIndex((g, i) => g !== truth[i]);', 'const k = got.findLastIndex((g, i) => g !== truth[i]);', NEED_T, ["NEED-FIRST-APART"]),
+    ("ND13", NEED, 'gives: runs ? JSON.stringify(got) : `none ${a.id}`', 'gives: JSON.stringify(got)', NEED_T, ["NEED-ALIKE"]),
+    ("ND14", NEED, 'ID.test(String(n.record)) && ', '', NEED_T, ["NEED-LOG"]),
 ]
 
 

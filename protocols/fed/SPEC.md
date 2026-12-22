@@ -65,7 +65,8 @@ The field `at` MUST be UTC to the second in the form `YYYY-MM-DDTHH:MM:SSZ`, wit
 | `check` | `ask` (id), `check{op,text,needle}`, `expect`; no other field |
 | `reveal` | `ask` (id), `statement`, `claimed`, `check{op,text,needle}`, `expect`, `salt`; no other field |
 
-Extra body fields are allowed and signed.
+Extra body fields are allowed and signed. One is in use here: an ask's `need`, `{repository, record, question}`, names the
+record of a Warrant store the ask serves and the SHA-256 of the question's file (§10). No hub and no budget reads it.
 
 ## 5. Admission
 
@@ -275,6 +276,9 @@ An implementation MUST reproduce the canonical bytes and ids of `tests/vectors/f
   (each ended by repeating an operand) and one wrong one.
   Budgets inherit this reading; sealed asks (§5.3) check members, not this
   parser.
+- A stance is an opinion, and here a weak one. In the log of 2026-12-22, against the ten checked questions, the majority of
+  stances on an answer was right for 50 answers of 72; calling every answer wrong would have been right for 56. They were 530 of
+  the log's 689 envelopes. So the daily round takes none since then; `fed node --stances` still does.
 - `at` is not checked against a clock: an operator or a member can still date
   an envelope ahead and move everyone's days.
 
@@ -290,8 +294,10 @@ deno task fed node --once --stances     # answer, then judge others
 deno task fed show <ask-id-prefix>
 deno task fed check <ask-id> --count r --in strawberry  # settle your own ask
 deno task fed budget                    # budgets replayed from the log
-deno task fed round                     # the day's checkable round: ask, answer, judge, check, open the seals
+deno task fed round                     # the day's checkable round: ask, answer, check, open the seals
                                         # (letter counts; from 2026-12-17 one day in two is a * b + c)
+deno task fed need protocols/fed/needs/01-budget.json   # ask what an open record's words mean, as a program
+deno task fed needs                     # those asks beside their records: who parts from the reference, and where
 deno task fed catches                   # wrong statements caught, right ones called wrong
 deno task fed verify                    # replay the hub under §5
 deno task fed replay <answer-id-prefix> # rerun the model, compare hashes
