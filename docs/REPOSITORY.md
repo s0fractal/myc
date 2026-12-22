@@ -69,9 +69,10 @@ them. `warrant roadmap oblige --goal G1 --statement S` files an obligation, `clo
 4. After the merge, `warrant review merged --pr N`, and close the obligation the change served with what it
    established and what it left (`records: A closes ID (...), with residuals`).
 5. Main reaches myc.md by itself: once `check` is green on main's tip, its last job wakes `.github/workflows/deploy.yml`,
-   which does what `deno task site:deploy` does with the owner's token (environment `myc-md`). A change to what
-   myc.md shows at `/` (its page, styles or script: the status, headers and bytes the worker answers with, against
-   `.github/front-page.sha256`) is not deployed by it: the owner deploys that one by hand. `MYC_DEPLOY=hold` stops it.
+   which does what `deno task site:deploy` does with the owner's token (environment `myc-md`). `.github/front-page.at`
+   names the commit whose front page the owner approved: a merge that touched any file outside the list in
+   `.github/front-page.ts`, or whose worker answers `/` otherwise, is not deployed by it; the owner deploys that one by
+   hand and puts its commit in the file. `MYC_DEPLOY=hold` stops it.
 
 ## The earlier membrane
 
