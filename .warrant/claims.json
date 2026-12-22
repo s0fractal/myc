@@ -2,6 +2,10 @@
  "coverage": ["MUST", "MUST NOT", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "REQUIRED", "RECOMMENDED", "MAY", "OPTIONAL"],
  "mutants": "tests/mutants.py",
  "retired": [],
+ "runner": {
+  "files": [".warrant/v3.json", "deno.*", "protocols/fed/*", "sites/myc.md/*", "src/verify_core.ts", "src/x70*.ts", "tests/fed0_test.ts", "tests/vectors/*"],
+  "run": ["deno", "test", "--allow-read", "--allow-env", "{}"]
+ },
  "source": "protocols/fed/SPEC.md",
  "warrant": "claims/1",
  "witnesses": ["tests/*_test.ts"]
