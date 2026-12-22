@@ -21,3 +21,23 @@ deno task fed needs --hub https://myc.md
 
 The reference is what one author holds the words to mean, not the truth. For nine of the first ten, `tests/fed_need_test.ts` (NEED-HELD)
 also holds it to what the code does, on every input where the code has the case; `06-run-limits.json` is not held so. A program is held to the language of SPEC §5.4.
+
+## What the first ten gave (2026-12-22, eight local models)
+
+| rule | first asking: read as the reference | after rewording |
+| --- | --- | --- |
+| 5.2-8, when a challenge counts | 4 of 8; the other four parted alike | 8 of 8 |
+| 5.2-10, when an answer is refuted | 1 of 8; three left sealed asks out of "any other" | 4 of 8 |
+| 5.1-6, which integer is read | 0 of 8 | 0 of 8, see below |
+
+- **5.2-8 is what the members added.** "The answer is another key's, not the asker's" was read as one condition: not the asker's. A
+  challenge of one's own answer would then count. `expected` in `05-challenge-counts.json` names another misreading, not this one. The
+  code was right all along; the words were not.
+- **5.2-10.** The words are read better, and three models still wrote programs that miss the examples they were given.
+- **5.1-6 is not settled by the count.** Its misreading (the question's integers not skipped) was foretold. After the rewording most
+  programs try to skip them, by a reading of the programs by hand, but five use lists or text, which the language refuses. The coding
+  also has a case no answer has: a second integer without a first.
+- **5.1-8 (`arith`) is hardly tested:** one member gave a program that runs. The other rules showed no shared misreading.
+
+The words were changed and committed before the second asking, by one author who had read the first answers; the same models answered both times.
+So the second column says that these readers now read them so, not that a new reader will. Its answers are in `again/2026-12-22.json`.
