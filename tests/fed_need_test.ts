@@ -29,6 +29,7 @@ import {
   questionProblem,
   readAnswers,
   readNeed,
+  unlike,
 } from "../src/x7090_fed_need.ts";
 
 const failures: string[] = [];
@@ -453,6 +454,31 @@ async function cases() {
     readNeed(v2, { ...got[0], need: elsewhere }, Q) === null &&
       readNeed(v2, { ...got[0], need: otherRepo }, Q) === null,
     readNeed(v2, { ...got[0], need: elsewhere }, Q),
+  );
+
+  // Nor is one whose members saw another coding, other examples, another
+  // function or an instruction of its own: those answers fail nothing here.
+  const W = "It MUST.\nAlways.";
+  const seen = (p: string) => unlike({ ...got[0], prompt: p }, Q);
+  check(
+    "NEED-PROMPT-HELD",
+    seen(needPrompt(Q, W)) === null && seen(needPrompt(Q, "a\n\nb")) === null &&
+      [
+        needPrompt({ ...Q, coding: "`up` is 0 to round up." }, W),
+        needPrompt({ ...Q, tests: ["half(4, 0) == 3"] }, W),
+        needPrompt({ ...Q, name: "third" }, W),
+        needPrompt(Q, W) + " Round down.",
+        "Round down. " + needPrompt(Q, W),
+        needPrompt(Q, W).replace("Here is one rule", "Here is not rule"),
+        needPrompt(Q, W).replace("> Always.", "> Always.\nRound down."),
+        "",
+      ].every((p) => seen(p) === "the members were asked something else") &&
+      readNeed(
+          v2,
+          { ...got[0], prompt: needPrompt({ ...Q, tests: [] }, W) },
+          Q,
+        ) === null,
+    seen(needPrompt(Q, W)),
   );
 
   // Every question kept here can be asked, and serves a record of a store.

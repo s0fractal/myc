@@ -260,25 +260,49 @@ export function needOf(body: Record<string, unknown>): Need | null {
     : null;
 }
 
+export interface NeedAsk {
+  id: string;
+  at: string;
+  need: Need;
+  prompt: string;
+}
+
 /** The asks of the log that name a record, in log order. */
-export function needs(v: View): { id: string; at: string; need: Need }[] {
+export function needs(v: View): NeedAsk[] {
   return v.asks.flatMap(({ id, env }) => {
     const need = needOf(env.body);
-    return need ? [{ id, at: env.at, need }] : [];
+    const prompt = String(env.body.prompt ?? "");
+    return need ? [{ id, at: env.at, need, prompt }] : [];
   });
 }
 
-/** One ask read back with the question its digest names, or null when that
- * question is about another record: an ask cannot lend its record the answers
- * to a question asked of another. */
+/** Why the answers to an ask cannot be read by the question its digest names,
+ * or null. The digest is the asker's word: what the members saw is the signed
+ * prompt. The rule's words in it are not compared, for the record may lie in
+ * a store this reader does not hold. */
+export function unlike(ask: NeedAsk, q: Question): string | null {
+  if (q.repository !== ask.need.repository || q.record !== ask.need.record) {
+    return "that question names another record";
+  }
+  const [head, tail] = needPrompt(q, "\0").split("> \0");
+  const { prompt } = ask;
+  return prompt.length > head.length + tail.length &&
+      prompt.startsWith(head) && prompt.endsWith(tail) &&
+      prompt.slice(head.length, -tail.length).split("\n")
+        .every((l) => l.startsWith("> "))
+    ? null
+    : "the members were asked something else";
+}
+
+/** One ask read back with the question its digest names, or null when the
+ * two are not alike: an ask lends neither its record nor its members the
+ * answers to another question. */
 export function readNeed(
   v: View,
-  ask: { id: string; need: Need },
+  ask: NeedAsk,
   q: Question,
 ): Reading[] | null {
-  if (q.repository !== ask.need.repository || q.record !== ask.need.record) {
-    return null;
-  }
+  if (unlike(ask, q)) return null;
   return readAnswers(
     q,
     (v.answers.get(ask.id) ?? []).map((x) => ({
