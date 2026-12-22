@@ -88,7 +88,9 @@ them. `warrant roadmap oblige --goal G1 --statement S` files an obligation, `clo
    --pr N`; commit those records as `review: record PR #N open and head`.
 3. Review is an `attest` (accept) or a `finding@1` challenge on the head version by a `pr/acceptor` other than the
    author. A new push needs a new head version. The gate (`.github/workflows/merge-on-acceptance.yml`, policy
-   `.warrant/merge.json`) then merges it; nobody runs `gh pr merge`.
+   `.warrant/merge.json`) then merges it; nobody runs `gh pr merge`. When no reviewer answers for 24 hours after the
+   check turned green, the gate merges it without an acceptance (`solo`), and a later finding is answered by a later
+   change.
 4. After the merge, `warrant review merged --pr N`, and close the obligation the change served with what it
    established and what it left (`records: A closes ID (...), with residuals`).
 
