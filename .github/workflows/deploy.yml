@@ -3,23 +3,24 @@ name: deploy
 # Puts main on myc.md once main's check is green, so a change the merge gate merged reaches the live hub without
 # the owner's hand. Until now every hub change waited for `deno task site:deploy` on the owner's machine.
 #
-# What it deploys: main at the exact commit whose `check` run passed, and only while that commit is still main's tip
-# (a later merge starts its own check and its own deploy). It runs only from main's own workflow file
-# (workflow_run and a dispatch from main), and the token is visible only to the last step.
+# What it deploys: main's tip, and only when `deno-check` has passed on that very commit (a later merge starts its own
+# check, which wakes its own deploy). check.yml's last job on main dispatches it: the merge gate starts main's check with
+# GITHUB_TOKEN, and no workflow_run follows such a run. It runs only from main's own workflow file, and the token is
+# visible to one command, wrangler's.
+#
+# What it does not guard: main's own code decides what is deployed, the digests below included. Whoever may get a change
+# accepted into main may change the live hub; that is the review's to catch, not this file's.
 #
 # What stays the owner's:
-#   - the token: the environment `myc-md` holds CLOUDFLARE_API_TOKEN, a token scoped to this one Worker, made in his
-#     Cloudflare account (billing and the account stay his); its deployment branch is main alone;
+#   - the token: the environment `myc-md` holds CLOUDFLARE_API_TOKEN, made in his Cloudflare account
+#     (Workers Scripts: Edit covers every Worker of that account; billing and the account stay his); its deployment
+#     branch is main alone;
 #   - the front page: when the merge changed what myc.md shows at "/" (its page, styles or script, by the worker's own
 #     /attestation digests against .github/front-page.sha256, an owner path), the bot does not deploy and says so; the
 #     owner deploys by hand and updates that file;
 #   - the brakes, with no code: `gh variable set MYC_DEPLOY --body hold` stops every deploy;
 #     WARRANT_MERGE_GATE=hold stops merges and deploys alike; deleting the environment's secret stops it for good.
 on:
-  workflow_run:
-    workflows: [check]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
 
 permissions: {}
@@ -32,30 +33,26 @@ jobs:
   deploy:
     if: >-
       github.ref == 'refs/heads/main' &&
-      vars.MYC_DEPLOY != 'hold' && vars.WARRANT_MERGE_GATE != 'hold' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.head_repository.full_name == github.repository &&
-        (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
+      vars.MYC_DEPLOY != 'hold' && vars.WARRANT_MERGE_GATE != 'hold'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: myc-md
     permissions:
       contents: read
+      checks: read
     steps:
       - name: The commit is main's tip, the one whose check passed
         id: tip
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          tip=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
-          [[ "$tip" =~ ^[0-9a-f]{40}$ ]]
-          sha="${RUN_SHA:-$tip}"
-          if [ "$sha" != "$tip" ]; then
-            echo "main moved past $sha: the check of $tip deploys it." >> "$GITHUB_STEP_SUMMARY"
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          green=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=deno-check&filter=latest" --jq \
+            '[.check_runs[] | select(.app.slug == "github-actions")] | length > 0 and all(.[]; .conclusion == "success")')
+          if [ "$green" != "true" ]; then
+            echo "deno-check has not passed on main's tip $sha: not deployed. Its own check wakes the deploy." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           git init -q .
@@ -66,7 +63,7 @@ jobs:
 
       - name: Setup Deno
         if: steps.tip.outputs.sha != ''
-        uses: denoland/setup-deno@v2
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.x
 
@@ -87,7 +84,11 @@ jobs:
           fi
           echo "ok=1" >> "$GITHUB_OUTPUT"
 
-      - name: Deploy (the snapshot, then the worker)
+      - name: The snapshot
+        if: steps.front.outputs.ok == '1'
+        run: deno task snapshot:publish
+
+      - name: Deploy the worker
         if: steps.front.outputs.ok == '1'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -95,5 +96,5 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::the environment myc-md has no CLOUDFLARE_API_TOKEN"; exit 1; }
-          deno task site:deploy
+          npx --yes wrangler@4.176.0 deploy
           echo "Deployed ${{ steps.tip.outputs.sha }} to myc.md." >> "$GITHUB_STEP_SUMMARY"
