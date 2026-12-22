@@ -68,6 +68,10 @@ them. `warrant roadmap oblige --goal G1 --statement S` files an obligation, `clo
    `.warrant/merge.json`) then merges it; nobody runs `gh pr merge`.
 4. After the merge, `warrant review merged --pr N`, and close the obligation the change served with what it
    established and what it left (`records: A closes ID (...), with residuals`).
+5. Main reaches myc.md by itself: once `check` is green on main's tip, `.github/workflows/deploy.yml` runs
+   `deno task site:deploy` with a token scoped to this Worker (environment `myc-md`, the owner's). A change to what
+   myc.md shows at `/` (its page, styles or script, by the worker's `/attestation` digests against
+   `.github/front-page.sha256`) is not deployed by it: the owner deploys that one by hand. `MYC_DEPLOY=hold` stops it.
 
 ## The earlier membrane
 
