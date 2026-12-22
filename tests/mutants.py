@@ -278,6 +278,8 @@ MUTANTS = [
     ("ND15", BG, "return b - Math.ceil(", "return b - Math.floor(", NEED_T, ["NEED-HELD"]),
     ("ND16", "protocols/fed/needs/05-challenge-counts.json", "whose == 0 and nth == 1", "whose != 1 and nth == 1", NEED_T, ["NEED-HELD"]),
     ("ND17", NEED, 'programOf(a.text.replace(/\\n```\\s*$/, ""))', 'null', NEED_T, ["NEED-STRAY-FENCE"]),
+    ("ND18", NEED, 'q.words?.trim() ? shapeProblem(q) : "words', 'q.words ? shapeProblem(q) : "words', NEED_T, ["NEED-DRAFT"]),
+    ("ND19", NEED, 'return q.words?.trim() ? shapeProblem(q)', 'return q.words?.trim() ? null', NEED_T, ["NEED-DRAFT"]),
 ]
 
 

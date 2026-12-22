@@ -19,6 +19,7 @@ import {
 import { budgets } from "../src/x7060_fed_budget.ts";
 import { checkObjectShape, runTest } from "../src/x7040_fed_replayer.ts";
 import {
+  draftProblem,
   fmtReading,
   inputs,
   named,
@@ -228,6 +229,15 @@ async function cases() {
           ...Q,
           reference: "def half(n, up):\n    return 8 // n\n",
         }) !== null,
+  );
+
+  const { repository: _r, record: _i, ...shape } = Q;
+  check(
+    "NEED-DRAFT",
+    draftProblem({ ...shape, words: "It MUST." }) === null &&
+      draftProblem({ ...shape, words: " " }) !== null &&
+      draftProblem({ ...shape, words: "x", tests: ["half(4, 0) == 3"] }) !==
+        null,
   );
 
   // Which records are open.
