@@ -196,7 +196,8 @@ export function needPrompt(q: Shape, words: string): string {
     "It must give:",
     ...q.tests,
     "",
-    "Use whole numbers only: no text, lists, fractions, imports or printing. " +
+    "Use whole numbers only: no text, lists, tuples, `in`, fractions, imports " +
+    "or printing. Return a number, never the value of a comparison. " +
     "Follow the rule where the examples do not decide. Reply with the " +
     "function alone, between two lines of three backquotes.",
   ].join("\n");
