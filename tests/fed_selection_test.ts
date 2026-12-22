@@ -14,6 +14,7 @@ import {
 } from "../src/x7000_fed_envelope.ts";
 import { replay, type Roster } from "../src/x7010_fed_hub.ts";
 import { nodeOnce } from "../src/x7020_fed_node.ts";
+import { budgetJson, silenceMemberStatus } from "../src/x7030_fed_cli.ts";
 import { budgets } from "../src/x7060_fed_budget.ts";
 import { revealBody, type Sealed, sealOf } from "../src/x7055_fed_seal.ts";
 import {
@@ -404,8 +405,7 @@ async function cases(): Promise<void> {
     check(
       "RULE-NODE-DOOR",
       askedDef.length === 0 &&
-        askedDoor.length === 1 &&
-        askedDoor[0] === sealedAsk.body.prompt &&
+        askedDoor.length === 0 &&
         askedFloor.length === 2,
       JSON.stringify({ askedDef, askedDoor, askedFloor }),
     );
@@ -625,6 +625,262 @@ async function cases(): Promise<void> {
         wFar.classes.count.status === "covered" &&
         bFar.as_of === "2026-12-12",
       JSON.stringify({ wAsOf: wFar.as_of, bAsOf: bFar.as_of }),
+    );
+  }
+
+  // --- RULE-DEFAULT-CLI-PARITY -----------------------------------------
+  {
+    const omitted = budgetJson(vecAdm, undefined, "2026-12-12");
+    const explicit = budgetJson(vecAdm, "default", "2026-12-12");
+    const canon = canonical(budgets(vecAdm, "2026-12-12") as unknown as Json);
+    const floor = budgetJson(vecAdm, "floor", "2026-12-12");
+    check(
+      "RULE-DEFAULT-CLI-PARITY",
+      omitted === explicit &&
+        explicit === canon &&
+        !explicit.includes('"rule"') &&
+        floor.includes('"rule":"floor"'),
+      JSON.stringify({
+        omittedLen: omitted.length,
+        explicitLen: explicit.length,
+        canonLen: canon.length,
+        floorHasRule: floor.includes('"rule":"floor"'),
+      }),
+    );
+  }
+
+  // --- WITNESS-DISTINCT-REFUTERS ---------------------------------------
+  {
+    const op1 = await seedKey("dist-op1");
+    const op2 = await seedKey("dist-op2");
+    const m1 = await seedKey("dist-m1");
+    const m2 = await seedKey("dist-m2");
+    const m3 = await seedKey("dist-m3");
+    const r = rosterOf(["op1", op1], ["op2", op2]);
+    const t0 = "2026-12-01T00:00:00Z";
+    const t1 = "2026-12-02T00:00:00Z";
+    const badCode = "def f(n):\n    return n + 2";
+    const q = await sign(op1, "ask", {
+      prompt: "Write f:\nf(3) == 6\nf(5) == 10",
+      to: [],
+      seed: 1,
+    }, t1);
+    const qId = await envelopeId(q);
+    const badAns = await ans(m3, qId, badCode, t1);
+    const badId = await envelopeId(badAns);
+    const c1 = await sign(m1, "challenge", {
+      target: badId,
+      quote: badCode,
+      claimed: 6,
+      check: { op: "test", text: "f(3) == 6" },
+      expect: 5,
+    }, t1);
+    const c2 = await sign(m2, "challenge", {
+      target: badId,
+      quote: badCode,
+      claimed: 10,
+      check: { op: "test", text: "f(5) == 10" },
+      expect: 7,
+    }, t1);
+    const log = [
+      await card(op1, m1, "m1", "qwen3:8b", t0),
+      await card(op2, m2, "m2", "gemma3:27b", t0),
+      await card(op1, m3, "m3", "llama3:8b", t0),
+      q,
+      badAns,
+      c1,
+      c2,
+    ];
+    const wBoth = witnesses((await replay(r, log)).admitted, {
+      asOf: "2026-12-02",
+    });
+    const wRev = witnesses(
+      (await replay(r, [
+        ...log,
+        await sign(op1, "revoke", { member: m1.pub }, t1),
+      ])).admitted,
+      { asOf: "2026-12-02" },
+    );
+    check(
+      "WITNESS-DISTINCT-REFUTERS",
+      wBoth.classes.test.witness_count === 2 &&
+        wBoth.classes.test.status === "covered" &&
+        wRev.classes.test.witness_count === 1 &&
+        wRev.classes.test.status === "last_witness" &&
+        wRev.classes.test.members[0].key === m2.pub,
+      JSON.stringify({ both: wBoth.classes.test, rev: wRev.classes.test }),
+    );
+  }
+
+  // --- WITNESS-ANSWER-DAY-WINDOW ---------------------------------------
+  {
+    const op = await seedKey("win-op");
+    const m1 = await seedKey("win-m1");
+    const m2 = await seedKey("win-m2");
+    const r = rosterOf(["op", op]);
+    const t0 = "2026-12-01T00:00:00Z";
+    const tLate = "2027-02-15T00:00:00Z";
+
+    // Open ask answered on 2026-12-01, settled on 2027-02-15.
+    const qOpen = await sign(op, "ask", {
+      prompt: "How many r in 'strawberry'?",
+      to: [],
+      seed: 1,
+    }, t0);
+    const qOpenId = await envelopeId(qOpen);
+    const chkOpen = await sign(op, "check", {
+      ask: qOpenId,
+      check: { op: "count", text: "strawberry", needle: "r" },
+      expect: 3,
+    }, tLate);
+    const admOpen = (await replay(r, [
+      await card(op, m1, "m1", "qwen3:8b", t0),
+      qOpen,
+      await ans(m1, qOpenId, "3", t0),
+      chkOpen,
+    ])).admitted;
+    const wOpen30 = witnesses(admOpen, { asOf: "2027-02-15", windowDays: 30 });
+    const wOpen90 = witnesses(admOpen, { asOf: "2027-02-15", windowDays: 90 });
+
+    // Sealed ask answered on 2026-12-01, revealed on 2027-02-15.
+    const qSeal = await sign(op, "ask", {
+      prompt: `Right or wrong?\n\n${WRONG_SEAL.statement}`,
+      to: [],
+      seed: 2,
+      sealed: await sealOf(WRONG_SEAL),
+    }, t0);
+    const qSealId = await envelopeId(qSeal);
+    const admSeal = (await replay(r, [
+      await card(op, m1, "m1", "qwen3:8b", t0),
+      qSeal,
+      await ans(m1, qSealId, "WRONG", t0),
+      await sign(op, "reveal", revealBody(qSealId, WRONG_SEAL), tLate),
+    ])).admitted;
+    const wSeal30 = witnesses(admSeal, { asOf: "2027-02-15", windowDays: 30 });
+    const wSeal90 = witnesses(admSeal, { asOf: "2027-02-15", windowDays: 90 });
+
+    // Waiting count challenge filed on 2026-12-01, settled on 2027-02-15.
+    const badAns = await ans(m2, qOpenId, "strawberry has 2 r", t0);
+    const waitChal = await sign(m1, "challenge", {
+      target: await envelopeId(badAns),
+      quote: "strawberry has 2 r",
+      claimed: 2,
+      check: { op: "count", text: "strawberry", needle: "r" },
+      expect: 3,
+    }, t0);
+    const admWait = (await replay(r, [
+      await card(op, m1, "m1", "qwen3:8b", t0),
+      await card(op, m2, "m2", "gemma3:27b", t0),
+      qOpen,
+      badAns,
+      waitChal,
+      chkOpen,
+    ])).admitted;
+    const wWait30 = witnesses(admWait, { asOf: "2027-02-15", windowDays: 30 });
+    const wWait90 = witnesses(admWait, { asOf: "2027-02-15", windowDays: 90 });
+
+    check(
+      "WITNESS-ANSWER-DAY-WINDOW",
+      wOpen30.classes.count.status === "lost" &&
+        wOpen90.classes.count.status === "last_witness" &&
+        wOpen90.classes.count.members[0].last_day === "2026-12-01" &&
+        wSeal30.classes.sealed_wrong.status === "lost" &&
+        wSeal90.classes.sealed_wrong.status === "last_witness" &&
+        wSeal90.classes.sealed_wrong.members[0].last_day === "2026-12-01" &&
+        wWait30.classes.count.status === "lost" &&
+        wWait90.classes.count.status === "last_witness" &&
+        wWait90.classes.count.members[0].last_day === "2026-12-01",
+      JSON.stringify({
+        open30: wOpen30.classes.count.status,
+        open90: wOpen90.classes.count,
+        seal30: wSeal30.classes.sealed_wrong.status,
+        seal90: wSeal90.classes.sealed_wrong,
+        wait30: wWait30.classes.count.status,
+        wait90: wWait90.classes.count,
+      }),
+    );
+  }
+
+  // --- WITNESS-RECARD-MODEL --------------------------------------------
+  {
+    const op = await seedKey("recard-op");
+    const m1 = await seedKey("recard-m1");
+    const r = rosterOf(["op", op]);
+    const t0 = "2026-12-01T00:00:00Z";
+    const t1 = "2026-12-02T00:00:00Z";
+    const q = await sign(op, "ask", {
+      prompt: "How many r in 'strawberry'?",
+      to: [],
+      seed: 1,
+    }, t1);
+    const qId = await envelopeId(q);
+    const adm = (await replay(r, [
+      await card(op, m1, "m1-old", "old-model", t0),
+      await card(op, m1, "m1-new", "new-model", t1),
+      q,
+      await ans(m1, qId, "3", t1),
+      await sign(op, "check", {
+        ask: qId,
+        check: { op: "count", text: "strawberry", needle: "r" },
+        expect: 3,
+      }, t1),
+    ])).admitted;
+    const w = witnesses(adm, { asOf: "2026-12-02" });
+    const b = budgetByRule(adm, "floor", "2026-12-02");
+    check(
+      "WITNESS-RECARD-MODEL",
+      w.classes.count.members.length === 1 &&
+        w.classes.count.members[0].model === "new-model" &&
+        w.classes.count.members[0].name === "m1-new" &&
+        b.members[m1.pub].name === "m1-new",
+      JSON.stringify({ wm: w.classes.count.members, bm: b.members[m1.pub] }),
+    );
+  }
+
+  // --- SILENCE-REVOKED-LABEL -------------------------------------------
+  {
+    const op = await seedKey("silrev-op");
+    const mRev = await seedKey("silrev-rev");
+    const mAct = await seedKey("silrev-act");
+    const r = rosterOf(["op", op]);
+    const t0 = "2026-12-01T00:00:00Z";
+    const tSleep = "2027-02-15T00:00:00Z";
+    const tAfter = "2027-02-16T00:00:00Z";
+    const qOpen = await sign(op, "ask", {
+      prompt: "How many r in 'strawberry'?",
+      to: [],
+      seed: 1,
+    }, tSleep);
+    const qSeal = await sign(op, "ask", {
+      prompt: `Right or wrong?\n\n${WRONG_SEAL.statement}`,
+      to: [],
+      seed: 2,
+      sealed: await sealOf(WRONG_SEAL),
+    }, tSleep);
+    const qSealId = await envelopeId(qSeal);
+    const adm = (await replay(r, [
+      await card(op, mRev, "gone", "qwen3:8b", t0),
+      await card(op, mAct, "awake", "gemma3:27b", t0),
+      qOpen,
+      qSeal,
+      await ans(mAct, qSealId, "WRONG", tSleep),
+      await sign(op, "reveal", revealBody(qSealId, WRONG_SEAL), tSleep),
+      await sign(op, "revoke", { member: mRev.pub }, tAfter),
+    ])).admitted;
+    const sil = silenceByRule(adm, "canary-door", "2027-02-16");
+    const bud = budgetByRule(adm, "canary-door", "2027-02-16").members;
+    check(
+      "SILENCE-REVOKED-LABEL",
+      sil.silenced_by_member[mRev.pub] === 1 &&
+        !sil.dormant.some((d) => d.member === mRev.pub) &&
+        silenceMemberStatus(mRev.pub, bud) === "revoked " &&
+        silenceMemberStatus(mAct.pub, bud) === "active  ",
+      JSON.stringify({
+        silenced: sil.silenced_by_member,
+        dormant: sil.dormant,
+        revStatus: silenceMemberStatus(mRev.pub, bud),
+        actStatus: silenceMemberStatus(mAct.pub, bud),
+      }),
     );
   }
 }

@@ -6,6 +6,7 @@
 import { parseArgs } from "jsr:@std/cli@1.0.17/parse-args";
 import {
   canonical,
+  type Envelope,
   generateKeyPair,
   type Json,
   keyPairFromSeed,
@@ -23,6 +24,7 @@ import { budgets } from "./x7060_fed_budget.ts";
 import {
   BUDGET_RULES,
   budgetByRule,
+  type BudgetRule,
   parseBudgetRule,
   silenceByRule,
   WITNESS_WINDOW_DAYS,
@@ -65,7 +67,7 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 sign an ask as the operator; prints its id
   fed node [--once] [--stances] [--rule NAME] [--interval S]
                                 answer asks addressed to local members
-                                (--rule canary-door keeps sealed asks open for dormant members)
+                                (--rule NAME drives the node by that rule's budget; dormant members stay skipped per §5.2)
   fed show ASK_ID               ask, answers, stances, challenges side by side
   fed challenge ANSWER_ID --quote TEXT --claimed N (--count NEEDLE --in TEXT | --arith EXPR | --run)
   fed challenge ANSWER_ID --test "f(10) == 55"
@@ -138,6 +140,30 @@ function resolveId(ids: Iterable<string>, prefix: string): string {
     die(`id prefix ${prefix}: ${m.length} matches`);
   }
   return m[0];
+}
+
+/** Canonical JSON output of `fed budget [--rule NAME] [--as-of DAY] --json`.
+ * Omitting `--rule` and passing `--rule default` produce the exact same §5.2
+ * bytes. */
+export function budgetJson(
+  admitted: { id: string; env: Envelope }[],
+  ruleName?: string,
+  asOf?: string,
+): string {
+  const rule = ruleName !== undefined ? parseBudgetRule(ruleName) : "default";
+  if (rule === "default") {
+    return canonical(budgets(admitted, asOf) as unknown as Json);
+  }
+  return canonical(budgetByRule(admitted, rule, asOf) as unknown as Json);
+}
+
+/** Label printed by `fed silence` for a member that was silenced earlier
+ * but is no longer dormant at `as_of`: either still active or revoked. */
+export function silenceMemberStatus(
+  pub: string,
+  budAtAsOf: Record<string, unknown>,
+): "active  " | "revoked " {
+  return Object.hasOwn(budAtAsOf, pub) ? "active  " : "revoked ";
 }
 
 export function positionals(argv: string[]): string[] {
@@ -429,11 +455,21 @@ export async function main(argv: string[]): Promise<void> {
       return;
     }
     case "budget": {
+      let rule: BudgetRule = "default";
+      if (a.rule !== undefined) {
+        try {
+          rule = parseBudgetRule(a.rule);
+        } catch (err) {
+          die((err as Error).message);
+        }
+      }
       const v = await view(roster, await hub().log());
-      if (!a.rule) {
+      if (a.json) {
+        return console.log(budgetJson(v.admitted, a.rule, a["as-of"]));
+      }
+      if (rule === "default") {
         const b = budgets(v.admitted, a["as-of"]);
         const bytes = canonical(b as unknown as Json);
-        if (a.json) return console.log(bytes);
         console.log(
           `# budgets as of ${b.as_of}  sha256 ${await sha256Hex(bytes)}`,
         );
@@ -449,15 +485,8 @@ export async function main(argv: string[]): Promise<void> {
         }
         return;
       }
-      let rule;
-      try {
-        rule = parseBudgetRule(a.rule);
-      } catch (err) {
-        die((err as Error).message);
-      }
       const b = budgetByRule(v.admitted, rule, a["as-of"]);
       const bytes = canonical(b as unknown as Json);
-      if (a.json) return console.log(bytes);
       console.log(
         `# budgets (${b.rule}) as of ${b.as_of}  sha256 ${await sha256Hex(
           bytes,
@@ -511,10 +540,12 @@ export async function main(argv: string[]): Promise<void> {
           }  silenced ${count}  ${d.member.slice(0, 12)}`,
         );
       }
+      const budAtAsOf = budgetByRule(v.admitted, rule, a["as-of"]).members;
       for (const [pub, count] of Object.entries(rep.silenced_by_member)) {
         if (rep.dormant.some((d) => d.member === pub)) continue;
+        const status = silenceMemberStatus(pub, budAtAsOf);
         console.log(
-          `active   ${
+          `${status} ${
             memberName(v, pub, roster).padEnd(32)
           } silenced ${count}  ${pub.slice(0, 12)}`,
         );

@@ -403,8 +403,8 @@ export async function nodeOnce(
   for (const m of await localModels().catch(() => [])) models.set(m.name, m);
   let posted = 0;
   const v = await view(roster, await hub.log());
-  // A member whose budget replays to zero is dormant: it is not asked
-  // (under `canary-door`, sealed asks stay open as its door back).
+  // A member whose budget replays to zero under the selected rule is dormant:
+  // §5.2 (FED-5.2-3) forbids asking a dormant member to answer or take a stance.
   const rule = parseBudgetRule(opts.rule ?? "default");
   const bud = rule === "default"
     ? budgets(v.admitted)
@@ -413,17 +413,11 @@ export async function nodeOnce(
   for (const [modelName, kp] of Object.entries(keys.members)) {
     const me = v.members.get(kp.pub);
     if (!me || me.revoked) continue;
-    let canaryOnly = false;
     if (dormant(kp.pub)) {
-      if (rule === "canary-door") {
-        canaryOnly = true;
-      } else {
-        say(`skip ${me.name}: dormant (budget 0)`);
-        continue;
-      }
+      say(`skip ${me.name}: dormant (budget 0)`);
+      continue;
     }
     for (const ask of v.asks) {
-      if (canaryOnly && !isSeal(ask.env.body.sealed)) continue;
       const b = ask.env.body as { prompt: string; to: string[]; seed: number };
       if (b.to.length && !b.to.includes(kp.pub)) continue;
       if ((v.answers.get(ask.id) ?? []).some((a) => a.env.from === kp.pub)) {

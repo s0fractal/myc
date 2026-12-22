@@ -307,18 +307,24 @@ function simulateRule(
     switch (env.type) {
       case "card": {
         const pub = String(b.member);
-        if (!state.has(pub) && !revoked.has(pub)) {
+        if (!revoked.has(pub)) {
           const modelObj = (b.model ?? {}) as Record<string, unknown>;
-          state.set(pub, {
-            name: String(b.name),
-            operator: env.from,
-            model: String(modelObj.name ?? ""),
-            budget: BUDGET.START,
-            dormant: false,
-            confirmed: 0,
-            challenges: 0,
-            silentSince: null,
-          });
+          const cur = state.get(pub);
+          if (cur) {
+            cur.name = String(b.name);
+            cur.model = String(modelObj.name ?? "");
+          } else {
+            state.set(pub, {
+              name: String(b.name),
+              operator: env.from,
+              model: String(modelObj.name ?? ""),
+              budget: BUDGET.START,
+              dormant: false,
+              confirmed: 0,
+              challenges: 0,
+              silentSince: null,
+            });
+          }
         }
         break;
       }
@@ -533,8 +539,13 @@ export function witnesses(
   const revoked = new Set<string>();
   const open = new Map<
     string,
-    { from: string; prompt: string; heard: Map<string, string> }
+    {
+      from: string;
+      prompt: string;
+      heard: Map<string, { text: string; day: number }>;
+    }
   >();
+  const sealedHeard = new Map<string, Map<string, number>>();
   const answers = new Map<
     string,
     { from: string; ask: string; text: string }
@@ -549,6 +560,7 @@ export function witnesses(
       member: boolean;
       expect: unknown;
       op: string;
+      day: number;
     }[]
   >();
   const seals = new SealReader();
@@ -566,8 +578,9 @@ export function witnesses(
     op: string,
     day: number,
   ) => {
-    if (refuted.has(target)) return;
-    refuted.add(target);
+    const key = `${target} ${from} ${op}`;
+    if (refuted.has(key)) return;
+    refuted.add(key);
     if (!member || !members.has(from)) return;
     if (op === "test" || isCheckOp(op)) recordHit(op, from, day);
   };
@@ -578,8 +591,9 @@ export function witnesses(
     if (a && asker && asker !== env.from && a.from !== env.from) {
       const { op } = env.body.check as { op: string };
       const member = members.has(env.from);
+      const cDay = dayOf(env.at);
       if (op === "test" && open.has(a.ask)) {
-        refute(target, env.from, member, op, dayOf(env.at));
+        refute(target, env.from, member, op, cDay);
       } else {
         const list = waiting.get(a.ask) ?? [];
         waiting.set(a.ask, list);
@@ -589,6 +603,7 @@ export function witnesses(
           member,
           expect: env.body.expect,
           op,
+          day: cDay,
         });
       }
     }
@@ -597,11 +612,10 @@ export function witnesses(
     ask: string,
     expect: unknown,
     wrong: (text: string) => boolean,
-    day: number,
   ) => {
     for (const c of waiting.get(ask) ?? []) {
       if (c.expect === expect && wrong(answers.get(c.target)!.text)) {
-        refute(c.target, c.from, c.member, c.op, day);
+        refute(c.target, c.from, c.member, c.op, c.day);
       }
     }
     waiting.delete(ask);
@@ -621,26 +635,28 @@ export function witnesses(
     if (env.type === "reveal" && seals.open.size < sealsBefore) {
       const r = b as unknown as { claimed: number; expect: number };
       const isRight = r.claimed === r.expect;
+      const ansDays = sealedHeard.get(String(b.ask));
+      sealedHeard.delete(String(b.ask));
       for (const { from, outcome } of judged) {
         if (!members.has(from)) continue;
+        const hitDay = ansDays?.get(from) ?? d;
         if (isRight && outcome === "kept") {
-          recordHit("sealed_right", from, d);
+          recordHit("sealed_right", from, hitDay);
         } else if (!isRight && outcome === "caught") {
-          recordHit("sealed_wrong", from, d);
+          recordHit("sealed_wrong", from, hitDay);
         }
       }
       settle(
         String(b.ask),
         r.expect,
         (text) => ["missed", "alarm"].includes(outcomeOf(text, r)),
-        d,
       );
       continue;
     }
     switch (env.type) {
       case "card": {
         const pub = String(b.member);
-        if (!members.has(pub) && !revoked.has(pub)) {
+        if (!revoked.has(pub)) {
           const modelObj = (b.model ?? {}) as Record<string, unknown>;
           members.set(pub, {
             name: String(b.name),
@@ -661,6 +677,8 @@ export function witnesses(
             prompt: String(b.prompt),
             heard: new Map(),
           });
+        } else {
+          sealedHeard.set(id, new Map());
         }
         break;
       case "answer": {
@@ -673,7 +691,11 @@ export function witnesses(
         spoke.add(turn);
         const q = open.get(ask);
         if (q && q.from !== env.from && !q.heard.has(env.from)) {
-          q.heard.set(env.from, String(b.text));
+          q.heard.set(env.from, { text: String(b.text), day: d });
+        }
+        const sq = sealedHeard.get(ask);
+        if (sq && askerOf(ask) !== env.from && !sq.has(env.from)) {
+          sq.set(env.from, d);
         }
         break;
       }
@@ -683,13 +705,13 @@ export function witnesses(
         open.delete(String(b.ask));
         const op = (b.check as { op?: unknown } | undefined)?.op;
         if (isCheckOp(op)) {
-          for (const [from, text] of ask.heard) {
+          for (const [from, { text, day: ansDay }] of ask.heard) {
             if (
               members.has(from) &&
               answerVerdict(text, b.expect as number, ask.prompt) ===
                 "confirmed"
             ) {
-              recordHit(op, from, d);
+              recordHit(op, from, ansDay);
             }
           }
         }
@@ -698,7 +720,6 @@ export function witnesses(
           b.expect,
           (text) =>
             answerVerdict(text, b.expect as number, ask.prompt) === "refuted",
-          d,
         );
         break;
       }

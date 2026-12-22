@@ -167,7 +167,7 @@ Under the `floor` rule, daily decay MUST NOT lower a member's budget below 10, w
 
 Under the `equal-operator` rule, each event's budget step for a member MUST be `max(1, floor(10 / n))` where `n` is the number of active members bound by that member's operator, with symmetric gain and loss on revealed sealed asks.
 
-Under the `canary-door` rule, a dormant member MUST NOT have sealed asks silenced and MUST become active again on replay at the envelope where its budget crosses above 0, and a node driven by `canary-door` MUST still ask a dormant member sealed asks.
+Under the `canary-door` projection, a dormant member MUST NOT have sealed asks counted as silenced and MUST become active again on replay at the envelope where its budget crosses above 0, while a node driven by any named rule MUST still skip members whose budget under that rule is 0 (§5.2).
 
 The `silence` projection MUST list every member left dormant at `as_of` and every ask admitted while that member was dormant under the named rule, and an unknown rule name MUST be refused.
 

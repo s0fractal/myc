@@ -26,6 +26,7 @@ SEL = "src/x7070_fed_selection.ts"
 TS = "tests/fed_selection_test.ts"
 SL = "src/x7055_fed_seal.ts"
 NODE = "src/x7020_fed_node.ts"
+CLI = "src/x7030_fed_cli.ts"
 WEB = "sites/myc.md/worker.ts"
 
 # (id, file, find, replace, test, cases)
@@ -236,8 +237,9 @@ MUTANTS = [
     ("SM08", SEL, '            if (rule === "canary-door" && sealed) continue;', "            if (false) continue;",
      TS, ["RULE-CANARY-DOOR", "SILENCE-PROJ"]),
     ("SM09", SEL, "    if (was <= 0 && m.budget > 0) {", "    if (false) {", TS, ["RULE-CANARY-DOOR"]),
-    ("SM10", NODE, "      if (canaryOnly && !isSeal(ask.env.body.sealed)) continue;",
-     "      if (canaryOnly) continue;", TS, ["RULE-NODE-DOOR"]),
+    ("SM10", NODE,
+     '  const bud = rule === "default"\n    ? budgets(v.admitted)\n    : budgetByRule(v.admitted, rule);',
+     '  const bud = budgets(v.admitted);', TS, ["RULE-NODE-DOOR"]),
     ("SM11", SEL, "          if (m.budget <= 0) {\n            if (rule === \"canary-door\" && sealed) continue;\n            silenced.push({",
      "          if (false) {\n            if (rule === \"canary-door\" && sealed) continue;\n            silenced.push({",
      TS, ["SILENCE-PROJ"]),
@@ -255,6 +257,24 @@ MUTANTS = [
      "        if (h.day > endDay) continue;", TS, ["WITNESS-LOST"]),
     ("SM18", SEL, '    if (env.type === "challenge" && !knownMembers.has(env.from)) continue;',
      "    if (false) continue;", TS, ["WITNESS-CLOCK"]),
+    ("SM19", CLI,
+     '  if (rule === "default") {\n    return canonical(budgets(admitted, asOf) as unknown as Json);\n  }',
+     '  if (ruleName === undefined) {\n    return canonical(budgets(admitted, asOf) as unknown as Json);\n  }',
+     TS, ["RULE-DEFAULT-CLI-PARITY"]),
+    ("SM20", SEL, '    const key = `${target} ${from} ${op}`;',
+     '    const key = target;', TS, ["WITNESS-DISTINCT-REFUTERS"]),
+    ("SM21", SEL, '              recordHit(op, from, ansDay);',
+     '              recordHit(op, from, d);', TS, ["WITNESS-ANSWER-DAY-WINDOW"]),
+    ("SM22", SEL, '        const hitDay = ansDays?.get(from) ?? d;',
+     '        const hitDay = d;', TS, ["WITNESS-ANSWER-DAY-WINDOW"]),
+    ("SM23", SEL, '          day: cDay,',
+     '          day: cDay + 60,', TS, ["WITNESS-ANSWER-DAY-WINDOW"]),
+    ("SM24", SEL,
+     '        if (!revoked.has(pub)) {\n          const modelObj = (b.model ?? {}) as Record<string, unknown>;\n          members.set(pub, {',
+     '        if (!members.has(pub) && !revoked.has(pub)) {\n          const modelObj = (b.model ?? {}) as Record<string, unknown>;\n          members.set(pub, {',
+     TS, ["WITNESS-RECARD-MODEL"]),
+    ("SM25", CLI, '  return Object.hasOwn(budAtAsOf, pub) ? "active  " : "revoked ";',
+     '  return "active  ";', TS, ["SILENCE-REVOKED-LABEL"]),
 ]
 
 
