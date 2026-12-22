@@ -35,6 +35,7 @@ import {
   readNeed,
   readQuestion,
   unlike,
+  wordsIn,
 } from "../src/x7090_fed_need.ts";
 import { main } from "../src/x7030_fed_cli.ts";
 
@@ -620,6 +621,21 @@ async function cases() {
       readNeed(v2, got[0], Q, null) === null &&
       readNeed(v2, got[0], Q, "Other words.") === null,
     seen(needPrompt(Q, W), null),
+  );
+
+  // A store that is cut short or gone takes nothing from the next one.
+  const whole = await store({ body: { state: "open", statement: "owed" } });
+  const gives = (t: string) => () => Promise.resolve(t);
+  const gone = () => Promise.reject(new Error("404"));
+  const cut = gives(whole.text + whole.text.slice(0, 20));
+  const from = await Promise.all(
+    [[cut, gives(whole.text)], [gone, gives(whole.text)], [cut], [gone], []]
+      .map((s) => wordsIn(whole.ids[0], s)),
+  );
+  check(
+    "NEED-STORES",
+    canonical(from) === canonical(["owed", "owed", null, null, null]),
+    from,
   );
 
   // The digest is the file's own. What is no UTF-8, or no question, is named.

@@ -281,6 +281,7 @@ MUTANTS = [
     ("ND14", NEED, 'is(ID, n.record) && ', '', NEED_T, ["NEED-LOG"]),
     ("ND36", NEED, 'typeof x === "string" && re.test(x)', 're.test(String(x))', NEED_T, ["NEED-TYPES"]),
     ("ND37", NEED, 'if (empty !== 0) return', 'if (false) return', NEED_T, ["NEED-HEADER"]),
+    ("ND40", NEED, 'const found = await named(await store(), record);', 'const text = await store().catch(() => "");\n      const found = await named(text, record).catch(() => ({ words: null }));', NEED_T, ["NEED-STORES"]),
     # The references of the questions and the code they speak of: either one moved alone is seen.
     ("ND15", BG, "return b - Math.ceil(", "return b - Math.floor(", NEED_T, ["NEED-HELD"]),
     ("ND16", "protocols/fed/needs/05-challenge-counts.json", "whose == 0 and nth == 1", "whose != 1 and nth == 1", NEED_T, ["NEED-HELD"]),
