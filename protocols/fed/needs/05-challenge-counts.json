@@ -1,0 +1,50 @@
+{
+ "repository": "s0fractal/myc",
+ "record": "be620823381ac25d7d5cee4f7023a91b8ba669bc6e8e0137980ad3cf5eed60e9",
+ "name": "counts",
+ "params": [
+  "rank",
+  "at",
+  "settled_at",
+  "whose",
+  "nth"
+ ],
+ "coding": "The challenge is the `rank`-th to refute that answer (1 is the first). It was admitted at place `at` of the log and the ask was settled at place `settled_at`; no two things share a place. `whose` says who wrote the answer: 0 somebody who is neither the challenger nor the asker, 1 the challenger, 2 the asker. The answer is its member's `nth` to the ask. Return 1 when the challenge counts and 0 when it does not.",
+ "tests": [
+  "counts(1, 3, 8, 0, 1) == 1",
+  "counts(2, 3, 8, 0, 1) == 0"
+ ],
+ "reference": "def counts(rank, at, settled_at, whose, nth):\n    if rank == 1 and at < settled_at and whose == 0 and nth == 1:\n        return 1\n    return 0\n",
+ "grid": [
+  [
+   1,
+   2,
+   3
+  ],
+  [
+   1,
+   3,
+   5,
+   7,
+   9
+  ],
+  [
+   2,
+   4,
+   6,
+   8,
+   10
+  ],
+  [
+   0,
+   1,
+   2
+  ],
+  [
+   1,
+   2,
+   3
+  ]
+ ],
+ "expected": "\"Not the asker's\" read as the challenge's and not the answer's, so that an asker's own answer may be challenged for credit."
+}

@@ -1,0 +1,44 @@
+{
+ "repository": "s0fractal/myc",
+ "record": "fca981a45d1d80a2da8cf1be74bf7c6d5ea9d4ea2d55dc7fdf22c4acff703044",
+ "name": "counts",
+ "params": [
+  "nth",
+  "answer_at",
+  "check_at"
+ ],
+ "coding": "The answer is the member's `nth` answer to that ask (1 is its first). It was admitted at place `answer_at` of the log and the ask's first check at place `check_at`; no two things share a place. Return 1 when the answer counts and 0 when it does not.",
+ "tests": [
+  "counts(1, 3, 8) == 1",
+  "counts(2, 3, 8) == 0"
+ ],
+ "reference": "def counts(nth, answer_at, check_at):\n    return 1 if nth == 1 and answer_at < check_at else 0\n",
+ "grid": [
+  [
+   1,
+   2,
+   3
+  ],
+  [
+   1,
+   3,
+   5,
+   7,
+   9,
+   11,
+   13,
+   15
+  ],
+  [
+   2,
+   4,
+   6,
+   8,
+   10,
+   12,
+   14,
+   16
+  ]
+ ],
+ "expected": "None."
+}

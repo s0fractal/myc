@@ -1,0 +1,297 @@
+// myc/src/x7090_fed_need.ts — questions from need (MYC-14): an ask that names
+// the record it serves, and its answers read back beside that record.
+//
+//   body.need = { repository, record, question }
+//
+// The question puts the words of an open record to the members and asks each
+// for the function those words describe, over whole numbers. Every answer that
+// is a program is then run, by the replayer of SPEC §5.4, over a grid of
+// inputs beside a reference. Where members part from it, and above all where
+// several part in the same way, the words may be read in two ways.
+//
+// `question` is the SHA-256 of the question's file, which holds the reference
+// and the grid: they were fixed before anyone answered, and the ask does not
+// show them. The words come from the public store of the repository, read
+// without credentials, so text of a private store cannot be sent by this path.
+//
+// `need` is an extra signed field (SPEC §4): no hub and no budget reads it.
+
+import { canonical, type Json, sha256Hex } from "./x7000_fed_envelope.ts";
+import type { View } from "./x7020_fed_node.ts";
+import { programOf, runTest, TEST, testClaims } from "./x7040_fed_replayer.ts";
+
+const REPOSITORY = /^[A-Za-z0-9_.-]{1,60}\/[A-Za-z0-9_.-]{1,60}$/;
+const ID = /^[0-9a-f]{64}$/;
+const NAME = /^[a-z][a-z0-9_]{0,30}$/;
+/** Inputs a question may be read at. */
+export const MAX_GRID = 4000;
+
+export interface Question {
+  repository: string;
+  record: string;
+  /** The function asked for, and what each input and result stands for. */
+  name: string;
+  params: string[];
+  coding: string;
+  /** Lines of the ask that say what a call must give. */
+  tests: string[];
+  /** Never sent: what the asker holds the words to mean, and where to look. */
+  reference: string;
+  grid: number[][];
+  /** Never sent: how the asker expects the words to be misread. */
+  expected: string;
+}
+
+/** Why `q` is no question, or null. */
+export function questionProblem(q: Question): string | null {
+  if (!REPOSITORY.test(q.repository ?? "")) return "repository is OWNER/NAME";
+  if (!ID.test(q.record ?? "")) return "record is a full record id";
+  if (!NAME.test(q.name ?? "")) return "name is a function's name";
+  if (
+    !Array.isArray(q.params) || !q.params.length ||
+    !q.params.every((p) => NAME.test(p))
+  ) return "params are names";
+  if (!q.coding?.trim() || !q.expected?.trim()) {
+    return "coding and expected are text";
+  }
+  if (
+    !Array.isArray(q.grid) || q.grid.length !== q.params.length ||
+    !q.grid.every((g) => g.length > 0 && g.every(Number.isSafeInteger))
+  ) return "grid lists the values of each parameter";
+  const size = q.grid.reduce((n, g) => n * g.length, 1);
+  if (size > MAX_GRID) return `the grid has ${size} inputs, over ${MAX_GRID}`;
+  if (!Array.isArray(q.tests) || !q.tests.length) return "tests are lines";
+  for (const t of q.tests) {
+    if (t.match(TEST)?.[1] !== q.name) return `no test of ${q.name}: ${t}`;
+    const got = tryCall(q.reference, t);
+    if (got !== testClaims(t)) return `the reference gives ${got} for ${t}`;
+  }
+  const none = inputs(q).find((x) => typeof at(q, q.reference, x) === "string");
+  if (none) return `the reference gives no number at ${none.join(", ")}`;
+  return null;
+}
+
+function tryCall(source: string, test: string): number | string {
+  try {
+    return runTest(source, test);
+  } catch (err) {
+    return (err as Error).message;
+  }
+}
+
+/** What `source` gives at one input: a number, or why it gives none. */
+function at(q: Question, source: string, x: number[]): number | string {
+  return tryCall(source, `${q.name}(${x.join(", ")}) == 0`);
+}
+
+/** Every input of the grid, the last parameter turning fastest. */
+export function inputs(q: Question): number[][] {
+  return q.grid.reduce<number[][]>(
+    (rows, g) => rows.flatMap((r) => g.map((v) => [...r, v])),
+    [[]],
+  );
+}
+
+// ---- the record a question serves ----------------------------------------
+
+export interface Named {
+  /** The record's own words. */
+  words: string;
+  /** Whether it was open: see `named`. */
+  open: boolean;
+  why: string;
+}
+
+interface Rec {
+  kind: string;
+  actor: string;
+  schema: string | null;
+  lineage: string | null;
+  body: Record<string, unknown>;
+}
+
+/** The record `id` of a store's lines, and whether it is open: the newest
+ * version of its lineage, and an obligation or a goal in state `open`, or a
+ * claim no other actor has accepted. Signatures and roles are not read: this
+ * says what the store shows, not what Warrant decides about it. */
+export async function named(lines: string, id: string): Promise<Named | null> {
+  const recs = new Map<string, Rec>();
+  for (const l of lines.split("\n")) {
+    if (!l.trim()) continue;
+    const r = JSON.parse(l).record;
+    recs.set(await sha256Hex(canonical(r as Json)), r);
+  }
+  const r = recs.get(id);
+  if (!r) return null;
+  const words = r.body.text ?? r.body.statement;
+  const says = (why: string, open = false): Named => ({
+    words: typeof words === "string" ? words : "",
+    open,
+    why,
+  });
+  if (typeof words !== "string") return says("it has no words");
+  const all = [...recs.values()];
+  if (all.some((x) => x.kind === "entity" && x.lineage === id)) {
+    return says("a later version replaced it");
+  }
+  if (r.schema?.startsWith("claim@")) {
+    return all.some((x) =>
+        x.kind === "attest" && x.body.target === id &&
+        x.body.verdict === "accept" && x.actor !== r.actor
+      )
+      ? says("it is accepted")
+      : says("a claim nobody has accepted", true);
+  }
+  return r.body.state === "open"
+    ? says(`${r.schema} in state open`, true)
+    : says(`its state is ${r.body.state ?? "not said"}`);
+}
+
+/** The store of a public repository, as anyone reads it. */
+export async function publicStore(
+  repository: string,
+  fetcher: typeof fetch = fetch,
+): Promise<string> {
+  if (!REPOSITORY.test(repository)) throw new Error("repository is OWNER/NAME");
+  const url =
+    `https://raw.githubusercontent.com/${repository}/HEAD/.warrant/records.jsonl`;
+  const r = await fetcher(url, { credentials: "omit" });
+  if (!r.ok) {
+    await r.body?.cancel();
+    throw new Error(`${url}: HTTP ${r.status}, no public store there`);
+  }
+  return await r.text();
+}
+
+/** The prompt: the record's words, the coding, the tests. Nothing else. */
+export function needPrompt(q: Question, words: string): string {
+  return [
+    "Here is one rule of a protocol, word for word:",
+    "",
+    ...words.trim().split("\n").map((l) => `> ${l}`),
+    "",
+    `Write the Python function ${q.name}(${q.params.join(", ")}) that does ` +
+    "what the rule says.",
+    q.coding.trim(),
+    "",
+    "It must give:",
+    ...q.tests,
+    "",
+    "Use whole numbers only: no text, lists, fractions, imports or printing. " +
+    "Follow the rule where the examples do not decide. Reply with the " +
+    "function alone, between two lines of three backquotes.",
+  ].join("\n");
+}
+
+// ---- reading the answers --------------------------------------------------
+
+export interface Reading {
+  member: string;
+  answer: string;
+  /** `same` everywhere, `parts` somewhere, `fails` a test it was shown,
+   * `none` when the answer holds no program that runs. */
+  state: "same" | "parts" | "fails" | "none";
+  /** Inputs at which it gives another number, or none. */
+  apart: number;
+  /** The first of them, with what it gives there and what the reference does. */
+  first: { input: number[]; gives: number | string; reference: number } | null;
+  /** Other members that give the same as this one at every input. */
+  alike: string[];
+}
+
+/** Each member's first answer to the ask, run over the whole grid. */
+export function readAnswers(
+  q: Question,
+  answers: { id: string; member: string; text: string }[],
+): Reading[] {
+  const grid = inputs(q);
+  const truth = grid.map((x) => at(q, q.reference, x) as number);
+  const seen = new Set<string>();
+  const rows: (Reading & { gives: string })[] = [];
+  for (const a of answers) {
+    if (seen.has(a.member)) continue;
+    seen.add(a.member);
+    const source = programOf(a.text);
+    const got = source === null
+      ? grid.map(() => "no one program")
+      : grid.map((x) => at(q, source, x));
+    const k = got.findIndex((g, i) => g !== truth[i]);
+    const runs = got.some((g) => typeof g === "number");
+    const fails = q.tests.some((t) =>
+      source === null || tryCall(source, t) !== testClaims(t)
+    );
+    rows.push({
+      member: a.member,
+      answer: a.id,
+      state: !runs ? "none" : fails ? "fails" : k < 0 ? "same" : "parts",
+      apart: got.filter((g, i) => g !== truth[i]).length,
+      first: k < 0
+        ? null
+        : { input: grid[k], gives: got[k], reference: truth[k] },
+      alike: [],
+      gives: runs ? JSON.stringify(got) : `none ${a.id}`,
+    });
+  }
+  return rows.map(({ gives, ...r }) => ({
+    ...r,
+    alike: rows.filter((x) => x.gives === gives && x.member !== r.member)
+      .map((x) => x.member),
+  }));
+}
+
+export interface Need {
+  repository: string;
+  record: string;
+  question: string;
+}
+
+/** The record an ask says it serves, or null. */
+export function needOf(body: Record<string, unknown>): Need | null {
+  const n = body.need as Need | undefined;
+  return n && typeof n === "object" && REPOSITORY.test(String(n.repository)) &&
+      ID.test(String(n.record)) && ID.test(String(n.question))
+    ? n
+    : null;
+}
+
+/** The asks of the log that name a record, in log order. */
+export function needs(v: View): { id: string; at: string; need: Need }[] {
+  return v.asks.flatMap(({ id, env }) => {
+    const need = needOf(env.body);
+    return need ? [{ id, at: env.at, need }] : [];
+  });
+}
+
+/** One ask read back: its question's file, or why it cannot be read. */
+export function readNeed(
+  v: View,
+  id: string,
+  q: Question,
+): Reading[] {
+  return readAnswers(
+    q,
+    (v.answers.get(id) ?? []).map((x) => ({
+      id: x.id,
+      member: v.members.get(x.env.from)?.name ?? x.env.from,
+      text: String(x.env.body.text ?? ""),
+    })),
+  );
+}
+
+export function fmtReading(q: Question, rs: Reading[]): string {
+  const size = inputs(q).length;
+  return rs.map((r) => {
+    const f = r.first;
+    const where = f
+      ? `; ${q.name}(${
+        f.input.join(", ")
+      }) gives ${f.gives}, the reference ${f.reference}`
+      : "";
+    const with_ = r.alike.length ? `; as ${r.alike.join(", ")}` : "";
+    return r.state === "none"
+      ? `  none   ${r.member}: ${f?.gives}`
+      : `  ${r.state.padEnd(6)} ${r.member}: apart at ${r.apart} of ${size}${
+        r.state === "same" ? "" : where
+      }${r.state === "same" ? "" : with_}`;
+  }).join("\n");
+}

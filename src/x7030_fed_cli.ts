@@ -42,6 +42,16 @@ import {
   runCheck,
   testClaims,
 } from "./x7040_fed_replayer.ts";
+import {
+  fmtReading,
+  named,
+  needPrompt,
+  needs,
+  publicStore,
+  type Question,
+  questionProblem,
+  readNeed,
+} from "./x7090_fed_need.ts";
 import { exportRoundToWarrant, mirrorSync } from "./x7040_fed_warrant.ts";
 
 /** Two a day with a fair coin each: about 30 wrong statements in 30 days. */
@@ -55,6 +65,13 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   fed members [--json]          members derived from the hub log
   fed ask "PROMPT" [--to a,b] [--seed N]
                                 sign an ask as the operator; prints its id
+  fed need FILE [--by NAME] [--dry-run]
+                                ask for the function an open record's words
+                                describe (FILE: protocols/fed/needs/*.json);
+                                the ask names the record it serves
+  fed needs [--dir DIR] [--json]
+                                those asks, each beside its record: which
+                                answers part from the reference, and where
   fed node [--once] [--stances] [--interval S]
                                 answer asks addressed to local members
   fed show ASK_ID               ask, answers, stances, challenges side by side
@@ -72,8 +89,8 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   fed round [--day YYYY-MM-DD] [--no-node]
                                 a day's round: ask the day's checkable question
                                 (derived from the day) and ${SEALED_PER_ROUND} sealed ones, answer
-                                and judge with local members, then post the
-                                check and open the seals
+                                with local members, then post the check and
+                                open the seals
   fed catches [--json]          what each member made of the sealed asks: wrong
                                 statements caught, right ones called wrong
   fed budget [--as-of YYYY-MM-DD] [--json]
@@ -153,6 +170,8 @@ export async function main(argv: string[]): Promise<void> {
       "test",
       "as-of",
       "day",
+      "by",
+      "dir",
     ],
     boolean: [
       "once",
@@ -307,6 +326,62 @@ export async function main(argv: string[]): Promise<void> {
       console.log(j.id);
       return;
     }
+    case "need": {
+      const k = loadKeys() ?? die("no keys: run `fed init` first");
+      const file = await Deno.readTextFile(rest[0] ?? die("need which FILE?"));
+      const q = JSON.parse(file) as Question;
+      const bad = questionProblem(q);
+      if (bad) die(`no question: ${bad}`);
+      const rec = await named(await publicStore(q.repository), q.record) ??
+        die(`${q.repository} holds no record ${q.record}`);
+      if (!rec.open) die(`the record is not open: ${rec.why}`);
+      const env = await sign(k.operator, "ask", {
+        prompt: needPrompt(q, rec.words),
+        to: [],
+        seed: Number(a.seed ?? 42) | 0,
+        need: {
+          repository: q.repository,
+          record: q.record,
+          question: await sha256Hex(file),
+          ...(a.by ? { by: a.by } : {}),
+        },
+      });
+      if (a["dry-run"]) return console.log(JSON.stringify(env, null, 2));
+      const j = await hub().post(env);
+      if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
+      console.log(j.id);
+      return;
+    }
+    case "needs": {
+      const v = await view(roster, await hub().log());
+      const dir = a.dir ?? "protocols/fed/needs";
+      const files = new Map<string, [string, Question]>();
+      for (const e of Deno.readDirSync(dir)) {
+        if (!e.name.endsWith(".json")) continue;
+        const t = Deno.readTextFileSync(`${dir}/${e.name}`);
+        files.set(await sha256Hex(t), [e.name, JSON.parse(t)]);
+      }
+      const rows = needs(v).map((n) => {
+        const [file, q] = files.get(n.need.question) ?? [null, null];
+        return { ...n, file, readings: q ? readNeed(v, n.id, q) : null };
+      });
+      if (a.json) return console.log(JSON.stringify(rows, null, 2));
+      for (const r of rows) {
+        console.log(
+          `# ${r.need.repository}:${r.need.record.slice(0, 12)}  ask ${
+            r.id.slice(0, 12)
+          }  ${r.at}  ${r.file ?? "its question is not in " + dir}`,
+        );
+        if (r.readings) {
+          console.log(
+            fmtReading(files.get(r.need.question)![1], r.readings) ||
+              "  no answers yet",
+          );
+        }
+        console.log();
+      }
+      return;
+    }
     case "challenge": {
       // Anyone may challenge: the hub stores it only if the replayer reproduces
       // it, and every reader reruns the replayer on replay.
@@ -369,7 +444,8 @@ export async function main(argv: string[]): Promise<void> {
       return;
     }
     case "round": {
-      // One command a daily scheduler can run: ask, answer, judge, settle.
+      // One command a daily scheduler can run: ask, answer, settle. No
+      // stances: a check settles the question, and nothing reads them (§9).
       const k = loadKeys() ?? die("no keys: run `fed init` first");
       const h = hub();
       const day = a.day ?? new Date().toISOString().slice(0, 10);
@@ -393,7 +469,7 @@ export async function main(argv: string[]): Promise<void> {
         // local members have answered it, at most five times.
         const mine = Object.values(k.members).map((m) => m.pub);
         for (let pass = 0; pass < 5; pass++) {
-          await nodeOnce(k, roster, h, { stances: true });
+          await nodeOnce(k, roster, h, { stances: false });
           const v = await view(roster, await h.log());
           const done = asked.every((id) => {
             const heard = (v.answers.get(id) ?? []).map((x) => x.env.from);

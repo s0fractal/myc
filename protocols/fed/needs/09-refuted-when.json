@@ -1,0 +1,42 @@
+{
+ "repository": "s0fractal/myc",
+ "record": "30e0b2766d66ccb2aa8fd63d247188aa484f5eb130c9f497ce66260d1fc50ef6",
+ "name": "when",
+ "params": [
+  "test",
+  "sealed",
+  "gives",
+  "expect",
+  "wrong"
+ ],
+ "coding": "`test` is 1 for a `test` challenge and 0 for another. `sealed` is 1 when the ask has a seal. `gives` is what the ask's first `check` or `reveal` gives, or -1 when there is none yet. `expect` is the challenge's. `wrong` is 1 when the answer is wrong by what the check or reveal gives, and 0 when it is not or when there is none. Return 1 when the answer is refuted at the moment the challenge is admitted, 2 when it is refuted only by the check or reveal, 0 when it is not refuted.",
+ "tests": [
+  "when(1, 0, -1, 5, 0) == 1",
+  "when(0, 0, 7, 7, 1) == 2"
+ ],
+ "reference": "def when(test, sealed, gives, expect, wrong):\n    if test == 1 and sealed == 0:\n        return 1\n    if gives != -1 and gives == expect and wrong == 1:\n        return 2\n    return 0\n",
+ "grid": [
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   -1,
+   5,
+   7
+  ],
+  [
+   5,
+   7
+  ],
+  [
+   0,
+   1
+  ]
+ ],
+ "expected": "A `test` challenge refuting at once also under a seal."
+}
