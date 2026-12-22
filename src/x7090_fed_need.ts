@@ -199,6 +199,24 @@ export async function publicStore(
   return await r.text();
 }
 
+/** The words of a record, from the first of `stores` that can be read and holds
+ * it, or null. A store that cannot be had, or holds a line that is no record,
+ * is passed over: it takes nothing from the others. */
+export async function wordsIn(
+  record: string,
+  stores: (() => Promise<string>)[],
+): Promise<string | null> {
+  for (const store of stores) {
+    try {
+      const found = await named(await store(), record);
+      if (found) return found.words;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 /** The prompt: the record's words, the coding, the tests. Nothing else. */
 export function needPrompt(q: Question, words: string): string {
   return [

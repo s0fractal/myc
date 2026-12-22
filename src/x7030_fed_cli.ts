@@ -53,6 +53,7 @@ import {
   readNeed,
   readQuestion,
   unlike,
+  wordsIn,
 } from "./x7090_fed_need.ts";
 import { exportRoundToWarrant, mirrorSync } from "./x7040_fed_warrant.ts";
 
@@ -366,22 +367,17 @@ export async function main(argv: string[]): Promise<void> {
       // A record's id is the hash of its bytes, so any store may hold it for
       // us: the one of this folder first, then the public one our own question
       // file names. An ask from the hub sends us nowhere.
-      const stores = new Map<string, string | null>();
-      const store = async (name: string, get: () => Promise<string>) => {
-        if (!stores.has(name)) stores.set(name, await get().catch(() => null));
-        return stores.get(name)!;
+      const stores = new Map<string, Promise<string>>();
+      const store = (name: string, get: () => Promise<string>) => () => {
+        const text = stores.get(name) ?? get();
+        stores.set(name, text);
+        return text;
       };
-      const wordsOf = async ({ repository, record }: Question) => {
-        const here = await store(
-          "",
-          () => Deno.readTextFile(".warrant/records.jsonl"),
-        );
-        const found = here && await named(here, record);
-        if (found) return found.words;
-        const there = await store(repository, () => publicStore(repository));
-        const it = there ? await named(there, record) : null;
-        return it?.words ?? null;
-      };
+      const wordsOf = ({ repository, record }: Question) =>
+        wordsIn(record, [
+          store("", () => Deno.readTextFile(".warrant/records.jsonl")),
+          store(repository, () => publicStore(repository)),
+        ]);
       const read = async (n: NeedAsk) => {
         const [file, q, why] = files.get(n.need.question) ??
           [null, null, null];
