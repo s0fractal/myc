@@ -42,27 +42,41 @@ export interface Question {
   expected: string;
 }
 
+/** Whether `x` is a string of that form. A pattern alone also takes a list of
+ * one such string, which is signed as a list and equals no string after. */
+const is = (re: RegExp, x: unknown): x is string =>
+  typeof x === "string" && re.test(x);
+
 /** Why `q` is no question, or null. */
 export function questionProblem(q: Question): string | null {
-  if (!REPOSITORY.test(q.repository ?? "")) return "repository is OWNER/NAME";
-  if (!ID.test(q.record ?? "")) return "record is a full record id";
-  if (!NAME.test(q.name ?? "")) return "name is a function's name";
+  if (!is(REPOSITORY, q.repository)) return "repository is OWNER/NAME";
+  if (!is(ID, q.record)) return "record is a full record id";
+  if (!is(NAME, q.name)) return "name is a function's name";
   if (
     !Array.isArray(q.params) || !q.params.length ||
-    !q.params.every((p) => NAME.test(p))
+    !q.params.every((p) => is(NAME, p))
   ) return "params are names";
-  if (!q.coding?.trim() || !q.expected?.trim()) {
-    return "coding and expected are text";
+  if (![q.coding, q.expected, q.reference].every((t) => is(/\S/, t))) {
+    return "coding, expected and reference are text";
   }
   if (
     !Array.isArray(q.grid) || q.grid.length !== q.params.length ||
-    !q.grid.every((g) => g.length > 0 && g.every(Number.isSafeInteger))
+    !q.grid.every((g) =>
+      Array.isArray(g) && g.length > 0 && g.every(Number.isSafeInteger)
+    )
   ) return "grid lists the values of each parameter";
   const size = q.grid.reduce((n, g) => n * g.length, 1);
   if (size > MAX_GRID) return `the grid has ${size} inputs, over ${MAX_GRID}`;
   if (!Array.isArray(q.tests) || !q.tests.length) return "tests are lines";
+  // The very line the prompt asks for, with a body that decides nothing: a
+  // member that writes it as asked must have a program the replayer runs.
+  const asked = `def ${header(q)}:\n    return 0\n`;
   for (const t of q.tests) {
-    if (t.match(TEST)?.[1] !== q.name) return `no test of ${q.name}: ${t}`;
+    if (!is(TEST, t) || TEST.exec(t)![1] !== q.name) {
+      return `no test of ${q.name}: ${t}`;
+    }
+    const empty = tryCall(asked, t);
+    if (empty !== 0) return `no program can be ${header(q)}: ${empty}`;
     const got = tryCall(q.reference, t);
     if (got !== testClaims(t)) return `the reference gives ${got} for ${t}`;
   }
@@ -70,6 +84,9 @@ export function questionProblem(q: Question): string | null {
   if (none) return `the reference gives no number at ${none.join(", ")}`;
   return null;
 }
+
+/** The function asked for, as its first line names it. */
+const header = (q: Question) => `${q.name}(${q.params.join(", ")})`;
 
 function tryCall(source: string, test: string): number | string {
   try {
@@ -189,8 +206,7 @@ export function needPrompt(q: Question, words: string): string {
     "",
     ...words.trim().split("\n").map((l) => `> ${l}`),
     "",
-    `Write the Python function ${q.name}(${q.params.join(", ")}) that does ` +
-    "what the rule says.",
+    `Write the Python function ${header(q)} that does what the rule says.`,
     q.coding.trim(),
     "",
     "It must give:",
@@ -273,8 +289,8 @@ export interface Need {
 /** The record an ask says it serves, or null. */
 export function needOf(body: Record<string, unknown>): Need | null {
   const n = body.need as Need | undefined;
-  return n && typeof n === "object" && REPOSITORY.test(String(n.repository)) &&
-      ID.test(String(n.record)) && ID.test(String(n.question))
+  return n && typeof n === "object" && is(REPOSITORY, n.repository) &&
+      is(ID, n.record) && is(ID, n.question)
     ? n
     : null;
 }

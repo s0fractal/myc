@@ -22,6 +22,7 @@ import {
   fmtReading,
   inputs,
   named,
+  needOf,
   needPrompt,
   needs,
   publicStore,
@@ -52,6 +53,7 @@ const Q: Question = {
   grid: [[0, 1, 2, 3], [0, 1]],
   expected: "rounding forgotten",
 };
+const ID1 = Q.record;
 const fence = (s: string) => "```python\n" + s + "\n```";
 
 async function store(...recs: Record<string, unknown>[]) {
@@ -230,6 +232,51 @@ async function cases() {
           ...Q,
           reference: "def half(n, up):\n    return 8 // n\n",
         }) !== null,
+  );
+
+  // A list of one string reads as the string to a pattern, and is signed as a
+  // list: no field takes one for the other.
+  const lists =
+    (["repository", "record", "name", "coding", "reference"] as const)
+      .map((k) =>
+        questionProblem({ ...Q, [k]: [Q[k]] } as unknown as Question)
+      );
+  const inner = [
+    { params: [["n"], "up"] },
+    { tests: [Q.tests] },
+    { grid: ["0123", [0, 1]] },
+  ].map((x) => questionProblem({ ...Q, ...x } as unknown as Question));
+  check(
+    "NEED-TYPES",
+    [...lists, ...inner].every((x) => x !== null) &&
+      needOf({ need: { repository: "o/r", record: ID1, question: ID1 } }) !==
+        null &&
+      [{ repository: ["o/r"] }, { record: [ID1] }, { question: [ID1] }].every((
+        x,
+      ) =>
+        needOf({
+          need: { repository: "o/r", record: ID1, question: ID1, ...x },
+        }) === null
+      ),
+    [lists, inner],
+  );
+
+  // The header the prompt gives must be one the replayer reads.
+  const signatures = [
+    { params: ["n", "n"] },
+    { params: ["n", "if"] },
+    { params: ["n", "not"] },
+    { params: ["n"], grid: [[4]] },
+  ].map((x) => questionProblem({ ...Q, ...x }));
+  const named_if = questionProblem({
+    ...Q,
+    name: "while",
+    tests: ["while(4, 0) == 2"],
+  });
+  check(
+    "NEED-HEADER",
+    [...signatures, named_if].every((x) => x?.startsWith("no program can be")),
+    [signatures, named_if],
   );
 
   // Which records are open.
