@@ -9,7 +9,9 @@ protocol, myc.fed/0).
 
 1. **Never commit to `main`, and never run `gh pr merge`.** Work on a branch and open a pull request with its review
    records (`warrant review open`, then `head`). The gate (`.github/workflows/merge-on-acceptance.yml`) merges it once
-   a `pr/acceptor` other than its author has accepted that head version and `deno-check` is green. An agent's
+   a `pr/acceptor` other than its author has accepted that head version and `deno-check` is green; or, when nobody has
+   answered for 24 hours since the check turned green, without the acceptance (`solo` in `.warrant/merge.json`): a
+   reviewer who is away stops nobody, and a finding, before the merge or after it, is still answered. An agent's
    `gh pr merge` would be recorded as the owner's act under this machine's login. Changes to `.github/`,
    `.warrant/merge.json` and `.warrant/v3.json` are merged by the owner.
 
