@@ -404,8 +404,8 @@ async function cases(): Promise<void> {
     const askedFloor = await runNode("floor");
     check(
       "RULE-NODE-DOOR",
-      askedDef.length === 0 &&
-        askedDoor.length === 0 &&
+      askedDef.length === 1 && askedDef[0].startsWith("Right or wrong?") &&
+        askedDoor.join() === askedDef.join() &&
         askedFloor.length === 2,
       JSON.stringify({ askedDef, askedDoor, askedFloor }),
     );

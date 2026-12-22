@@ -26,6 +26,7 @@ import {
   budgetByRule,
   type BudgetRule,
   parseBudgetRule,
+  returns,
   silenceByRule,
   WITNESS_WINDOW_DAYS,
   witnesses,
@@ -67,7 +68,7 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 sign an ask as the operator; prints its id
   fed node [--once] [--stances] [--rule NAME] [--interval S]
                                 answer asks addressed to local members
-                                (--rule NAME drives the node by that rule's budget; dormant members stay skipped per §5.2)
+                                (--rule NAME drives the node by that rule's budget; a dormant member is put only what §5.2.2 says)
   fed show ASK_ID               ask, answers, stances, challenges side by side
   fed challenge ANSWER_ID --quote TEXT --claimed N (--count NEEDLE --in TEXT | --arith EXPR | --run)
   fed challenge ANSWER_ID --test "f(10) == 55"
@@ -434,12 +435,17 @@ export async function main(argv: string[]): Promise<void> {
         // A hub's listing can lag a fresh ask (SPEC §9): pass until the
         // local members have answered it, at most five times.
         const mine = Object.values(k.members).map((m) => m.pub);
+        const shown = new Map<string, number>();
         for (let pass = 0; pass < 5; pass++) {
-          await nodeOnce(k, roster, h, { stances: true });
+          await nodeOnce(k, roster, h, { stances: true, shown });
           const v = await view(roster, await h.log());
+          const bud = budgets(v.admitted).members;
           const done = asked.every((id) => {
             const heard = (v.answers.get(id) ?? []).map((x) => x.env.from);
-            return mine.every((p) => heard.includes(p) || !v.members.get(p));
+            // A dormant member is not put the open ask (§5.2.2).
+            return mine.every((p) =>
+              heard.includes(p) || !bud[p] || bud[p].dormant
+            );
           });
           if (done) break;
           await new Promise((r) => setTimeout(r, 40_000));
@@ -612,7 +618,10 @@ export async function main(argv: string[]): Promise<void> {
     case "catches": {
       const v = await view(roster, await hub().log());
       const c = catches(v.admitted);
-      if (a.json) return console.log(canonical(c as unknown as Json));
+      const back = returns(v.admitted);
+      if (a.json) {
+        return console.log(canonical({ ...c, back } as unknown as Json));
+      }
       console.log(
         `# sealed asks opened: ${c.wrong} wrong statements, ${c.right} right`,
       );
@@ -631,6 +640,13 @@ export async function main(argv: string[]): Promise<void> {
             `silent ${m.silent}  ${memberName(v, pub, roster)}`,
         );
       }
+      console.log(`# came back from budget 0: ${back.length}`);
+      for (const r of back) {
+        console.log(
+          `back ${r.at.slice(0, 10)} by a ${r.via}  ` +
+            `false alarms ${r.alarm} of ${r.right}  ${r.name}`,
+        );
+      }
       return;
     }
     case "node": {
@@ -642,9 +658,11 @@ export async function main(argv: string[]): Promise<void> {
         die((err as Error).message);
       }
       const interval = Number(a.interval ?? 30) * 1000;
+      const shown = new Map<string, number>();
       while (true) {
         const n = await nodeOnce(k, roster, hub(), {
           stances: a.stances,
+          shown,
           rule,
         });
         console.error(`posted ${n}`);

@@ -24,6 +24,7 @@ RP = "src/x7040_fed_replayer.ts"
 CK, BG = "src/x7050_fed_check.ts", "src/x7060_fed_budget.ts"
 SEL = "src/x7070_fed_selection.ts"
 TS = "tests/fed_selection_test.ts"
+DOOR, TD = "src/x7075_fed_door.ts", "tests/fed_door_test.ts"
 SL = "src/x7055_fed_seal.ts"
 NODE = "src/x7020_fed_node.ts"
 CLI = "src/x7030_fed_cli.ts"
@@ -94,7 +95,36 @@ MUTANTS = [
     ("FM49", BG, "dormant: m.budget <= 0 };", "dormant: false };", T, ["BUDGET-DORMANT"]),
     ("FM50", BG, "state.delete(String(b.member));", "", T, ["BUDGET-REVOKED"]),
     ("FM51", BG, "m.budget += BUDGET.CHALLENGE;", "", T, ["BUDGET-CHALLENGE"]),
-    ("FM52", NODE, "if (dormant(kp.pub)) {", 'if (dormant(kp.pub) && modelName === "") {', T, ["BUDGET-NODE"]),
+    ("FM52", NODE, "const put = dormant(kp.pub)", 'const put = dormant(kp.pub) && modelName === ""', T, ["BUDGET-NODE"]),
+    ("DM01", DOOR, "isSeal(x.env.body.sealed) && !v.reveals", "!v.reveals", TD, ["DOOR-SEALED"]),
+    ("DM02", DOOR, " && !v.reveals.has(x.id)", "", TD, ["DOOR-SEALED"]),
+    ("DM03", DOOR, " && x.env.from !== pub\n", "\n", TD, ["DOOR-SEALED"]),
+    ("DM04", DOOR, ").reverse().slice(", ").slice(", TD, ["DOOR-SEALED"]),
+    ("DM05", DOOR, "Math.max(0, left)", "Math.max(0, DOOR_SEALED)", TD, ["DOOR-DAY"]),
+    ("DM06", DOOR, "a.env.from === pub && dayOf(a.env.at) === day", "a.env.from === pub", TD, ["DOOR-DAY"]),
+    ("DM07", DOOR, "export const DOOR_SEALED = 2;", "export const DOOR_SEALED = 3;", TD, ["DOOR-SEALED"]),
+    ("DM08", DOOR, "if (expect !== Number(said[1])) return null;", "", TD, ["DOOR-OWN-WORK"]),
+    ("DM09", DOOR, "(?![\\w.,]\\d|\\w)/i", "/i", TD, ["DOOR-OWN-WORK"]),
+    ("DM10", DOOR, "/^[^A-Za-z0-9]*WRONG", "/WRONG", TD, ["DOOR-OWN-WORK"]),
+    ("DM29", DOOR, '.split("\\n").at(-1)!', '.split("\\n")[0]', TD, ["DOOR-OWN-WORK"]),
+    ("DM11", DOOR, "|| v.checks.has(ask.id)", "", TD, ["DOOR-WORTH"]),
+    ("DM12", DOOR, "if (ask.env.from === pub || !checkIn(prompt)) continue;", "if (!checkIn(prompt)) continue;", TD, ["DOOR-WORTH"]),
+    ("DM13", DOOR, "if (ask.env.from === pub || !checkIn(prompt)) continue;", "if (ask.env.from === pub) continue;", TD, ["DOOR-WORTH"]),
+    ("DM14", DOOR, "new Set<string>([pub, ask.env.from])", "new Set<string>([pub])", TD, ["DOOR-WORTH"]),
+    ("DM15", DOOR, "      spoke.add(answer.env.from);\n", "", TD, ["DOOR-WORTH"]),
+    ("DM16", DOOR, "const key = await sha256Hex(`${pub} ${answer.id}`);", 'const key = "";', TD, ["DOOR-PICK"]),
+    ("DM17", DOOR, "[...v.asks].reverse()", "[...v.asks]", TD, ["DOOR-NEWEST"]),
+    ("DM18", DOOR, "|[-+*/^%()]\\s*)", ")", TD, ["DOOR-PROGRAM"]),
+    ("DM19", DOOR, "|\\s*[-+*/^%()])", ")", TD, ["DOOR-PROGRAM"]),
+    ("DM20", DOOR, "sums.length === 1", "sums.length > 0", TD, ["DOOR-PROGRAM"]),
+    ("DM21", DOOR, "if (count.length === 1) {", "if (count.length > 0) {", TD, ["DOOR-PROGRAM"]),
+    ("DM22", NODE, "|| used >= DOOR_ANSWERS) continue;", ") continue;", TD, ["DOOR-ANSWER-DAY"]),
+    ("DM23", NODE, "    shown.set(key, used + 1);\n", "", TD, ["DOOR-ANSWER-DAY"]),
+    ("DM24", NODE, "      challengedOn(v2, kp.pub, day),\n", "      0,\n", TD, ["DOOR-ANSWER-DAY"]),
+    ("DM25", NODE, "  if (!opts.stances && !asleep.length) return posted;", "  if (!opts.stances) return posted;", TD, ["DOOR-CHALLENGE"]),
+    ("DM26", NODE, "Object.entries(keys.members).filter(([, kp]) =>\n    dormant(kp.pub)\n  );", "Object.entries(keys.members);", TD, ["DOOR-ONLY-DORMANT"]),
+    ("DM27", SEL, "return { ...w, alarm, right: alarm + kept };", "return { ...w, alarm: 0, right: alarm + kept };", TD, ["DOOR-ALARMS"]),
+    ("DM28", SEL, "return budgetByRule(admitted).wakes.map(", "return budgetByRule(admitted).wakes.slice(1).map(", TD, ["DOOR-BACK"]),
     ("FM62", NODE, "    limit = THINKING_PREDICT;\n", "", T, ["CHAT-THINKING"]),
     ("FM63", NODE, 'got.text === "" && got.done_reason === "length" && limit < THINKING_PREDICT', "limit < THINKING_PREDICT",
      T, ["CHAT-ONCE"]),

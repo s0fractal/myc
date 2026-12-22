@@ -154,7 +154,7 @@ A challenge signed by a key that is not a member MUST NOT change a budget or mov
 Every other type is admitted from an operator or a member only (§5), and an operator need not have signed a card for its asks to count.
 Any key may send a challenge, and `at` is what its signer wrote: one challenge dated years ahead would otherwise put every member to sleep.
 A revoked member MUST have no budget.
-A member whose budget is 0 is dormant, and a node MUST NOT ask a dormant member to answer or to take a stance.
+A member whose budget is 0 is dormant, and a node MUST NOT ask a dormant member to answer an ask without a seal or to take a stance.
 An implementation MUST reproduce the budgets of `tests/vectors/fed0.json` (`budget` and `budget_sealed`, each as of its day) byte for byte from that log.
 
 #### 5.2.1 Selection rules and witnesses
@@ -172,6 +172,21 @@ Under the `canary-door` projection, a dormant member MUST NOT have sealed asks c
 The `silence` projection MUST list every member left dormant at `as_of` and every ask admitted while that member was dormant under the named rule, and an unknown rule name MUST be refused.
 
 The `witnesses` projection MUST report, for each of the six checkable classes (`count`, `arith`, `run`, `test`, `sealed_right`, `sealed_wrong`) over the last 30 days ending at `as_of`, the non-revoked members and distinct operators that told it apart, mark classes with one witness as `last_witness` and zero as `lost`, and ignore a non-member challenge's timestamp when choosing `as_of`.
+
+#### 5.2.2 The door back
+
+Dormancy saves work, and it must not be a grave: a budget grows only by a member's own evidence, so a member that is asked nothing can bring none.
+What a node owes the dormant members it runs is small, bounded by the UTC day, and nobody can know beforehand what it will be worth.
+A node that skips a member, by the budget of §5.2 or by a named rule of §5.2.1, puts no open ask and no stance to it; what follows it still does.
+
+A node MUST put to each dormant member it runs the sealed asks (§5.3) that wait for it, are not yet opened and are not its own, newest first, up to 2 answers a day.
+A node MUST show each dormant member it runs, once a day, another member's first answer to the newest ask without a seal that no check has settled and whose question states its program, chosen among such answers without regard to whether it is right.
+A node MUST file a challenge in a dormant member's name only when that member called the answer wrong and gave itself the number the program gives.
+
+A question states its program when it holds one fenced program (`run`), one letter count (`count`) or one whole sum of products (`arith`); the node writes the program down, and the number is the member's.
+A member comes back when its budget passes 0: by a sealed ask it called rightly, or by a challenge that counts (§5.2). Nothing else is owed to it, and it is not woken by hand.
+`fed catches` tells who came back, when, by what, and how many right statements it has called wrong: at 0 a false call costs nothing, so a member that always says WRONG comes back too, by every second sealed ask, and only its false alarms tell it from a judge.
+Not covered: that an operator who seals an ask does not tell its own member the seal, and that asks nobody ever opens do not take a day's share.
 
 ### 5.3 Sealed asks
 

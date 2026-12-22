@@ -15,6 +15,14 @@ import {
 import { revealBody, type Sealed, sealedQuestion } from "./x7055_fed_seal.ts";
 import { isSeal } from "./x7050_fed_check.ts";
 import {
+  challengedOn,
+  challengeFrom,
+  DOOR_ANSWERS,
+  doorAnswer,
+  doorAsks,
+  doorPrompt,
+} from "./x7075_fed_door.ts";
+import {
   type Envelope,
   envelopeId,
   generateKeyPair,
@@ -370,6 +378,11 @@ export interface NodeOptions {
   rule?: BudgetRule;
   log?: (line: string) => void;
   chatFn?: typeof chat;
+  /** The time by which a dormant member's daily share is counted. */
+  now?: Date;
+  /** Answers shown to dormant members, by day and key: a caller that passes
+   * more than once a day keeps one map for all its passes. */
+  shown?: Map<string, number>;
 }
 
 /** Answer every pending ask addressed to a local member; optionally take
@@ -404,25 +417,28 @@ export async function nodeOnce(
   let posted = 0;
   const v = await view(roster, await hub.log());
   // A member whose budget replays to zero under the selected rule is dormant:
-  // §5.2 (FED-5.2-3) forbids asking a dormant member to answer or take a stance.
+  // what may still be put to it, and what must be, is §5.2.2 (x7075).
   const rule = parseBudgetRule(opts.rule ?? "default");
   const bud = rule === "default"
     ? budgets(v.admitted)
     : budgetByRule(v.admitted, rule);
   const dormant = (pub: string) => bud.members[pub]?.dormant === true;
+  const day = (opts.now ?? new Date()).toISOString().slice(0, 10);
   for (const [modelName, kp] of Object.entries(keys.members)) {
     const me = v.members.get(kp.pub);
     if (!me || me.revoked) continue;
+    const waiting = v.asks.filter((ask) => {
+      const to = ask.env.body.to as string[];
+      return (!to.length || to.includes(kp.pub)) &&
+        !(v.answers.get(ask.id) ?? []).some((a) => a.env.from === kp.pub);
+    });
+    // A dormant member is put a day's share of sealed asks and nothing open.
+    const put = dormant(kp.pub) ? doorAsks(v, waiting, kp.pub, day) : waiting;
     if (dormant(kp.pub)) {
-      say(`skip ${me.name}: dormant (budget 0)`);
-      continue;
+      say(`${me.name}: dormant (budget 0), ${put.length} sealed ask(s) put`);
     }
-    for (const ask of v.asks) {
-      const b = ask.env.body as { prompt: string; to: string[]; seed: number };
-      if (b.to.length && !b.to.includes(kp.pub)) continue;
-      if ((v.answers.get(ask.id) ?? []).some((a) => a.env.from === kp.pub)) {
-        continue;
-      }
+    for (const ask of put) {
+      const b = ask.env.body as { prompt: string; seed: number };
       say(`answer ${ask.id.slice(0, 12)} as ${me.name} (${modelName})`);
       const res = await chatFn(modelName, b.prompt, b.seed);
       if (!res) continue;
@@ -448,8 +464,37 @@ export async function nodeOnce(
       else say(`  refused: ${j.problems.join("; ")}`);
     }
   }
-  if (!opts.stances) return posted;
+  const asleep = Object.entries(keys.members).filter(([, kp]) =>
+    dormant(kp.pub)
+  );
+  if (!opts.stances && !asleep.length) return posted;
   const v2 = await view(roster, await hub.log());
+  // It is also shown another member's answer that can still be challenged. What
+  // it called right leaves no trace in the log, so `shown` remembers the day.
+  const shown = opts.shown ?? new Map<string, number>();
+  for (const [modelName, kp] of asleep) {
+    const me = v2.members.get(kp.pub);
+    const key = `${day} ${kp.pub}`;
+    const used = Math.max(
+      shown.get(key) ?? 0,
+      challengedOn(v2, kp.pub, day),
+    );
+    if (!me || me.revoked || used >= DOOR_ANSWERS) continue;
+    const got = await doorAnswer(v2, kp.pub);
+    if (!got) continue;
+    const prompt = String(got.ask.env.body.prompt);
+    const text = String(got.answer.env.body.text);
+    say(`${me.name}: judges ${got.answer.id.slice(0, 12)}`);
+    const res = await chatFn(modelName, doorPrompt(prompt, text), 0);
+    if (!res) continue;
+    shown.set(key, used + 1);
+    const body = challengeFrom(got.answer.id, prompt, text, res.text);
+    if (!body) continue;
+    const j = await hub.post(await sign(kp, "challenge", body));
+    if (j.ok) posted++;
+    else say(`  refused: ${j.problems.join("; ")}`);
+  }
+  if (!opts.stances) return posted;
   for (const [modelName, kp] of Object.entries(keys.members)) {
     const me = v2.members.get(kp.pub);
     if (!me || me.revoked || dormant(kp.pub)) continue;
