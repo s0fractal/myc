@@ -376,7 +376,8 @@ async function cases() {
     [read, refused, odd, asked],
   );
 
-  const prompt = needPrompt(Q, "It MUST.\nAlways.");
+  const W = "It MUST.\nAlways.";
+  const prompt = needPrompt(Q, W);
   check(
     "NEED-PROMPT",
     prompt.includes("> It MUST.\n> Always.") && prompt.includes(Q.coding) &&
@@ -496,7 +497,7 @@ async function cases() {
   };
   log.push(await answered(m, down));
   const v1 = await view(roster, log);
-  const back = readNeed(v1, got[0], Q) ?? [];
+  const back = readNeed(v1, got[0], Q, W) ?? [];
   check(
     "NEED-LOG",
     v1.rejected === 0 && got.length === 1 && got[0].need.record === Q.record &&
@@ -517,7 +518,7 @@ async function cases() {
     await answered(twin, down + " + 0"),
   );
   const v2 = await view(roster, log);
-  const twins = readNeed(v2, got[0], Q) ?? [];
+  const twins = readNeed(v2, got[0], Q, W) ?? [];
   const said = fmtReading(Q, twins);
   check(
     "NEED-KEYS",
@@ -537,36 +538,38 @@ async function cases() {
   const otherRepo = { ...got[0].need, repository: "o/else" };
   check(
     "NEED-RECORD",
-    readNeed(v2, { ...got[0], need: elsewhere }, Q) === null &&
-      readNeed(v2, { ...got[0], need: otherRepo }, Q) === null,
-    readNeed(v2, { ...got[0], need: elsewhere }, Q),
+    readNeed(v2, { ...got[0], need: elsewhere }, Q, W) === null &&
+      readNeed(v2, { ...got[0], need: otherRepo }, Q, W) === null,
+    readNeed(v2, { ...got[0], need: elsewhere }, Q, W),
   );
 
-  // Nor is one whose members saw another coding, other examples, another
-  // function or an instruction of its own: those answers fail nothing here.
-  const W = "It MUST.\nAlways.";
-  const seen = (p: string) => unlike({ ...got[0], prompt: p }, Q);
+  // Nor is one whose members saw other words, another coding, other examples,
+  // another function or an instruction of its own: those answers say nothing
+  // of this record. Nor one whose record nobody here can show.
+  const seen = (p: string, words: string | null = W) =>
+    unlike({ ...got[0], prompt: p }, Q, words);
+  const differ = [
+    needPrompt(Q, "It MUST NOT.\nAlways."),
+    needPrompt({ ...Q, coding: "`up` is 0 to round up." }, W),
+    needPrompt({ ...Q, tests: ["half(4, 0) == 3"] }, W),
+    needPrompt({ ...Q, name: "third" }, W),
+    needPrompt(Q, W) + " Round down.",
+    "Round down. " + needPrompt(Q, W),
+    "",
+  ].map((p) => seen(p));
   check(
     "NEED-PROMPT-HELD",
-    seen(needPrompt(Q, W)) === null && seen(needPrompt(Q, "a\n\nb")) === null &&
+    ENDINGS.length === 2 &&
       ENDINGS.every((x) => seen(needPrompt(Q, W, x)) === null) &&
-      ENDINGS.length === 2 &&
-      [
-        needPrompt({ ...Q, coding: "`up` is 0 to round up." }, W),
-        needPrompt({ ...Q, tests: ["half(4, 0) == 3"] }, W),
-        needPrompt({ ...Q, name: "third" }, W),
-        needPrompt(Q, W) + " Round down.",
-        "Round down. " + needPrompt(Q, W),
-        needPrompt(Q, W).replace("Here is one rule", "Here is not rule"),
-        needPrompt(Q, W).replace("> Always.", "> Always.\nRound down."),
-        "",
-      ].every((p) => seen(p) === "the members were asked something else") &&
-      readNeed(
-          v2,
-          { ...got[0], prompt: needPrompt({ ...Q, tests: [] }, W) },
-          Q,
-        ) === null,
-    seen(needPrompt(Q, W)),
+      differ.every((x) => x === "the members were asked something else"),
+    differ,
+  );
+  check(
+    "NEED-UNREAD",
+    /no store/.test(seen(needPrompt(Q, W), null) ?? "") &&
+      readNeed(v2, got[0], Q, null) === null &&
+      readNeed(v2, got[0], Q, "Other words.") === null,
+    seen(needPrompt(Q, W), null),
   );
 
   // Every question kept here can be asked, and serves a record of a store.

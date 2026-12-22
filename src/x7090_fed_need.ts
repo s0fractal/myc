@@ -310,22 +310,21 @@ export function needs(v: View): NeedAsk[] {
 }
 
 /** Why the answers to an ask cannot be read by the question its digest names,
- * or null. The digest is the asker's word: what the members saw is the signed
- * prompt. The rule's words in it are not compared, for the record may lie in
- * a store this reader does not hold. */
-export function unlike(ask: NeedAsk, q: Question): string | null {
+ * or null. Digest and record are the asker's word: what the members saw is the
+ * signed prompt, so it must be the very one this question and the record's
+ * `words` make. `words` is null when no store read here holds the record. */
+export function unlike(
+  ask: NeedAsk,
+  q: Question,
+  words: string | null,
+): string | null {
   if (q.repository !== ask.need.repository || q.record !== ask.need.record) {
     return "that question names another record";
   }
-  const { prompt } = ask;
-  const alike = ENDINGS.some((ending) => {
-    const [head, tail] = needPrompt(q, "\0", ending).split("> \0");
-    return prompt.length > head.length + tail.length &&
-      prompt.startsWith(head) && prompt.endsWith(tail) &&
-      prompt.slice(head.length, -tail.length).split("\n")
-        .every((l) => l.startsWith("> "));
-  });
-  return alike ? null : "the members were asked something else";
+  if (words === null) return "no store read here holds the record's words";
+  return ENDINGS.some((x) => ask.prompt === needPrompt(q, words, x))
+    ? null
+    : "the members were asked something else";
 }
 
 /** One ask read back with the question its digest names, or null when the
@@ -335,8 +334,9 @@ export function readNeed(
   v: View,
   ask: NeedAsk,
   q: Question,
+  words: string | null,
 ): Reading[] | null {
-  if (unlike(ask, q)) return null;
+  if (unlike(ask, q, words)) return null;
   return readAnswers(
     q,
     (v.answers.get(ask.id) ?? []).map((x) => ({

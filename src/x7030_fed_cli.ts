@@ -47,6 +47,7 @@ import {
   draftProblem,
   fmtReading,
   named,
+  type NeedAsk,
   needPrompt,
   needs,
   publicStore,
@@ -418,17 +419,48 @@ export async function main(argv: string[]): Promise<void> {
         const t = Deno.readTextFileSync(`${dir}/${e.name}`);
         files.set(await sha256Hex(t), [e.name, JSON.parse(t)]);
       }
-      const rows = needs(v).map((n) => {
+      // A record's id is the hash of its bytes, so any store may hold it for
+      // us: the one of this folder first, then the public one our own question
+      // file names. An ask from the hub sends us nowhere.
+      const stores = new Map<string, string | null>();
+      const store = async (name: string, get: () => Promise<string>) => {
+        if (!stores.has(name)) stores.set(name, await get().catch(() => null));
+        return stores.get(name)!;
+      };
+      const wordsOf = async ({ repository, record }: Question) => {
+        const here = await store(
+          "",
+          () => Deno.readTextFile(".warrant/records.jsonl"),
+        );
+        const found = here && await named(here, record);
+        if (found) return found.words;
+        const there = await store(repository, () => publicStore(repository));
+        const it = there ? await named(there, record) : null;
+        return it?.words ?? null;
+      };
+      const read = async (n: NeedAsk) => {
         const [file, q] = files.get(n.need.question) ?? [null, null];
         // The prompt stays in the log; `unread` says why nothing was read.
         const { prompt: _, ...ask } = n;
+        const bad = q ? questionProblem(q) : `its question is not in ${dir}`;
+        if (!q || bad) {
+          return {
+            ...ask,
+            file,
+            unread: q ? `no question: ${bad}` : bad,
+            readings: null,
+          };
+        }
+        const words = await wordsOf(q);
         return {
           ...ask,
           file,
-          unread: q ? unlike(n, q) : "its question is not in " + dir,
-          readings: q ? readNeed(v, n, q) : null,
+          unread: unlike(n, q, words),
+          readings: readNeed(v, n, q, words),
         };
-      });
+      };
+      const rows = [];
+      for (const n of needs(v)) rows.push(await read(n));
       if (a.json) return console.log(JSON.stringify(rows, null, 2));
       for (const r of rows) {
         console.log(
