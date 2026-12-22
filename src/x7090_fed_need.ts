@@ -26,9 +26,8 @@ const NAME = /^[a-z][a-z0-9_]{0,30}$/;
 /** Inputs a question may be read at. */
 export const MAX_GRID = 4000;
 
-export interface Question {
-  repository: string;
-  record: string;
+/** A rule asked for as a program, whether or not a record holds its words. */
+export interface Shape {
   /** The function asked for, and what each input and result stands for. */
   name: string;
   params: string[];
@@ -42,10 +41,30 @@ export interface Question {
   expected: string;
 }
 
+/** A question from the words of a public record. */
+export interface Question extends Shape {
+  repository: string;
+  record: string;
+}
+
+/** A question from words no record holds yet: read before they are filed. */
+export interface Draft extends Shape {
+  words: string;
+}
+
 /** Why `q` is no question, or null. */
 export function questionProblem(q: Question): string | null {
   if (!REPOSITORY.test(q.repository ?? "")) return "repository is OWNER/NAME";
   if (!ID.test(q.record ?? "")) return "record is a full record id";
+  return shapeProblem(q);
+}
+
+/** Why `q` is no draft, or null. */
+export function draftProblem(q: Draft): string | null {
+  return q.words?.trim() ? shapeProblem(q) : "words is the rule's text";
+}
+
+function shapeProblem(q: Shape): string | null {
   if (!NAME.test(q.name ?? "")) return "name is a function's name";
   if (
     !Array.isArray(q.params) || !q.params.length ||
@@ -80,12 +99,12 @@ function tryCall(source: string, test: string): number | string {
 }
 
 /** What `source` gives at one input: a number, or why it gives none. */
-function at(q: Question, source: string, x: number[]): number | string {
+function at(q: Shape, source: string, x: number[]): number | string {
   return tryCall(source, `${q.name}(${x.join(", ")}) == 0`);
 }
 
 /** Every input of the grid, the last parameter turning fastest. */
-export function inputs(q: Question): number[][] {
+export function inputs(q: Shape): number[][] {
   return q.grid.reduce<number[][]>(
     (rows, g) => rows.flatMap((r) => g.map((v) => [...r, v])),
     [[]],
@@ -164,7 +183,7 @@ export async function publicStore(
 }
 
 /** The prompt: the record's words, the coding, the tests. Nothing else. */
-export function needPrompt(q: Question, words: string): string {
+export function needPrompt(q: Shape, words: string): string {
   return [
     "Here is one rule of a protocol, word for word:",
     "",
@@ -201,7 +220,7 @@ export interface Reading {
 
 /** Each member's first answer to the ask, run over the whole grid. */
 export function readAnswers(
-  q: Question,
+  q: Shape,
   answers: { id: string; member: string; text: string }[],
 ): Reading[] {
   const grid = inputs(q);
@@ -280,7 +299,7 @@ export function readNeed(
   );
 }
 
-export function fmtReading(q: Question, rs: Reading[]): string {
+export function fmtReading(q: Shape, rs: Reading[]): string {
   const size = inputs(q).length;
   return rs.map((r) => {
     const f = r.first;

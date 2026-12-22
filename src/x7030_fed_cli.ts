@@ -43,6 +43,8 @@ import {
   testClaims,
 } from "./x7040_fed_replayer.ts";
 import {
+  type Draft,
+  draftProblem,
   fmtReading,
   named,
   needPrompt,
@@ -50,6 +52,7 @@ import {
   publicStore,
   type Question,
   questionProblem,
+  readAnswers,
   readNeed,
 } from "./x7090_fed_need.ts";
 import { exportRoundToWarrant, mirrorSync } from "./x7040_fed_warrant.ts";
@@ -72,6 +75,10 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   fed needs [--dir DIR] [--json]
                                 those asks, each beside its record: which
                                 answers part from the reference, and where
+  fed draft FILE... --out FILE [--read]
+                                the same for words no record holds yet: this
+                                node's models answer here, nothing is posted;
+                                --read reads the kept answers again
   fed node [--once] [--stances] [--interval S]
                                 answer asks addressed to local members
   fed show ASK_ID               ask, answers, stances, challenges side by side
@@ -182,6 +189,7 @@ export async function main(argv: string[]): Promise<void> {
       "both",
       "dry-run",
       "no-node",
+      "read",
       "run",
     ],
   });
@@ -350,6 +358,49 @@ export async function main(argv: string[]): Promise<void> {
       const j = await hub().post(env);
       if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
       console.log(j.id);
+      return;
+    }
+    case "draft": {
+      const out = a.out ?? die("draft needs --out FILE for the answers");
+      const qs = rest.map((f): [string, string, Draft] => {
+        const text = Deno.readTextFileSync(f);
+        const q = JSON.parse(text) as Draft;
+        const bad = draftProblem(q);
+        if (bad) die(`${f}: no question: ${bad}`);
+        return [f.split("/").at(-1)!, text, q];
+      });
+      if (!qs.length) die("draft which FILE?");
+      type Kept = { question: string; model: string; text: string };
+      let kept: Kept[] = [];
+      try {
+        kept = JSON.parse(Deno.readTextFileSync(out));
+      } catch (err) {
+        if (!(err instanceof Deno.errors.NotFound)) throw err;
+      }
+      const ids = await Promise.all(qs.map(([, text]) => sha256Hex(text)));
+      if (!a.read) {
+        const mine = loadKeys()?.members;
+        const models = (await localModels()).map((m) => m.name)
+          .filter((m) => !mine || mine[m]);
+        // One model at a time: loading it is the dear part.
+        for (const model of models) {
+          for (const [i, [file, , q]] of qs.entries()) {
+            const question = ids[i];
+            if (
+              kept.some((x) => x.question === question && x.model === model)
+            ) continue;
+            console.error(`${file} by ${model}`);
+            const { text } = await chat(model, needPrompt(q, q.words), 42);
+            kept.push({ question, model, text });
+            Deno.writeTextFileSync(out, JSON.stringify(kept, null, 1) + "\n");
+          }
+        }
+      }
+      for (const [i, [file, , q]] of qs.entries()) {
+        const answers = kept.filter((x) => x.question === ids[i])
+          .map((x) => ({ id: x.model, member: x.model, text: x.text }));
+        console.log(`# ${file}\n${fmtReading(q, readAnswers(q, answers))}\n`);
+      }
       return;
     }
     case "needs": {
