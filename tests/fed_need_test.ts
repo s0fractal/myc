@@ -264,7 +264,10 @@ async function cases() {
     new URL("../.warrant/records.jsonl", import.meta.url),
   );
   const bad: unknown[] = [];
+  let files = 0;
   for (const e of Deno.readDirSync(dir)) {
+    if (!e.name.endsWith(".json")) continue;
+    files++;
     const q = JSON.parse(Deno.readTextFileSync(new URL(e.name, dir)));
     const why = questionProblem(q);
     if (why) bad.push([e.name, why]);
@@ -272,7 +275,7 @@ async function cases() {
       bad.push([e.name, "no such record"]);
     }
   }
-  check("NEED-FILES", bad.length === 0, bad);
+  check("NEED-FILES", bad.length === 0 && files >= 10, [files, bad]);
 }
 
 Deno.test("questions from need (MYC-14)", async () => {
