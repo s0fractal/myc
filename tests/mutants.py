@@ -285,6 +285,9 @@ MUTANTS = [
     ("ND25", NEED, "ask.prompt === needPrompt(q, words)", "ask.prompt.startsWith(needPrompt(q, words))", NEED_T, ["NEED-PROMPT-HELD"]),
     ("ND26", NEED, """if (words === null) return "no store read here holds the record's words";""", "if (words === null) return null;", NEED_T, ["NEED-UNREAD"]),
     ("ND27", NEED, "if (unlike(ask, q, words)) return null;", "", NEED_T, ["NEED-RECORD", "NEED-UNREAD"]),
+    ("ND33", NEED, "{ fatal: true, ignoreBOM: true }", "{ ignoreBOM: true }", NEED_T, ["NEED-DIGEST"]),
+    ("ND34", NEED, "{ fatal: true, ignoreBOM: true }", "{ fatal: true }", NEED_T, ["NEED-DIGEST"]),
+    ("ND35", NEED, "return { digest, q: why ? null : q, why };", "return { digest, q, why };", NEED_T, ["NEED-DIGEST"]),
     ("ND17", NEED, 'programOf(a.text.replace(/\\n```\\s*$/, ""))', 'null', NEED_T, ["NEED-STRAY-FENCE"]),
 ]
 
