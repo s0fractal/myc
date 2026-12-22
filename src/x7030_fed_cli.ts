@@ -75,7 +75,7 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   fed needs [--dir DIR] [--json]
                                 those asks, each beside its record: which
                                 answers part from the reference, and where
-  fed draft FILE... --out FILE [--read]
+  fed draft FILE... --out FILE [--read] [--models A,B]
                                 the same for words no record holds yet: this
                                 node's models answer here, nothing is posted;
                                 --read reads the kept answers again
@@ -166,6 +166,7 @@ export async function main(argv: string[]): Promise<void> {
       "port",
       "interval",
       "out",
+      "models",
       "ask",
       "actor",
       "roster",
@@ -379,9 +380,13 @@ export async function main(argv: string[]): Promise<void> {
       }
       const ids = await Promise.all(qs.map(([, text]) => sha256Hex(text)));
       if (!a.read) {
+        // Named models need no key here: nothing they write is posted.
+        const named = a.models?.split(",").filter(Boolean);
         const mine = loadKeys()?.members;
-        const models = (await localModels()).map((m) => m.name)
-          .filter((m) => !mine || mine[m]);
+        const here = (await localModels()).map((m) => m.name);
+        const lost = named?.find((m) => !here.includes(m));
+        if (lost) die(`no local model ${lost}`);
+        const models = named ?? here.filter((m) => !mine || mine[m]);
         // One model at a time: loading it is the dear part.
         for (const model of models) {
           for (const [i, [file, , q]] of qs.entries()) {
