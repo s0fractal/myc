@@ -15,7 +15,11 @@ const HUB = "src/x7010_fed_hub.ts";
 Deno.test("front page: only what cannot change it is deployed without the owner", async () => {
   const root = await Deno.makeTempDir();
   const run = async (cmd: string, ...args: string[]) => {
-    const r = await new Deno.Command(cmd, { args, cwd: root }).output();
+    const r = await new Deno.Command(cmd, {
+      args,
+      cwd: root,
+      env: { LD_LIBRARY_PATH: "/none" }, // as a runner with setup-python has it
+    }).output();
     return { code: r.code, err: new TextDecoder().decode(r.stderr) };
   };
   const git = async (...args: string[]) => {
@@ -80,10 +84,12 @@ Deno.test("front page: only what cannot change it is deployed without the owner"
         "--quiet",
         "--allow-read",
         "--allow-write",
+        "--allow-env=PATH,HOME",
         "--allow-run=git,tar,deno",
         ".github/front-page.ts",
       );
       await git("reset", "-q", "--hard", "HEAD^");
+      if (r.code !== 0 && r.code !== 3) throw new Error(r.err);
       return r.code;
     };
     const page = 'return response(HTML, "text/html; charset=utf-8");';

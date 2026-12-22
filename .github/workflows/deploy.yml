@@ -77,7 +77,8 @@ jobs:
           [[ "$at" =~ ^[0-9a-f]{40}$ ]]
           git fetch -q --no-tags --depth 1 origin "$at"
           why=0
-          deno run --quiet --no-config --allow-read --allow-write --allow-run=git,tar,deno .github/front-page.ts \
+          deno run --quiet --no-config --allow-read --allow-write --allow-env=PATH,HOME \
+            --allow-run=git,tar,deno .github/front-page.ts \
             >> "$GITHUB_STEP_SUMMARY" || why=$?
           if [ "$why" = 3 ]; then
             {

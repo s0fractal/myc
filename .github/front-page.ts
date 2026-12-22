@@ -2,7 +2,7 @@
 // asks before it deploys (MYC-15): exit 0, it is; exit 3, the owner deploys this
 // one by hand, and the lines printed say why; anything else is a failure.
 //
-//   deno run --allow-read --allow-write --allow-run=git,tar,deno .github/front-page.ts
+//   deno run --allow-read --allow-write --allow-env=PATH,HOME --allow-run=git,tar,deno .github/front-page.ts
 //
 // .github/front-page.at (an owner path) names the commit whose front page the
 // owner approved. Two questions, both against that commit:
@@ -42,7 +42,10 @@ for (const path of ["/", "/styles.css", "/app.js"]) {
 }`;
 
 async function run(cmd: string, args: string[]): Promise<string> {
-  const r = await new Deno.Command(cmd, { args }).output();
+  // Nothing of the caller's environment but these: Deno starts no process under
+  // a loader variable such as LD_LIBRARY_PATH, which a runner's Python sets.
+  const env = { PATH: Deno.env.get("PATH")!, HOME: Deno.env.get("HOME")! };
+  const r = await new Deno.Command(cmd, { args, env, clearEnv: true }).output();
   if (!r.success) {
     throw new Error(`${cmd} ${args[0]}: ${new TextDecoder().decode(r.stderr)}`);
   }
