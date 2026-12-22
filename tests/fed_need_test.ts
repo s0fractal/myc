@@ -320,6 +320,15 @@ async function cases() {
       ),
     },
   ]);
+  const stray = readAnswers(Q, [
+    { id: "1", member: "m", text: fence(Q.reference.trim()) + "\n```" },
+    { id: "2", member: "n", text: fence("x") + "\n" + fence("y") },
+  ]);
+  check(
+    "NEED-STRAY-FENCE",
+    stray[0].state === "same" && stray[1].state === "none",
+    stray,
+  );
   const by = Object.fromEntries(rs.map((r) => [r.member, r]));
   check(
     "NEED-STATES",

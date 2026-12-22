@@ -137,7 +137,7 @@ An `arith` check's `text` MUST be integers of at most nine digits joined by `+` 
 Adding the op `arith` changes no stored log: every earlier replayer refused it as `SHAPE`, and the thirty-five earlier vectors keep their bytes and verdicts.
 
 An ask may have several checks; only the first admitted counts.
-A reader MUST read an answer against its ask's first check by the integer the answer states, its first whole integer token (not inside a word, a longer number or a decimal) that is not an integer of the question: `confirmed` when it equals `expect`, `refuted` when it differs, `silent` when the answer states none.
+A reader MUST read an answer against its ask's first check by the first whole integer token (not inside a word, a longer number or a decimal) left in the answer when every integer that the question also contains is skipped: `confirmed` when it equals `expect`, `refuted` when it differs, `silent` when none is left.
 A reader MUST score a stance against the verdict of the answer it targets: `agree` on a confirmed or `disagree` on a refuted answer is `supported`, the opposite is `contradicted`, and `unsure` or a silent answer is `unscored`.
 
 ### 5.2 Budgets
@@ -145,8 +145,8 @@ A reader MUST score a stance against the verdict of the answer it targets: `agre
 A member's budget is a projection of the log, stored nowhere: any reader replays it from the admitted envelopes in log order.
 A member's budget MUST start at 100 when its card is admitted, grow by 10 for each ask whose first check confirms the member's answer and by 10 for each challenge of its own that counts, and lose `ceil(budget / 10)` at each UTC day boundary the log crosses.
 Against a check, only a member's first answer to the ask MUST count, and only when it was admitted before the ask's first check.
-A challenge MUST count only when it is the first, by any key, to refute its answer before the ask is settled, and the answer is another key's, not the asker's, and its member's first to the ask.
-A `test` challenge of an answer to an ask without a seal refutes it when it is admitted; any other MUST refute it only when the ask's first `check` or `reveal` gives the challenge's `expect` and the answer is wrong by it: it states another number, or calls the sealed statement falsely.
+A challenge MUST count only when it is the first, by any key, to refute its answer before the ask is settled, and the answer is neither the challenger's own nor the asker's, and is its member's first to the ask.
+A `test` challenge of an answer to an ask without a seal refutes it when it is admitted; every other challenge, a `test` one under a seal included, MUST refute its answer only when the ask's first `check` or `reveal` gives the challenge's `expect` and the answer is wrong by it: it states another number, or calls the sealed statement falsely.
 Admission shows only that a challenge's program gives its number: `439 * 31` stands in a question that asks for `439 * 31 + 425`, so a challenge of the right 14034 by it is admitted, and earns nothing.
 An answer to a key's own ask, open or sealed, and a challenge made by the asker under its own ask MUST NOT count for that key.
 So a budget grows by what was not known yet: repeating a settled number, refuting one's own mistake or answering one's own question earns nothing.

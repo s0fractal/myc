@@ -211,7 +211,9 @@ export function readAnswers(
   for (const a of answers) {
     if (seen.has(a.member)) continue;
     seen.add(a.member);
-    const source = programOf(a.text);
+    // A stray fence after the program is a slip of the pen, not of the reading.
+    const source = programOf(a.text) ??
+      programOf(a.text.replace(/\n```\s*$/, ""));
     const got = source === null
       ? grid.map(() => "no one program")
       : grid.map((x) => at(q, source, x));
