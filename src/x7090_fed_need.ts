@@ -111,6 +111,25 @@ export function inputs(q: Shape): number[][] {
   );
 }
 
+/** A question's file: the SHA-256 of its bytes, which an ask signs, with the
+ * question they hold, or why they hold none. Bytes that are no UTF-8 are
+ * refused, not mended: mended text has another digest than the file. */
+export async function readQuestion(
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<{ digest: string; q: Question | null; why: string | null }> {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const digest = Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
+      .decode(bytes);
+    const q = JSON.parse(text) as Question;
+    const why = questionProblem(q);
+    return { digest, q: why ? null : q, why };
+  } catch (err) {
+    return { digest, q: null, why: (err as Error).message };
+  }
+}
+
 // ---- the record a question serves ----------------------------------------
 
 export interface Named {

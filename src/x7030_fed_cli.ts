@@ -52,9 +52,9 @@ import {
   needs,
   publicStore,
   type Question,
-  questionProblem,
   readAnswers,
   readNeed,
+  readQuestion,
   unlike,
 } from "./x7090_fed_need.ts";
 import { exportRoundToWarrant, mirrorSync } from "./x7040_fed_warrant.ts";
@@ -339,10 +339,10 @@ export async function main(argv: string[]): Promise<void> {
     }
     case "need": {
       const k = loadKeys() ?? die("no keys: run `fed init` first");
-      const file = await Deno.readTextFile(rest[0] ?? die("need which FILE?"));
-      const q = JSON.parse(file) as Question;
-      const bad = questionProblem(q);
-      if (bad) die(`no question: ${bad}`);
+      const { digest, q, why } = await readQuestion(
+        await Deno.readFile(rest[0] ?? die("need which FILE?")),
+      );
+      if (!q) die(`no question: ${why}`);
       const rec = await named(await publicStore(q.repository), q.record) ??
         die(`${q.repository} holds no record ${q.record}`);
       if (!rec.open) die(`the record is not open: ${rec.why}`);
@@ -353,7 +353,7 @@ export async function main(argv: string[]): Promise<void> {
         need: {
           repository: q.repository,
           record: q.record,
-          question: await sha256Hex(file),
+          question: digest,
           ...(a.by ? { by: a.by } : {}),
         },
       });
@@ -413,11 +413,11 @@ export async function main(argv: string[]): Promise<void> {
     case "needs": {
       const v = await view(roster, await hub().log());
       const dir = a.dir ?? "protocols/fed/needs";
-      const files = new Map<string, [string, Question]>();
+      const files = new Map<string, [string, Question | null, string | null]>();
       for (const e of Deno.readDirSync(dir)) {
         if (!e.name.endsWith(".json")) continue;
-        const t = Deno.readTextFileSync(`${dir}/${e.name}`);
-        files.set(await sha256Hex(t), [e.name, JSON.parse(t)]);
+        const f = await readQuestion(Deno.readFileSync(`${dir}/${e.name}`));
+        files.set(f.digest, [e.name, f.q, f.why]);
       }
       // A record's id is the hash of its bytes, so any store may hold it for
       // us: the one of this folder first, then the public one our own question
@@ -439,15 +439,17 @@ export async function main(argv: string[]): Promise<void> {
         return it?.words ?? null;
       };
       const read = async (n: NeedAsk) => {
-        const [file, q] = files.get(n.need.question) ?? [null, null];
+        const [file, q, why] = files.get(n.need.question) ??
+          [null, null, null];
         // The prompt stays in the log; `unread` says why nothing was read.
         const { prompt: _, ...ask } = n;
-        const bad = q ? questionProblem(q) : `its question is not in ${dir}`;
-        if (!q || bad) {
+        if (!q) {
           return {
             ...ask,
             file,
-            unread: q ? `no question: ${bad}` : bad,
+            unread: file
+              ? `no question: ${why}`
+              : `its question is not in ${dir}`,
             readings: null,
           };
         }
@@ -472,7 +474,7 @@ export async function main(argv: string[]): Promise<void> {
         );
         if (r.readings) {
           console.log(
-            fmtReading(files.get(r.need.question)![1], r.readings) ||
+            fmtReading(files.get(r.need.question)![1]!, r.readings) ||
               "  no answers yet",
           );
         }

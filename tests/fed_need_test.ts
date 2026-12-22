@@ -31,6 +31,7 @@ import {
   questionProblem,
   readAnswers,
   readNeed,
+  readQuestion,
   unlike,
 } from "../src/x7090_fed_need.ts";
 import { main } from "../src/x7030_fed_cli.ts";
@@ -570,6 +571,32 @@ async function cases() {
       readNeed(v2, got[0], Q, null) === null &&
       readNeed(v2, got[0], Q, "Other words.") === null,
     seen(needPrompt(Q, W), null),
+  );
+
+  // The digest is the file's own. What is no UTF-8, or no question, is named.
+  const bytes = (t: string) => new TextEncoder().encode(t);
+  const utf8 = bytes(JSON.stringify({ ...Q, expected: "r\u00e9sum\u00e9" }));
+  const latin = Uint8Array.from(
+    JSON.stringify({ ...Q, expected: "r\u00e9sum\u00e9" }),
+    (c) => c.charCodeAt(0),
+  );
+  const ofFile = await Promise.all(
+    [
+      utf8,
+      latin,
+      new Uint8Array([0xef, 0xbb, 0xbf, ...utf8]),
+      bytes("{"),
+      bytes("null"),
+      bytes('{"x":1}'),
+    ].map(readQuestion),
+  );
+  check(
+    "NEED-DIGEST",
+    ofFile[0].q?.name === "half" && ofFile[0].why === null &&
+      ofFile[0].digest === await sha256Hex(new TextDecoder().decode(utf8)) &&
+      ofFile.slice(1).every((f) => f.q === null && !!f.why) &&
+      new Set(ofFile.map((f) => f.digest)).size === 6,
+    ofFile.map((f) => [f.digest.slice(0, 8), f.why]),
   );
 
   // Every question kept here can be asked, and serves a record of a store.
