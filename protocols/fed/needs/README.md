@@ -19,4 +19,5 @@ deno task fed node --once --hub https://myc.md
 deno task fed needs --hub https://myc.md
 ```
 
-The reference is what one author holds the words to mean, not the truth. A program is held to the language of SPEC §5.4.
+The reference is what one author holds the words to mean, not the truth. For nine of the first ten, `tests/fed_need_test.ts` (NEED-HELD)
+also holds it to what the code does, on every input where the code has the case; `06-run-limits.json` is not held so. A program is held to the language of SPEC §5.4.

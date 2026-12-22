@@ -12,7 +12,15 @@ import {
 import type { Roster } from "../src/x7010_fed_hub.ts";
 import { view } from "../src/x7020_fed_node.ts";
 import {
+  answerVerdict,
+  reproduceCheck,
+  stanceScore,
+} from "../src/x7050_fed_check.ts";
+import { budgets } from "../src/x7060_fed_budget.ts";
+import { checkObjectShape, runTest } from "../src/x7040_fed_replayer.ts";
+import {
   fmtReading,
+  inputs,
   named,
   needPrompt,
   needs,
@@ -59,6 +67,148 @@ async function store(...recs: Record<string, unknown>[]) {
     lines.push(JSON.stringify({ record: rec }));
   }
   return { ids, text: lines.join("\n") + "\n" };
+}
+
+/** What the code of the federation gives where a question's reference speaks of
+ * it: undefined where the code has no such case by itself. Logs here are not
+ * signed: `budgets` reads envelopes already admitted. */
+function byCode(): Record<string, (...x: number[]) => number | undefined> {
+  type Env = Parameters<typeof budgets>[0][number];
+  const log = (at = "2026-01-01T00:00:00Z") => {
+    const adm: Env[] = [];
+    const put = (type: string, from: string, body: Record<string, unknown>) => {
+      const id = `${type}${adm.length}`;
+      adm.push(
+        { id, env: { v: "myc.fed/0", type, from, at, body, sig: "" } } as Env,
+      );
+      return id;
+    };
+    const card = (member: string) =>
+      put("card", "op", { member, name: member });
+    const ask = (from: string, more = {}) =>
+      put("ask", from, { prompt: "How many?", to: [], seed: 1, ...more });
+    const say = (from: string, a: string, text: string) =>
+      put("answer", from, { ask: a, text });
+    const check = (a: string, expect: number) =>
+      put("check", "op", { ask: a, expect, check: { op: "count" } });
+    const refute = (
+      from: string,
+      target: string,
+      expect: number,
+      op = "arith",
+    ) => put("challenge", from, { target, expect, check: { op } });
+    return { adm, put, card, ask, say, check, refute };
+  };
+  const day = (n: number) =>
+    new Date(Date.parse("2026-01-01T00:00:00Z") + n * 86400_000).toISOString()
+      .slice(0, 10);
+  // Budgets a member can stand at, by the number of days it did nothing.
+  const idle = new Map<number, number>();
+  {
+    const l = log();
+    l.card("m");
+    for (let d = 0; d < 60; d++) {
+      idle.set(budgets(l.adm, day(d)).members.m.budget, d);
+    }
+  }
+  const sealed = "e".repeat(64);
+  return {
+    "01-budget.json": (counted, days) => {
+      const l = log();
+      l.card("m");
+      for (let k = 0; k < counted; k++) {
+        const a = l.ask("op");
+        l.say("m", a, "7");
+        l.check(a, 7);
+      }
+      return budgets(l.adm, day(days)).members.m.budget;
+    },
+    "02-sealed.json": (budget, called, right) => {
+      const d = idle.get(budget);
+      if (d === undefined) return undefined;
+      const l = log();
+      l.card("m");
+      const later = log(`${day(d)}T00:00:00Z`);
+      const a = later.ask("op", { sealed });
+      later.say("m", a, called ? "RIGHT" : "WRONG");
+      later.put("reveal", "op", { ask: a, claimed: 5, expect: right ? 5 : 6 });
+      return budgets([...l.adm, ...later.adm]).members.m.budget;
+    },
+    "03-stance.json": (stance, verdict) =>
+      ["unscored", "supported", "contradicted"].indexOf(
+        stanceScore(
+          ["unsure", "agree", "disagree"][stance],
+          (["silent", "confirmed", "refuted"] as const)[verdict],
+        ),
+      ),
+    "04-first-answer.json": (nth, answer, check) => {
+      const l = log();
+      l.card("m");
+      const a = l.ask("op");
+      for (let k = 1; k < nth; k++) l.say("m", a, "3");
+      if (check < answer) l.check(a, 7);
+      l.say("m", a, "7");
+      if (check > answer) l.check(a, 7);
+      return budgets(l.adm).members.m.confirmed;
+    },
+    "05-challenge-counts.json": (rank, at, settled, whose, nth) => {
+      const l = log();
+      const author = ["w", "c", "asker"][whose];
+      for (const m of ["w", "c", "asker"]) l.card(m);
+      const a = l.ask("asker");
+      for (let k = 1; k < nth; k++) l.say(author, a, "3");
+      const x = l.say(author, a, "6");
+      for (let k = 1; k < rank; k++) l.refute(`other${k}`, x, 7);
+      if (settled < at) l.check(a, 7);
+      l.refute("c", x, 7);
+      if (settled > at) l.check(a, 7);
+      return budgets(l.adm).members.c.challenges;
+    },
+    "07-arith.json": (a, b, c) => {
+      const check = { op: "arith", text: `${a} + ${b} * ${c}` };
+      if (checkObjectShape(check, "check").length) return -1;
+      const v = Number(BigInt(a) + BigInt(b) * BigInt(c));
+      return reproduceCheck({ check, expect: v }, check.text).problem ? -1 : v;
+    },
+    "08-reading.json": (one, two, asked, gives) =>
+      ["silent", "confirmed", "refuted"].indexOf(
+        answerVerdict(
+          [one, two].filter((n) => n !== -1).join(" and then "),
+          gives,
+          `Not ${asked}, but?`,
+        ),
+      ),
+    "09-refuted-when.json": (test, seal, gives, expect, wrong) => {
+      const l = log();
+      for (const m of ["w", "c"]) l.card(m);
+      const a = l.ask("op", seal ? { sealed } : {});
+      const x = l.say("w", a, seal ? "RIGHT" : String(wrong ? 1 : gives));
+      l.refute("c", x, expect, test ? "test" : "arith");
+      if (budgets(l.adm).members.c.challenges) return 1;
+      if (gives === -1) return 0;
+      if (seal) {
+        const claimed = wrong ? gives + 1 : gives;
+        l.put("reveal", "op", { ask: a, claimed, expect: gives });
+      } else l.check(a, gives);
+      return 2 * budgets(l.adm).members.c.challenges;
+    },
+    // Where the asker's own answer is challenged, or one's own, another rule
+    // (SPEC §5.2) decides too: this one is read where it stands alone.
+    "10-own-ask.json": (asker, answerer, challenger) => {
+      if (challenger === answerer || answerer === asker) return undefined;
+      const paid = (text: string) => {
+        const l = log();
+        for (const m of ["1", "2", "3"]) l.card(m);
+        const a = l.ask(String(asker));
+        const x = l.say(String(answerer), a, text);
+        l.refute(String(challenger), x, 7);
+        l.check(a, 7);
+        return budgets(l.adm).members;
+      };
+      return paid("7")[answerer].confirmed +
+        2 * paid("6")[challenger].challenges;
+    },
+  };
 }
 
 async function cases() {
@@ -276,6 +426,26 @@ async function cases() {
     }
   }
   check("NEED-FILES", bad.length === 0 && files >= 10, [files, bad]);
+
+  // The references hold what the code does, wherever it has the case.
+  const apart: unknown[] = [];
+  const read_: Record<string, number> = {};
+  for (const [name, code] of Object.entries(byCode())) {
+    const q: Question = JSON.parse(Deno.readTextFileSync(new URL(name, dir)));
+    for (const x of inputs(q)) {
+      const got = code(...x);
+      if (got === undefined) continue;
+      read_[name] = (read_[name] ?? 0) + 1;
+      const ref = runTest(q.reference, `${q.name}(${x.join(", ")}) == 0`);
+      if (got !== ref) apart.push([name, x, got, ref]);
+    }
+  }
+  console.log("inputs held to the code:", JSON.stringify(read_));
+  check(
+    "NEED-HELD",
+    apart.length === 0 && Object.keys(read_).length === 9,
+    [apart.length, apart.slice(0, 5)],
+  );
 }
 
 Deno.test("questions from need (MYC-14)", async () => {
