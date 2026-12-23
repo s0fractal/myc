@@ -158,6 +158,14 @@ A revoked member MUST have no budget.
 A member whose budget is 0 is dormant, and a node MUST NOT ask a dormant member to answer or to take a stance.
 An implementation MUST reproduce the budgets of `tests/vectors/fed0.json` (`budget` and `budget_sealed`, each as of its day) byte for byte from that log.
 
+#### 5.2.2 Behavioral diversity
+
+Behavioral diversity is a read-only projection over the admitted log (`src/x7085_fed_diversity.ts`) measuring how independently members behave on settled checks and revealed sealed asks rather than trusting declared operator or model names.
+
+The `diversity` projection MUST compute pairwise behavioral agreement deterministically from settled open checks and revealed sealed asks over non-revoked members only, collapsing pairs whose agreement meets or exceeds `threshold` into one cluster regardless of declared operator or model names.
+
+The `diversity` projection MUST refuse invalid `threshold` or `minShared` parameters and ignore a non-member challenge's timestamp when choosing default `as_of`.
+
 ### 5.3 Sealed asks
 
 A sealed ask puts a statement to the members and asks whether it is right or wrong.

@@ -6,6 +6,7 @@
 import { parseArgs } from "jsr:@std/cli@1.0.17/parse-args";
 import {
   canonical,
+  type Envelope,
   generateKeyPair,
   type Json,
   keyPairFromSeed,
@@ -20,6 +21,12 @@ import {
   stanceScore,
 } from "./x7050_fed_check.ts";
 import { budgets } from "./x7060_fed_budget.ts";
+import {
+  diversity,
+  DIVERSITY_MIN_SHARED,
+  DIVERSITY_THRESHOLD_BPS,
+  type DiversityOptions,
+} from "./x7085_fed_diversity.ts";
 import { catches, outcomeOf, type Sealed } from "./x7055_fed_seal.ts";
 import {
   chat,
@@ -98,6 +105,9 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 statements caught, right ones called wrong
   fed budget [--as-of YYYY-MM-DD] [--json]
                                 every member's budget, replayed from the log
+  fed diversity [--as-of YYYY-MM-DD] [--threshold-bps ${DIVERSITY_THRESHOLD_BPS}] [--min-shared ${DIVERSITY_MIN_SHARED}] [--json]
+                                behavioral independence across non-revoked members
+                                (clusters correlated pairs regardless of labels)
   fed verify                    replay the hub log under the roster rule
   fed replay ANSWER_ID          rerun the model locally, compare text hash
   fed serve [--port 8790]       serve the local hub over HTTP (127.0.0.1)
@@ -146,6 +156,14 @@ function resolveId(ids: Iterable<string>, prefix: string): string {
   return m[0];
 }
 
+/** Canonical JSON output of `fed diversity --json`. */
+export function diversityJson(
+  admitted: { id: string; env: Envelope }[],
+  opts: DiversityOptions = {},
+): string {
+  return canonical(diversity(admitted, opts) as unknown as Json);
+}
+
 export function positionals(argv: string[]): string[] {
   return parseArgs(argv, { string: ["_"] })._.map(String);
 }
@@ -175,6 +193,8 @@ export async function main(argv: string[]): Promise<void> {
       "day",
       "by",
       "dir",
+      "threshold-bps",
+      "min-shared",
     ],
     boolean: [
       "once",
@@ -546,6 +566,45 @@ export async function main(argv: string[]): Promise<void> {
             `confirmed ${m.confirmed}  challenges ${m.challenges}  ${m.name}  ${
               pub.slice(0, 12)
             }`,
+        );
+      }
+      return;
+    }
+    case "diversity": {
+      const thresholdBps = a["threshold-bps"] !== undefined
+        ? Number(a["threshold-bps"])
+        : DIVERSITY_THRESHOLD_BPS;
+      const minShared = a["min-shared"] !== undefined
+        ? Number(a["min-shared"])
+        : DIVERSITY_MIN_SHARED;
+      const v = await view(roster, await hub().log());
+      let rep;
+      try {
+        rep = diversity(v.admitted, {
+          asOf: a["as-of"],
+          thresholdBps,
+          minShared,
+        });
+      } catch (err) {
+        die((err as Error).message);
+      }
+      const bytes = canonical(rep as unknown as Json);
+      if (a.json) return console.log(bytes);
+      console.log(
+        `# diversity as of ${rep.as_of} (threshold_bps ${rep.threshold_bps}, min_shared ${rep.min_shared})  sha256 ${await sha256Hex(
+          bytes,
+        )}`,
+      );
+      console.log(
+        `raw_members ${rep.raw_members}  raw_operators ${rep.raw_operators}  ` +
+          `effective_families ${rep.effective_families}  ratio_bps ${rep.effective_ratio_bps}  ` +
+          `settled_asks ${rep.settled_asks}  monoculture_pairs ${rep.monoculture_pairs.length}`,
+      );
+      for (const c of rep.clusters) {
+        console.log(
+          `cluster size=${c.size}  models=${c.models.join(",")}  operators=${
+            c.operators.map((op) => memberName(v, op, roster)).join(",")
+          }`,
         );
       }
       return;

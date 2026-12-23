@@ -29,7 +29,26 @@ WEB = "sites/myc.md/worker.ts"
 # (id, file, find, replace, test, cases)
 NEED = "src/x7090_fed_need.ts"
 NEED_T = "tests/fed_need_test.ts"
+DIV = "src/x7085_fed_diversity.ts"
+DIV_T = "tests/fed_diversity_test.ts"
 MUTANTS = [
+    # behavioral diversity (MYC-17)
+    ("DM01", DIV, '    if (env.type === "challenge" && !known.has(env.from)) continue;',
+     "    if (false) continue;", DIV_T, ["DIV-BOUNDS-CLOCK"]),
+    ("DM02", DIV, "    thresholdBps > 10000",
+     "    false", DIV_T, ["DIV-BOUNDS-CLOCK"]),
+    ("DM03", DIV, "  if (!Number.isSafeInteger(minShared) || minShared < 1) {",
+     "  if (false) {", DIV_T, ["DIV-BOUNDS-CLOCK"]),
+    ("DM04", DIV, "      if (shared < minShared) continue;",
+     "      if (false) continue;", DIV_T, ["DIV-BOUNDS-CLOCK"]),
+    ("DM05", DIV, "      const correlated = agree * 10000 >= thresholdBps * shared;",
+     "      const correlated = false;", DIV_T, ["DIV-CLONE-COLLAPSE"]),
+    ("DM06", DIV, "        if (ra !== rb) parent.set(rb, ra);",
+     "        void ra; void rb;", DIV_T, ["DIV-CLONE-COLLAPSE"]),
+    ("DM07", DIV, "        if (!revoked.has(pub)) {",
+     "        if (!members.has(pub) && !revoked.has(pub)) {", DIV_T, ["DIV-REVOKED-RECARD"]),
+    ("DM08", DIV, "        members.delete(pub);",
+     "        void pub;", DIV_T, ["DIV-REVOKED-RECARD"]),
     # traces (deno task trace)
     ("TM01", 'src/x7080_fed_trace.ts', 'return a.startsWith(b) || b.startsWith(a);', 'return a.startsWith(b);',
      'tests/fed_trace_test.ts', ['TRACE-MEETS']),
