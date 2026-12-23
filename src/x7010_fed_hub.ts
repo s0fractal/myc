@@ -312,6 +312,8 @@ export interface Backend {
   ): Promise<string | null>;
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
+  /** The last key of the log, where the store can tell it without a delay. */
+  newest?(): string | null;
   list(
     prefix: string,
     cursor: string | undefined,
@@ -328,6 +330,13 @@ export class MemoryBackend implements Backend {
   put(k: string, v: string) {
     this.map.set(k, v);
     return Promise.resolve();
+  }
+  newest() {
+    let last: string | null = null;
+    for (const k of this.map.keys()) {
+      if (k.startsWith(LOG) && (last === null || k > last)) last = k;
+    }
+    return last;
   }
   async takeChallenge(from: string, day: string, look = false) {
     // No await between the read and the write, which `put` does first thing.
@@ -354,22 +363,36 @@ export class MemoryBackend implements Backend {
 const LOG = "fed:log:";
 const QUOTA = "fed:quota:challenge";
 
-function backendLookup(be: Backend): Lookup {
+/** The past as `be` holds it; `saw` takes the log key of all it showed. */
+function backendLookup(be: Backend, saw: string[] = []): Lookup {
+  const keyOf = async (id: string) => {
+    const key = await be.get(`fed:id:${id}`);
+    if (key) saw.push(key);
+    return key;
+  };
   return {
-    has: async (id) => (await be.get(`fed:id:${id}`)) !== null,
+    has: async (id) => (await keyOf(id)) !== null,
     get: async (id) => {
-      const key = await be.get(`fed:id:${id}`);
+      const key = await keyOf(id);
       const raw = key ? await be.get(key) : null;
       return raw ? JSON.parse(raw) as Envelope : null;
     },
     member: async (p) => {
       const raw = await be.get(`fed:member:${p}`);
-      return raw ? JSON.parse(raw) as MemberState : null;
+      if (!raw) return null;
+      const m = JSON.parse(raw) as MemberState;
+      await keyOf(m.revoked ?? m.card);
+      return m;
     },
   };
 }
 
 let seq = 0;
+function logKey(at: Date, id: string): string {
+  seq = (seq + 1) % 1000;
+  return `${LOG}${at.toISOString()}:${String(seq).padStart(3, "0")}:${id}`;
+}
+
 export async function admit(
   be: Backend,
   roster: Roster,
@@ -378,15 +401,20 @@ export async function admit(
   /** The hub's last word before it stores an admissible one: a refusal. */
   last: () => Promise<string | null> = () => Promise.resolve(null),
 ): Promise<Judgement> {
-  const j = await judge(e, roster, backendLookup(be));
+  const saw: string[] = [];
+  const j = await judge(e, roster, backendLookup(be, saw));
   if (!j.ok) return j;
   const refused = await last();
   if (refused) return { ...j, ok: false, problems: [refused] };
   // Log keys sort by the hub's receive time; the client's `at` is a claim.
-  seq = (seq + 1) % 1000;
-  const key = `${LOG}${received.toISOString()}:${
-    String(seq).padStart(3, "0")
-  }:${j.id}`;
+  // Clocks step back and machines differ, so the time only proposes a place:
+  // an answer listed before its ask is one every reader would refuse.
+  let key = logKey(received, j.id!);
+  const after = [be.newest?.() ?? "", ...saw].sort().at(-1)!;
+  if (key <= after) {
+    const at = Date.parse(after.slice(LOG.length, LOG.length + 24));
+    key = logKey(new Date(at + 1), j.id!);
+  }
   await be.put(key, canonical(e));
   await be.put(`fed:id:${j.id}`, key);
   if (j.member) {

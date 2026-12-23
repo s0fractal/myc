@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+- **[protocol] What a hub admits, every reader admits, whatever the hub's clocks say** (claim FED-6-4). The log's order was the hub's
+  receive time alone. A clock 5 ms behind, on another machine or after a step back, listed an answer before its ask: the hub had
+  answered 201, and every reader refused it from then on. An envelope is now listed after all its admission rested on. Found by random
+  histories under random clocks; the live log had no such case. What stays open on KV is in SPEC section 9. Cases HUB-ORDER,
+  HUB-ORDER-SHARED, HUB-ORDER-WRAP; mutants FM141-FM144.
 - `fed catches` says on how many days sealed asks were opened, and from when to when (`days` in `--json`). The daily round ran from a
   checkout that lagged the repository from 2026-12-17 to 2026-12-20 and put none, and nothing said so: the 30 days MYC-2 and
   WAR-1 wait for begin with the first of these days.
