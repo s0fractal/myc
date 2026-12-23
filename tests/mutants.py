@@ -23,6 +23,7 @@ T = "tests/fed0_test.ts"
 ENV, HUB, WAR = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts", "src/x7040_fed_warrant.ts"
 RP = "src/x7040_fed_replayer.ts"
 CK, BG = "src/x7050_fed_check.ts", "src/x7060_fed_budget.ts"
+RL, RULES_T = "src/x7065_fed_rules.ts", "tests/fed_rules_test.ts"
 SL = "src/x7055_fed_seal.ts"
 NODE = "src/x7020_fed_node.ts"
 WORLDS = "tests/fed0_worlds_test.ts"
@@ -133,7 +134,7 @@ MUTANTS = [
     ("FM43", CK, "const glued = /[A-Za-z_.-]/.test(before)", "const glued = /[A-Za-z_]/.test(before)", T, ["CHECK-TOKEN"]),
     ("FM44", CK, 'return n === expect ? "confirmed" : "refuted";', 'return "confirmed";', T, ["CHECK-VERDICT"]),
     ("FM45", CK, 'if (verdict === "silent" || stance === "unsure") return "unscored";', "", T, ["CHECK-STANCE"]),
-    ("FM46", BG, "for (const m of state.values()) m.budget = decay(m.budget);", "", T, ["BUDGET-DECAY", "BUDGET-VEC"]),
+    ("FM46", BG, "for (const m of state.values()) m.budget = lose(m.budget);", "", T, ["BUDGET-DECAY", "BUDGET-VEC"]),
     ("FM47", BG, "m.budget += BUDGET.ANSWER;", "", T, ["BUDGET-GROW", "BUDGET-VEC"]),
     ("FM48", BG, "open.delete(String(b.ask));", "", T, ["BUDGET-FIRST-CHECK"]),
     ("FM49", BG, "dormant: m.budget <= 0 };", "dormant: false };", T, ["BUDGET-DORMANT"]),
@@ -221,6 +222,18 @@ MUTANTS = [
      ["READERS-AGREE"]),
     ("FM170", CK, "/[A-Za-z_.-]/.test(before)", "/[\\p{L}_.-]/u.test(before)", WORLDS, ["READERS-AGREE"]),
     ("FM171", RP, 'l.trim().replace(/^assert /, "")', 'l.replace(/^assert /, "")', WORLDS, ["READERS-AGREE"]),
+    ("FM178", RL, "ask !== null && isSeal(ask.body.sealed)", "ask !== null", RULES_T, ["RULE-DOOR"]),
+    ("FM179", RL, "Math.max(Math.min(b, FLOOR), decay(b))", "Math.max(FLOOR, decay(b))", RULES_T, ["RULE-FLOOR-LOST"]),
+    ("FM180", RL, "operator.get(k) === operator.get(key)", "true", RULES_T, ["RULE-OPERATOR"]),
+    ("FM181", RL, "if (key === env.from || (to.length && !to.includes(key))) continue;", "if (key === env.from) continue;", RULES_T,
+     ["RULE-SPEC"]),
+    ("FM182", RL, "Object.hasOwn(RULES, name)", "RULES[name]", RULES_T, ["RULE-NAMED"]),
+    ("FM183", RL, "- WINDOW", "- WINDOW - 1", RULES_T, ["WITNESS-LAST"]),
+    ("FM184", RL, "|| !Object.hasOwn(b.members, key)", "", RULES_T, ["WITNESS-REVOKED"]),
+    ("FM185", RL, "kinds[twin[k] ?? k]", "kinds[k]", RULES_T, ["WITNESS-CONSTANT"]),
+    ("FM186", BG, "    if (said !== \"silent\") watch", "    watch", RULES_T, ["WITNESS-COUNTS"]),
+    ("FM187", BG, "    watch.told?.(from, op, true, day!);\n", "", WORLDS, ["READERS-AGREE"]),
+    ("FM188", RL, "if (key === env.from || (", "if ((", WORLDS, ["READERS-AGREE"]),
     ("FM150", HUB, "{ ...j.member.state, log: key }", "{ ...j.member.state }", T, ["HUB-ORDER-BINDING"]),
     ("FM151", HUB, "  if (past.unplaced) {", "  if (false) {", T, ["HUB-ORDER-OLD-BINDING"]),
     ("FM152", HUB, "const mine = this.#turn.then(run);", "const mine = run();", T, ["HUB-ORDER-OVERLAP"]),
@@ -302,7 +315,7 @@ MUTANTS = [
      ["BUDGET-CHALLENGED-ANSWER"]),
     ("FM137", BG, "if (!spoke.has(turn) && askerOf(ask) !== env.from) {", "if (!spoke.has(turn)) {", T,
      ["BUDGET-CHALLENGED-ANSWER"]),
-    ("FM138", BG, 'if (op === "test" && open.has(a.ask)) refute(target, env.from, member);', "if (false) {}", T, ["BUDGET-TEST"]),
+    ("FM138", BG, 'if (op === "test" && open.has(a.ask)) {', "if (false) {", T, ["BUDGET-TEST"]),
     ("FM139", BG, '["missed", "alarm"].includes(outcomeOf(text, r))', 'outcomeOf(text, r) === "missed"', T,
      ["BUDGET-SEALED-CHALLENGE"]),
     ("FM140", BG, "      challenge(env);\n      continue;", "      continue;", T, ["BUDGET-CHALLENGE", "BUDGET-TEST"]),

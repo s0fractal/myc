@@ -572,8 +572,16 @@ def calls(answer, right):
     return None if word not in ("right", "wrong") else (word == "right") is right
 
 
-def budgets(admitted, as_of=None):
+class Notes:
+    """What the replay met besides the budgets: who bound whom, whom each ask passed by, and each time a member told
+    right from wrong or did not."""
+    def __init__(self):
+        self.operator, self.passed_by, self.told, self.settled = {}, [], [], []
+
+
+def budgets(admitted, as_of=None, rule="spec", notes=None):
     """The members' budgets on the day `as_of`, or on the day the log ends."""
+    notes = notes or Notes()
     money, name, won, caught = {}, {}, {}, {}
     asks, first, order, waiting, refuted = {}, {}, {}, {}, set()
     today = None
@@ -583,13 +591,20 @@ def budgets(admitted, as_of=None):
         nonlocal today
         while today is not None and today < day:
             for k in money:
-                money[k] -= (money[k] + 9) // 10
+                if rule != "floor":
+                    money[k] -= (money[k] + 9) // 10
+                elif money[k] > 10:
+                    money[k] = max(10, money[k] - (money[k] + 9) // 10)
             today += datetime.timedelta(1)
         today = day if today is None else today
 
-    def pay(target, key, was_member):
+    def pay(target, key, was_member, op):
         if target not in refuted:
             refuted.add(target)
+            if op == "test":
+                notes.settled.append((op, today))
+            if was_member and key in money:
+                notes.told.append((key, op, True, today))
             if was_member and key in money:
                 money[key] += 10
                 caught[key] += 1
@@ -604,10 +619,13 @@ def budgets(admitted, as_of=None):
             until(day)
         if kind == "card" and b["member"] not in name:
             k = b["member"]
+            notes.operator[k] = key
             name[k], money[k], won[k], caught[k] = b["name"], 100, 0, 0
         elif kind == "revoke":
             money.pop(b["member"], None)
         elif kind == "ask":
+            notes.passed_by += [(k, i) for k in money if k != key and (not b["to"] or k in b["to"])
+                                and passed(rule, k, money, notes.operator, sealed(e))]
             asks[i] = {"by": key, "text": b["prompt"], "sealed": sealed(e), "open": True}
         elif kind == "answer" and b["ask"] in asks and (b["ask"], key) not in first:
             a = asks[b["ask"]]
@@ -618,23 +636,28 @@ def budgets(admitted, as_of=None):
             hit = next(((q, x) for q, given in order.items() for x in given if x[0] == b["target"]), None)
             if hit and asks[hit[0]]["open"] and key not in (asks[hit[0]]["by"], hit[1][1]):
                 if b["check"]["op"] == "test" and not asks[hit[0]]["sealed"]:
-                    pay(b["target"], key, member)
+                    pay(b["target"], key, member, "test")
                 else:
-                    waiting.setdefault(hit[0], []).append((b["target"], key, member, b["expect"]))
+                    waiting.setdefault(hit[0], []).append(
+                        (b["target"], key, member, b["expect"], b["check"]["op"]))
         elif kind in ("check", "reveal") and asks[b["ask"]]["open"] and asks[b["ask"]]["sealed"] == (kind == "reveal"):
             q = asks[b["ask"]]
             q["open"], wrong = False, set()
+            kind_of = b["check"]["op"] if kind == "check" else "right" if b["claimed"] == b["expect"] else "wrong"
+            notes.settled.append((kind_of, today))
             for ident, who, said in order.get(b["ask"], []):
                 good = reads(said, b["expect"], q["text"]) if kind == "check" else \
                     calls(said, b["claimed"] == b["expect"])
                 if good is False:
                     wrong.add(ident)
+                if who in money and good is not None:
+                    notes.told.append((who, kind_of, good, today))
                 if who in money and good is not None and (good or kind == "reveal"):
                     money[who] = max(0, money[who] + (10 if good else -10))
                     won[who] += kind == "check"
-            for target, who, was_member, expect in waiting.get(b["ask"], []):
+            for target, who, was_member, expect, op in waiting.get(b["ask"], []):
                 if expect == b["expect"] and target in wrong:
-                    pay(target, who, was_member)
+                    pay(target, who, was_member, op)
     if stop or today:
         until(stop or today)
     end = stop or today
@@ -643,11 +666,64 @@ def budgets(admitted, as_of=None):
                             "challenges": caught[k]} for k in sorted(money)}}
 
 
+RULES = ("spec", "door", "floor", "operator")
+
+
+def passed(rule, key, money, operator, is_sealed):
+    """Whether `rule` leaves a member out of an ask."""
+    if money[key] > 0 or rule == "door" and is_sealed:
+        return False
+    return rule != "operator" or any(n > 0 and operator[k] == operator[key] for k, n in money.items())
+
+
+def selection(admitted, rule, as_of=None):
+    """`fed silence --rule`: the members, their weight and the asks a rule would not have put to them."""
+    notes = Notes()
+    now = budgets(admitted, as_of, rule, notes)
+    money = {k: m["budget"] for k, m in now["members"].items()}
+    houses = {k: notes.operator[k] if rule == "operator" else "all" for k in money}
+    out = {}
+    for k in money:
+        house = [x for x in money if houses[x] == houses[k]]
+        whole, part = sum(money[x] for x in house), money[k]
+        if whole == 0 and rule == "operator":
+            whole, part = len(house), 1
+        out[k] = {"name": now["members"][k]["name"], "budget": money[k],
+                  "dormant": passed(rule, k, money, notes.operator, False),
+                  "weight": 1000 * part // (whole * len(set(houses.values()))) if whole else 0,
+                  "unasked": [i for who, i in notes.passed_by if who == k]}
+    return {"as_of": now["as_of"], "rule": rule, "members": out}
+
+
+def witnesses(admitted, as_of=None):
+    """`fed witnesses`: who told each kind of question apart in the thirty days that end with `as_of`."""
+    notes = Notes()
+    now = budgets(admitted, as_of, notes=notes)
+    first = datetime.date.fromisoformat(now["as_of"]) - datetime.timedelta(29) if now["as_of"] else datetime.date.min
+    kinds = {}
+    for kind in ("count", "arith", "run", "test", "right", "wrong"):
+        members = {}
+        for who, k, good, day in notes.told:
+            if k == kind and day >= first and who in now["members"]:
+                m = members.setdefault(who, {"told": 0, "of": 0})
+                m["of"] += 1
+                m["told"] += good
+        kinds[kind] = {"settled": sum(k == kind and day >= first for k, day in notes.settled), "members": members}
+    good = {kind: {w for w, m in k["members"].items() if m["told"]} for kind, k in kinds.items()}
+    good["right"] = good["wrong"] = good["right"] & good["wrong"]
+    for kind, k in kinds.items():
+        ops = sorted({notes.operator[w] for w in good[kind]})
+        k.update(witnesses=sorted(good[kind]), operators=ops,
+                 last="member" if len(good[kind]) == 1 else "operator" if len(ops) == 1 else None)
+    return {"as_of": now["as_of"], "kinds": kinds}
+
+
 def read(roster, log, as_of=None):
     reader = Log(roster)
     judged = [reader.judge(e) for e in log]
     admitted = [(i, e) for (i, code), e in zip(judged, log) if code == "ADMITTED"]
-    return [code for _, code in judged], budgets(admitted, as_of)
+    return {"verdicts": [code for _, code in judged], "budgets": budgets(admitted, as_of),
+            "rules": [selection(admitted, r, as_of) for r in RULES], "witnesses": witnesses(admitted, as_of)}
 
 
 # ---- a hub, a file, or many worlds
@@ -677,7 +753,7 @@ def main():
     sys.setrecursionlimit(20000)
     if o.worlds:
         out = [read(w["roster"], w["log"], w.get("as_of")) for w in json.load(sys.stdin)]
-        json.dump([{"verdicts": v, "budgets": b} for v, b in out], sys.stdout)
+        json.dump(out, sys.stdout)
         return 0
     if not o.log:
         a.error("a hub or a file is needed")
@@ -692,10 +768,11 @@ def main():
             roster = json.load(f)
     if roster is None:
         a.error("a file needs --roster")
-    verdicts, now = read(roster, log, o.as_of)
+    got = read(roster, log, o.as_of)
+    verdicts = got.pop("verdicts")
     bad = [{"place": n, "code": v} for n, v in enumerate(verdicts) if v not in ("ADMITTED", "DUPLICATE")]
     print(json.dumps({"envelopes": len(log), "admitted": verdicts.count("ADMITTED"),
-                      "duplicates": verdicts.count("DUPLICATE"), "refused": bad, "budgets": now}, indent=1,
+                      "duplicates": verdicts.count("DUPLICATE"), "refused": bad, **got}, indent=1,
                      ensure_ascii=False))
     return 1 if bad else 0
 
