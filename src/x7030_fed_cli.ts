@@ -106,8 +106,8 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   fed budget [--as-of YYYY-MM-DD] [--json]
                                 every member's budget, replayed from the log
   fed diversity [--as-of YYYY-MM-DD] [--threshold-bps ${DIVERSITY_THRESHOLD_BPS}] [--min-shared ${DIVERSITY_MIN_SHARED}] [--json]
-                                behavioral independence across non-revoked members
-                                (clusters correlated pairs regardless of labels)
+                                which members miss the same asks in the same way
+                                (clusters such pairs regardless of labels)
   fed verify                    replay the hub log under the roster rule
   fed replay ANSWER_ID          rerun the model locally, compare text hash
   fed serve [--port 8790]       serve the local hub over HTTP (127.0.0.1)
@@ -598,7 +598,8 @@ export async function main(argv: string[]): Promise<void> {
       console.log(
         `raw_members ${rep.raw_members}  raw_operators ${rep.raw_operators}  ` +
           `effective_families ${rep.effective_families}  ratio_bps ${rep.effective_ratio_bps}  ` +
-          `settled_asks ${rep.settled_asks}  monoculture_pairs ${rep.monoculture_pairs.length}`,
+          `settled_asks ${rep.settled_asks}  monoculture_pairs ${rep.monoculture_pairs.length}  ` +
+          `unmeasured_pairs ${rep.unmeasured_pairs}`,
       );
       for (const c of rep.clusters) {
         console.log(

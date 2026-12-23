@@ -161,6 +161,7 @@ An implementation MUST reproduce the budgets of `tests/vectors/fed0.json` (`budg
 #### 5.2.2 Behavioral diversity
 
 Behavioral diversity is a read-only projection over the admitted log (`src/x7085_fed_diversity.ts`) measuring how independently members behave on settled checks and revealed sealed asks rather than trusting declared operator or model names.
+Two members that are both right show nothing about each other. The agreement of a pair is therefore taken over the settled asks that both spoke to and at least one of them missed: the share that both missed in the same way, by the same wrong number or the same wrong call of a sealed statement. A pair with fewer than `minShared` such asks is not measured, and is counted as such; the number of clusters is then an upper bound, not a count of independent members.
 
 The `diversity` projection MUST compute pairwise behavioral agreement deterministically from settled open checks and revealed sealed asks over non-revoked members only, collapsing pairs whose agreement meets or exceeds `threshold` into one cluster regardless of declared operator or model names.
 

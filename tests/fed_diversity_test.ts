@@ -132,26 +132,26 @@ async function cases(): Promise<void> {
     await card(op3, mC, "gamma", "model-gamma", t0),
     await card(op1, mRev, "revoked", "model-rev", t0),
     qOpen,
-    await ans(mA, qOpenId, "3", t1),
-    await ans(mB, qOpenId, "3", t1),
-    await ans(mC, qOpenId, "2", t1),
-    await ans(mRev, qOpenId, "3", t1),
+    await ans(mA, qOpenId, "2", t1),
+    await ans(mB, qOpenId, "2", t1),
+    await ans(mC, qOpenId, "3", t1),
+    await ans(mRev, qOpenId, "2", t1),
     await sign(op1, "check", {
       ask: qOpenId,
       check: { op: "count", text: "strawberry", needle: "r" },
       expect: 3,
     }, t1),
     qSeal,
-    await ans(mA, qSealId, "WRONG", t1),
-    await ans(mB, qSealId, "WRONG", t1),
-    await ans(mC, qSealId, "RIGHT", t1),
-    await ans(mRev, qSealId, "WRONG", t1),
+    await ans(mA, qSealId, "RIGHT", t1),
+    await ans(mB, qSealId, "RIGHT", t1),
+    await ans(mC, qSealId, "WRONG", t1),
+    await ans(mRev, qSealId, "RIGHT", t1),
     await sign(op1, "reveal", revealBody(qSealId, WRONG_SEAL), t1),
     await sign(op1, "revoke", { member: mRev.pub }, t2),
   ];
 
   const adm = (await replay(r, log)).admitted;
-  const rep = diversity(adm, { asOf: "2026-12-03" });
+  const rep = diversity(adm, { asOf: "2026-12-03", minShared: 1 });
   const pairAB = rep.pairs.find((p) =>
     p.members.includes(mA.pub) && p.members.includes(mB.pub)
   );
@@ -192,6 +192,58 @@ async function cases(): Promise<void> {
     JSON.stringify({ clusters: rep.clusters }),
   );
 
+  // --- DIV-RIGHT-ALIKE & DIV-WRONG-APART --------------------------------
+  // mA and mB are right together and mC and mD wrong together, on two asks;
+  // mC and mD state different numbers, and mE states none.
+  const mD = await seedKey("div-mD");
+  const mE = await seedKey("div-mE");
+  const log2: Envelope[] = [
+    await card(op1, mA, "alpha", "model-alpha", t0),
+    await card(op2, mB, "beta", "model-beta", t0),
+    await card(op3, mC, "gamma", "model-gamma", t0),
+    await card(op3, mD, "delta", "model-delta", t0),
+    await card(op3, mE, "epsilon", "model-epsilon", t0),
+  ];
+  for (const [seed, word, n] of [[3, "strawberry", 3], [4, "raspberry", 3]]) {
+    const q = await sign(op1, "ask", {
+      prompt: `How many r in '${word}'?`,
+      to: [],
+      seed: Number(seed),
+    }, t1);
+    const qid = await envelopeId(q);
+    log2.push(
+      q,
+      await ans(mA, qid, "3", t1),
+      await ans(mB, qid, "3", t1),
+      await ans(mC, qid, "2", t1),
+      await ans(mD, qid, "1", t1),
+      await ans(mE, qid, "I cannot say", t1),
+      await sign(op1, "check", {
+        ask: qid,
+        check: { op: "count", text: String(word), needle: "r" },
+        expect: Number(n),
+      }, t1),
+    );
+  }
+  const alike = diversity((await replay(r, log2)).admitted, { minShared: 1 });
+  const pairOf = (x: KeyPair, y: KeyPair) =>
+    alike.pairs.find((p) =>
+      p.members.includes(x.pub) && p.members.includes(y.pub)
+    );
+  check(
+    "DIV-RIGHT-ALIKE",
+    alike.settled_asks === 2 && pairOf(mA, mB) === undefined &&
+      alike.unmeasured_pairs === 1 && alike.monoculture_pairs.length === 0 &&
+      alike.effective_families === 4,
+    JSON.stringify({ alike }),
+  );
+  check(
+    "DIV-WRONG-APART",
+    alike.raw_members === 4 && pairOf(mC, mD)?.shared === 2 &&
+      pairOf(mC, mD)?.agree === 0,
+    JSON.stringify({ alike }),
+  );
+
   // --- DIV-BOUNDS-CLOCK ------------------------------------------------
   const throws = (fn: () => unknown) => {
     try {
@@ -211,7 +263,7 @@ async function cases(): Promise<void> {
 
   const farChal = await sign(stranger, "challenge", {
     target: await envelopeId(
-      await ans(mC, qOpenId, "2", t1),
+      await ans(mA, qOpenId, "2", t1),
     ),
     quote: "2",
     claimed: 2,

@@ -1,19 +1,25 @@
 // myc/src/x7085_fed_diversity.ts — Behavioral diversity projection over the
 // admitted myc.fed/0 log (MYC-17).
 //
-// Declared operator and model strings are cheap to vary; agreement on settled
-// checks and revealed sealed asks is harder to fake. This read-only projection
-// measures pairwise exact-outcome agreement across non-revoked members and
-// collapses correlated pairs (rho >= threshold) into behavioral clusters using
-// single-linkage union-find. Nothing here rewrites the log or alters §5.2
+// Declared operator and model strings are cheap to vary. Two members that are
+// both right show nothing about each other: the truth is common to all. Two that
+// miss the same asks in the same way do. So a pair is measured on the settled
+// asks both spoke to and at least one of them missed, and agrees where both gave
+// the same wrong answer (the same number, the same wrong call of a sealed
+// statement). Pairs with rho >= threshold collapse into clusters by
+// single-linkage union-find; a pair with too few misses is not measured, which
+// is not the same as independent. Nothing here rewrites the log or alters §5.2
 // budgets.
 
 import type { Envelope } from "./x7000_fed_envelope.ts";
-import { answerVerdict, isSeal } from "./x7050_fed_check.ts";
+import { answerVerdict, isSeal, statedInteger } from "./x7050_fed_check.ts";
 import { SealReader } from "./x7055_fed_seal.ts";
 
 export const DIVERSITY_THRESHOLD_BPS = 8500;
-export const DIVERSITY_MIN_SHARED = 1;
+export const DIVERSITY_MIN_SHARED = 3;
+
+/** Outcomes that say a member was right; every other recorded one is a miss. */
+const RIGHT = new Set(["confirmed", "caught", "kept"]);
 
 export interface DiversityOptions {
   asOf?: string;
@@ -23,7 +29,9 @@ export interface DiversityOptions {
 
 export interface DiversityPair {
   members: [string, string];
+  /** Settled asks both spoke to and at least one of them missed. */
   shared: number;
+  /** Those of them that both missed in the same way. */
   agree: number;
   rho_bps: number;
   correlated: boolean;
@@ -43,8 +51,10 @@ export interface DiversityReport {
   settled_asks: number;
   raw_members: number;
   raw_operators: number;
+  /** Clusters: an upper bound while pairs are left unmeasured. */
   effective_families: number;
   effective_ratio_bps: number;
+  unmeasured_pairs: number;
   monoculture_pairs: DiversityPair[];
   pairs: DiversityPair[];
   clusters: DiversityCluster[];
@@ -184,7 +194,14 @@ export function diversity(
         settledAsks.add(askId);
         for (const [from, text] of ask.heard) {
           const verdict = answerVerdict(text, b.expect as number, ask.prompt);
-          recordOutcome(from, askId, verdict ?? "unparsed");
+          if (verdict === "silent") continue;
+          recordOutcome(
+            from,
+            askId,
+            verdict === "refuted"
+              ? `refuted ${statedInteger(text, ask.prompt)}`
+              : verdict,
+          );
         }
         break;
       }
@@ -210,6 +227,7 @@ export function diversity(
   };
 
   const pairs: DiversityPair[] = [];
+  let unmeasured = 0;
   for (let i = 0; i < active.length; i++) {
     const a = active[i];
     const ma = outcomes.get(a)!;
@@ -219,11 +237,15 @@ export function diversity(
       let shared = 0;
       let agree = 0;
       for (const [askId, va] of ma) {
-        if (!mb.has(askId)) continue;
+        const vb = mb.get(askId);
+        if (vb === undefined || (RIGHT.has(va) && RIGHT.has(vb))) continue;
         shared++;
-        if (mb.get(askId) === va) agree++;
+        if (va === vb) agree++;
       }
-      if (shared < minShared) continue;
+      if (shared < minShared) {
+        unmeasured++;
+        continue;
+      }
       const rhoBps = Math.floor((agree * 10000) / shared);
       const correlated = agree * 10000 >= thresholdBps * shared;
       if (correlated) {
@@ -276,6 +298,7 @@ export function diversity(
     raw_operators: operators.size,
     effective_families: effectiveFamilies,
     effective_ratio_bps: effectiveRatioBps,
+    unmeasured_pairs: unmeasured,
     monoculture_pairs: pairs.filter((p) => p.correlated),
     pairs,
     clusters,
