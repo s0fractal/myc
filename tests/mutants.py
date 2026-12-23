@@ -25,6 +25,7 @@ RP = "src/x7040_fed_replayer.ts"
 CK, BG = "src/x7050_fed_check.ts", "src/x7060_fed_budget.ts"
 SL = "src/x7055_fed_seal.ts"
 NODE = "src/x7020_fed_node.ts"
+WORLDS = "tests/fed0_worlds_test.ts"
 WEB = "sites/myc.md/worker.ts"
 
 # (id, file, find, replace, test, cases)
@@ -84,8 +85,9 @@ MUTANTS = [
     ("FM06", ENV, "return await sha256Hex(canonical(env));", 'return await sha256Hex(canonical({ ...env, sig: "" }));',
      T, ["ID-HASH"]),
     ("FM07", ENV, 'if (keys !== "at,body,from,sig,type,v") {', "if (false) {", T, ["SHAPE-KEYS"]),
-    ("FM08", ENV, "if (canonical(env).length > MAX_ENVELOPE_BYTES) {", "if (false) {", T, ["SIZE-LIMIT"]),
-    ("FM09", ENV, r"\d{2}:\d{2}Z$/;", r"\d{2}:\d{2}Z/;", T, ["AT-FORMAT"]),
+    ("FM08", ENV, "if (enc.encode(canonical(env)).length > MAX_ENVELOPE_BYTES) {", "if (false) {", T, ["SIZE-LIMIT"]),
+    ("FM09", ENV, "nowAt(new Date(t)) === at;", "at.startsWith(nowAt(new Date(t)).slice(0, 19));", T, ["AT-FORMAT"]),
+    ("FM172", ENV, 'typeof at !== "string" || at < "0001"', 'typeof at !== "string"', T, ["AT-EXISTS"]),
     ("FM10", ENV, 'export const DOMAIN = "myc.fed/0\\n";', 'export const DOMAIN = "myc.fed/0\\r\\n";', T, ["VEC-BYTES"]),
     ("FM11", HUB, "      if (!isOperator) {", "      if (false) {", T, ["CARD-OPERATOR", "VEC-JUDGE"]),
     ("FM12", HUB, "if (roster.operators.some((o) => o.key === b.member)) {", "if (false) {", T,
@@ -198,6 +200,27 @@ MUTANTS = [
     ("FM142", HUB, "be.newest?.() ?? \"\"", "\"\"", T, ["HUB-ORDER"]),
     ("FM143", HUB, "      if (log) past.saw.push(log);\n", "      if (log) void 0;\n", T, ["HUB-ORDER-SHARED"]),
     ("FM144", HUB, "    if (key) past.saw.push(key);\n", "", T, ["HUB-ORDER-SHARED"]),
+    # what a second reader showed (tests/fed0_reader.py)
+    ("FM156", ENV, "if (enc.encode(canonical(env)).length >", "if (canonical(env).length >", T, ["SIZE-BYTES"]),
+    ("FM157", ENV, "      return JSON.stringify(value);\n    case \"boolean\"",
+     "      return JSON.stringify(value).replaceAll(\"\\x7f\", \"\\\\u007f\");\n    case \"boolean\"", T, ["CANON-ESCAPE", "VEC-BYTES"]),
+    ("FM158", ENV, "return !Number.isNaN(t) && nowAt(new Date(t)) === at;", "return !Number.isNaN(t);", T, ["AT-EXISTS", "VEC-JUDGE"]),
+    ("FM159", ENV, "return !Number.isNaN(t) && nowAt(new Date(t)) === at;", "return Number.isNaN(t) || nowAt(new Date(t)) === at;", T,
+     ["AT-EXISTS"]),
+    ("FM160", ENV, "y < FIELD && !SMALL_ORDER.has(y)", "y < FIELD", T, ["KEY-STRONG", "VEC-JUDGE"]),
+    ("FM161", ENV, "y < FIELD && !SMALL_ORDER.has(y)", "!SMALL_ORDER.has(y)", T, ["KEY-STRONG"]),
+    ("FM162", ENV, "3cba4fd84d3d706a17c7n", "3cba4fd83d3d706a17c7n", T, ["KEY-STRONG"]),
+    ("FM163", ENV, 'str("prompt", 16000)', 'str("prompt", 16001)', WORLDS, ["READERS-AGREE"]),
+    ("FM164", ENV, 'str("name", 80)', 'str("name", 81)', WORLDS, ["READERS-AGREE"]),
+    ("FM165", RP, "  needle: 64,\n", "  needle: 65,\n", WORLDS, ["READERS-AGREE"]),
+    ("FM166", RP, "  quote: 400,\n", "  quote: 401,\n", WORLDS, ["READERS-AGREE"]),
+    ("FM167", HUB, 'if (!prior) return fail("UNKNOWN_MEMBER", "no card binds this member");',
+     'if (!prior) return fail("NOT_BINDING_OPERATOR", "no card binds this member");', WORLDS, ["READERS-AGREE"]),
+    ("FM168", BG, "c.expect === expect && wrong(", "wrong(", WORLDS, ["READERS-AGREE"]),
+    ("FM169", HUB, 'case "answer":\n      if (!activeMember) {', 'case "answer":\n      if (!activeMember && (await look.has(b.ask))) {', WORLDS,
+     ["READERS-AGREE"]),
+    ("FM170", CK, "/[A-Za-z_.-]/.test(before)", "/[\\p{L}_.-]/u.test(before)", WORLDS, ["READERS-AGREE"]),
+    ("FM171", RP, 'l.trim().replace(/^assert /, "")', 'l.replace(/^assert /, "")', WORLDS, ["READERS-AGREE"]),
     ("FM150", HUB, "{ ...j.member.state, log: key }", "{ ...j.member.state }", T, ["HUB-ORDER-BINDING"]),
     ("FM151", HUB, "  if (past.unplaced) {", "  if (false) {", T, ["HUB-ORDER-OLD-BINDING"]),
     ("FM152", HUB, "const mine = this.#turn.then(run);", "const mine = run();", T, ["HUB-ORDER-OVERLAP"]),
@@ -346,7 +369,8 @@ def fresh_copy():
 
 
 def run(test):
-    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *([f"--allow-write={tempfile.gettempdir()}"] if test in (FILE_T, NEED_T) else []), test], cwd=COPY, capture_output=True, text=True,
+    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *([f"--allow-write={tempfile.gettempdir()}"] if test in (FILE_T, NEED_T) else []),
+                        *(["--allow-run=python3"] if test == WORLDS else []), test], cwd=COPY, capture_output=True, text=True,
                        timeout=300, env={**__import__("os").environ, "NO_COLOR": "1"})
     return r.stdout + r.stderr
 

@@ -14,6 +14,8 @@ import {
   type Envelope,
   envelopeId,
   fromHex,
+  isMoment,
+  isStrongKey,
   type KeyPair,
   keyPairFromSeed,
   MAX_ENVELOPE_BYTES,
@@ -94,6 +96,14 @@ const TRUE_ONE: Sealed = {
   statement: "'strawberry' has 3 letters 'r'",
   claimed: 3,
 };
+
+/** The identity as a key, and the signature that fits it and every message:
+ * Deno's verifier takes it, Node's does not. */
+const BY_ANYONE = {
+  from: "01" + "00".repeat(31),
+  sig: "01" + "00".repeat(63),
+};
+const NO_SUCH_DAY = { at: "2026-02-30T00:00:00Z" };
 
 const VECTORS = new URL("./vectors/fed0.json", import.meta.url);
 const failures: string[] = [];
@@ -600,6 +610,16 @@ async function scenario() {
     await tested({ claimed: 54 }),
     "CLAIM_NOT_QUOTED",
   );
+  const [weak, late] = [BY_ANYONE, NO_SUCH_DAY].map((over) => ({
+    ...ask,
+    ...over,
+  }));
+  add(
+    "a key of small order, under which anyone can sign",
+    weak,
+    "BAD_SIGNATURE",
+  );
+  add("30 February", late, "SHAPE");
   return {
     programsFrom,
     op,
@@ -654,6 +674,8 @@ async function vectorDocument() {
       { n: -0, s: 'line\nbreak   "q"' },
     ]
   ) canon.push({ value, canonical: canonical(value) });
+  const hard = { s: "\u0001\b\u007f/\ud800" };
+  canon.push({ value: hard, canonical: canonical(hard) });
   const log = [];
   const got = await verdicts(s.roster, s.log.map((x) => x.envelope));
   for (let i = 0; i < s.log.length; i++) {
@@ -760,6 +782,71 @@ async function cases(): Promise<void> {
     }, AT);
     const v = await verifyEnvelope(big);
     check("SIZE-LIMIT", code(v.problems) === "TOO_LARGE", code(v.problems));
+    // 32768 letters of two bytes each: under the limit only when counted
+    // as UTF-16 code units, which is how they were counted until 2026-12-23.
+    const cyrillic = await verifyEnvelope({
+      ...s.ask,
+      type: "answer",
+      body: {
+        ask: "0".repeat(64),
+        text: "ї".repeat(MAX_ENVELOPE_BYTES / 2),
+        text_sha256: "0".repeat(64),
+      },
+    });
+    check(
+      "SIZE-BYTES",
+      code(cyrillic.problems) === "TOO_LARGE",
+      code(cyrillic.problems),
+    );
+    check(
+      "CANON-ESCAPE",
+      canonical("\u0001\b\u007f/\ud800") ===
+        String.raw`"\u0001\b` + "\u007f/" + String.raw`\ud800"`,
+      canonical("\u0001\b\u007f/\ud800"),
+    );
+    // The eight points of small order in each spelling, and one more.
+    const bad = [];
+    for (
+      const y of [
+        "01" + "00".repeat(31),
+        "00".repeat(32),
+        "ec" + "ff".repeat(30) + "7f",
+        "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+        "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+        "ed" + "ff".repeat(30) + "7f",
+        "ee" + "ff".repeat(30) + "7f",
+      ]
+    ) {
+      const last = parseInt(y.slice(62), 16) | 0x80;
+      for (const from of [y, y.slice(0, 62) + last.toString(16)]) {
+        if (isStrongKey(fromHex(from))) bad.push(from);
+        // One message in the point's order fits R = 1, S = 0: try enough.
+        for (let seed = 0; seed < 40; seed++) {
+          const e = { ...s.ask, ...BY_ANYONE, from };
+          e.body = { ...e.body, seed };
+          if ((await verifyEnvelope(e)).ok) bad.push(from);
+        }
+      }
+    }
+    if (!isStrongKey(fromHex(s.op.pub))) bad.push(s.op.pub);
+    check("KEY-STRONG", bad.length === 0, [...new Set(bad)].join(" "));
+    const seconds = {
+      "2028-02-29T23:59:59Z": true,
+      "0001-01-01T00:00:00Z": true,
+      "0000-12-31T00:00:00Z": false,
+      "+010000-01-01T00:00:00Z": false,
+      "2026-13-01T00:00:00Z": false,
+      "2026-00-10T00:00:00Z": false,
+      "2026-02-30T00:00:00Z": false,
+      "2027-02-29T00:00:00Z": false,
+      "2026-12-01T24:00:00Z": false,
+      "2026-12-01T23:60:00Z": false,
+      "2026-12-31T23:59:60Z": false,
+    };
+    const wrong = Object.entries(seconds).filter(([at, is]) =>
+      isMoment(at) !== is
+    );
+    check("AT-EXISTS", wrong.length === 0, JSON.stringify(wrong));
   }
   {
     // One spelling per instant: milliseconds, and anything after the Z, refused.

@@ -40,6 +40,8 @@ to the network: its node only talks outward to a hub.
 
 Canonical bytes MUST be JSON with object keys sorted by UTF-16 code units and no insignificant whitespace.
 
+In canonical bytes a string MUST have only `"`, `\` and the characters below U+0020 escaped, by JSON's two-character form where there is one and by `\u00xx` where there is none, and a lone surrogate as `\udxxx`, in lowercase hex.
+
 A number that is not a safe integer MUST be refused, never rounded, and negative zero MUST be written as `0`.
 
 The signature MUST be Ed25519 over the bytes of `"myc.fed/0\n"` followed by the canonical bytes of the envelope without `sig`.
@@ -51,6 +53,10 @@ An envelope MUST have exactly the six keys `v`, `type`, `from`, `at`, `body` and
 An envelope larger than 65536 canonical bytes MUST be refused.
 
 The field `at` MUST be UTC to the second in the form `YYYY-MM-DDTHH:MM:SSZ`, with nothing after the `Z`.
+
+The field `at` MUST name a second that exists, in a year from 0001 on: month 13, 30 February, hour 24 and second 60 are refused (`SHAPE`).
+
+A key MUST be refused (`BAD_SIGNATURE`) when its point has a small order or when its bytes are not the one spelling of their point: under such a key anyone can make a signature that one library accepts and another does not.
 
 ## 4. Types
 
@@ -68,17 +74,53 @@ The field `at` MUST be UTC to the second in the form `YYYY-MM-DDTHH:MM:SSZ`, wit
 Extra body fields are allowed and signed. One is in use here: an ask's `need`, `{repository, record, question}`, names the
 record of a Warrant store the ask serves and the SHA-256 of the question's file (§10). No hub and no budget reads it.
 
+A body MUST have the fields of its type in these forms (`SHAPE`), every length counted in UTF-16 code units:
+
+| field | form |
+| ----- | ---- |
+| a key (`member`, each of `to`), an id (`ask`, `target`), `text_sha256` | 64 lowercase hex |
+| `name`, `node` | 1 to 80 units |
+| `model` of a `card` | an object whose `runtime`, `name` and `digest` are texts |
+| `prompt` | 1 to 16000 units |
+| `seed`, `claimed`, `expect` | a safe integer |
+| `text` of an `answer`, `reason` | a text |
+| `quote` | 1 to 400 units, under `test` 1 to 4000 |
+| `statement` | 1 to 4000 units |
+| `check` | its op's fields and no other: `needle` of 1 to 64 units; `text` of 1 to 4000, for `arith` at most 64, for `test` as long as its form (§5.4) |
+
+An ask whose `sealed` is not 64 lowercase hex carries no seal. That `text_sha256` is the hash of `text` is not looked at: a
+reader who relies on it computes it.
+
 ## 5. Admission
 
 Hubs apply this rule on POST and readers apply it on replay, in log order. A
 refusal is a code and a detail (`NOT_OPERATOR a card must be signed by …`).
 Reference implementation: [`src/x7010_fed_hub.ts`](../../src/x7010_fed_hub.ts).
 
+An envelope that breaks several rules MUST be refused by the first of them in this order:
+
+```
+every type   SHAPE  TOO_LARGE  BAD_SIGNATURE  DUPLICATE
+card         NOT_OPERATOR  OPERATOR_AS_MEMBER  REBOUND  REVOKED
+revoke       UNKNOWN_MEMBER  NOT_BINDING_OPERATOR
+ask          NOT_PARTY
+answer       NOT_MEMBER  UNKNOWN_REF
+stance       NOT_PARTY  UNKNOWN_REF
+challenge    UNKNOWN_REF  NOT_ANSWER  QUOTE_ABSENT  CLAIM_NOT_QUOTED
+             CHECK_NOT_IN_ASK  NOT_REPRODUCED  NO_CONTRADICTION
+check        UNKNOWN_REF  NOT_ASK  NOT_ASKER  CHECK_NOT_IN_ASK  NOT_REPRODUCED
+reveal       UNKNOWN_REF  NOT_ASK  NOT_ASKER  NOT_SEALED  SEAL_MISMATCH
+             STATEMENT_NOT_IN_ASK  CLAIM_NOT_QUOTED  CHECK_NOT_IN_STATEMENT
+             NOT_REPRODUCED
+```
+
 A `card` MUST be signed by an operator in the roster (`NOT_OPERATOR`).
 
 An operator key MUST NOT be bound as a member (`OPERATOR_AS_MEMBER`).
 
 A member bound by one operator MUST NOT be bound by another (`REBOUND`).
+
+A `revoke` MUST name a member that a card binds (`UNKNOWN_MEMBER`).
 
 A `revoke` MUST be signed by the operator that bound the member (`NOT_BINDING_OPERATOR`).
 
@@ -138,6 +180,8 @@ Adding the op `arith` changes no stored log: every earlier replayer refused it a
 
 An ask may have several checks; only the first admitted counts.
 A reader MUST read an answer against its ask's first check by the first whole integer token (not inside a word, a longer number or a decimal) left in the answer when every integer that the question also contains is skipped: `confirmed` when it equals `expect`, `refuted` when it differs, `silent` when none is left.
+A whole integer token is a run of the digits `0` to `9` with no letter `A` to `Z` or `a` to `z`, `_`, `-` or `.` right before it, and no such letter, `_`, or `.` and a digit right after it. A letter of another alphabet does not hide it, and neither a number after a minus nor one past 2^53 − 1 is read.
+A `claimed` stands in its quote by the same rule, its minus being part of it.
 A reader MUST score a stance against the verdict of the answer it targets: `agree` on a confirmed or `disagree` on a refuted answer is `supported`, the opposite is `contradicted`, and `unsure` or a silent answer is `unscored`.
 
 ### 5.2 Budgets
@@ -191,6 +235,7 @@ A program that runs MUST give the number CPython 3 gives; one outside the langua
 A run MUST end without a result past 50000 evaluations, past 1500 evaluations inside one another, or at a number of 2^256 or more, whatever its host would allow.
 A `run` check's `text` MUST be the whole program of the text it is taken from, not a part of it (`CHECK_NOT_IN_ASK`, in a `reveal` `CHECK_NOT_IN_STATEMENT`).
 A `test` check's `text` MUST be one call, ` == ` and one integer (`SHAPE`), and MUST be a whole line of the question, after `assert` if the line begins with it (`CHECK_NOT_IN_ASK`).
+White space at either end of the line is not part of it: U+0009 to U+000D, U+0020, U+FEFF and Unicode's other space, line and paragraph separators.
 A `challenge` under `test` MUST quote the whole program of the answer (`QUOTE_ABSENT`) and claim the integer the test names (`CLAIM_NOT_QUOTED`).
 A `check` or a `reveal` whose op is `test` MUST be refused as `SHAPE`: neither has an answer to run.
 Adding the ops `run` and `test` changes no stored log: every earlier replayer refused them as `SHAPE`, and the fifty-nine earlier vectors keep their bytes and verdicts.
@@ -221,6 +266,12 @@ myc.md limits each key to 10 challenges a day and all keys together to 100, beca
 ## 7. Vectors
 
 An implementation MUST reproduce the canonical bytes and ids of `tests/vectors/fed0.json` and the verdict of every envelope in it when its log replays in order under its roster.
+
+Two readers of one log MUST give each envelope the same verdict and the members the same budgets, and the vectors are only fixed cases of that.
+[`tests/fed0_reader.py`](../../tests/fed0_reader.py) is a second reader, in Python with nothing but its standard library:
+`python3 tests/fed0_reader.py https://myc.md` replays the hub's log under §5, and `tests/fed0_worlds_test.ts` gives it and the
+reference implementation the same random logs. It counts the evaluations of a run (§5.4) its own way, so at the very bounds of
+one it can part from the reference.
 
 ## 8. What a reader can and cannot conclude
 
