@@ -22,6 +22,8 @@ import {
   verifyEnvelope,
 } from "../src/x7000_fed_envelope.ts";
 import {
+  admit,
+  type Backend,
   CHALLENGE_QUOTA,
   countOne,
   type DayCount,
@@ -984,6 +986,193 @@ async function cases(): Promise<void> {
     check("HTTP-CODES", a === 201 && b === 409 && c === 403, `${a} ${b} ${c}`);
   }
   {
+    // Whatever its clocks say, what a hub admitted a reader admits: histories
+    // drawn at random, each envelope received by a clock up to 40 ms off, on a
+    // store that knows its last key and on one that does not (KV), where a
+    // revocation can still land before the answers it came after (SPEC §9).
+    let state = 7;
+    const rnd = (n: number) => {
+      state = (state * 1103515245 + 12345) % 2147483648;
+      return Math.floor(state / 65536) % n;
+    };
+    const walk = async (
+      be: Backend,
+      revokes: boolean,
+      ms: (n: number) => number,
+    ) => {
+      const op = await seedKey("op");
+      const text_sha256 = await sha256Hex("a");
+      let n = 0;
+      let stored = 0;
+      const post = async (k: KeyPair, type: string, body: unknown) => {
+        const e = await sign(k, type as "ask", body as Record<string, Json>);
+        const at = new Date(Date.UTC(2026, 11, 23) + ms(n++));
+        const j = await admit(be, s.roster, e, at);
+        if (j.ok) stored++;
+        return j.ok ? j.id! : null;
+      };
+      const asks: string[] = [];
+      const answers: string[] = [];
+      const members: KeyPair[] = [];
+      for (let i = 0; i < 30; i++) {
+        const what = rnd(10);
+        const m = members[rnd(members.length || 1)];
+        if (!m || what === 0) {
+          const k = await seedKey(`clock ${i}`);
+          const card = { member: k.pub, name: `m${i}`, node: "n", model };
+          if (await post(op, "card", card)) members.push(k);
+        } else if (what < 4 || !asks.length) {
+          const id = await post(rnd(2) ? op : m, "ask", {
+            prompt: `q${i}`,
+            to: [],
+            seed: i,
+          });
+          if (id) asks.push(id);
+        } else if (what < 8) {
+          const id = await post(m, "answer", {
+            ask: asks[asks.length - 1],
+            text: "a",
+            text_sha256,
+            model,
+            options: { seed: i },
+            eval_ms: i,
+            done_reason: "stop",
+          });
+          if (id) answers.push(id);
+        } else if (what === 8 && answers.length) {
+          const target = answers[answers.length - 1];
+          await post(m, "stance", { target, stance: "agree", reason: `${i}` });
+        } else if (revokes) await post(op, "revoke", { member: m.pub });
+      }
+      const log = [];
+      for (const k of (await be.list("fed:log:", undefined, 500)).names) {
+        let raw = null;
+        while (raw === null) raw = await be.get(k); // read once all arrived
+        log.push(JSON.parse(raw));
+      }
+      const r = await replay(s.roster, log);
+      return stored === r.admitted.length
+        ? []
+        : [r.rejected.map((x) => x.problems[0])];
+    };
+    const shared = (): Backend => {
+      const be = new MemoryBackend();
+      return {
+        get: (k) => be.get(k),
+        put: (k, v) => be.put(k, v),
+        list: (p, c, l) => be.list(p, c, l),
+        takeChallenge: (f, d, l) => be.takeChallenge(f, d, l),
+      };
+    };
+    // Each read may still miss a recent write, one key at a time.
+    const lagging = (): Backend => {
+      const be = shared();
+      const late = new Map<string, number>();
+      return {
+        ...be,
+        get: (k) => {
+          const n = late.get(k) ?? 0;
+          if (n) late.set(k, n - 1);
+          return n ? Promise.resolve(null) : be.get(k);
+        },
+        put: (k, v) => {
+          late.set(k, rnd(4));
+          return be.put(k, v);
+        },
+      };
+    };
+    const off = (n: number) => 100 + n + rnd(81) - 40;
+    const lost: unknown[][] = [[], [], [], []];
+    for (let i = 0; i < 12; i++) {
+      lost[0].push(...await walk(new MemoryBackend(), true, off));
+      lost[1].push(...await walk(shared(), false, off));
+      lost[3].push(...await walk(lagging(), false, off));
+    }
+    // One millisecond for all, past the thousandth key of a process.
+    for (let i = 0; i < 150; i++) {
+      lost[2].push(...await walk(new MemoryBackend(), true, () => 0));
+    }
+    check("HUB-ORDER", lost[0].length === 0, JSON.stringify(lost[0][0]));
+    check("HUB-ORDER-SHARED", lost[1].length === 0, JSON.stringify(lost[1][0]));
+    check("HUB-ORDER-WRAP", lost[2].length === 0, JSON.stringify(lost[2][0]));
+    check("HUB-ORDER-LAG", lost[3].length === 0, JSON.stringify(lost[3][0]));
+  }
+  {
+    // A revocation that arrives while its member's answer is being admitted
+    // (Codex on #58): whichever is taken first, readers admit what was stored.
+    const be = new MemoryBackend();
+    const at = (i: number, ms: number, last?: () => Promise<null>) =>
+      admit(
+        be,
+        s.roster,
+        s.log[i].envelope,
+        new Date(1767225600000 + ms),
+        last,
+      );
+    await at(0, 0);
+    await at(3, 1);
+    const ready = Promise.withResolvers<void>();
+    const go = Promise.withResolvers<void>();
+    const answer = at(4, 2, async () => {
+      ready.resolve();
+      await go.promise;
+      return null;
+    });
+    await Promise.race([ready.promise, answer]);
+    const revoke = at(12, 3);
+    await new Promise((r) => setTimeout(r, 5));
+    go.resolve();
+    const stored = [(await answer).ok, (await revoke).ok];
+    const log = [];
+    for (const k of (await be.list("fed:log:", undefined, 500)).names) {
+      log.push(JSON.parse((await be.get(k))!));
+    }
+    const r = await replay(s.roster, log);
+    check(
+      "HUB-ORDER-OVERLAP",
+      stored.every(Boolean) && r.rejected.length === 0,
+      JSON.stringify([stored, r.rejected]),
+    );
+  }
+  {
+    // A binding stored before its place was kept with it: found through the
+    // index, and an answer waits while the index does not show it.
+    const be = new MemoryBackend();
+    const at = (i: number, ms: number) =>
+      admit(be, s.roster, s.log[i].envelope, new Date(1767225600000 + ms));
+    await at(3, 0);
+    const card = `fed:id:${(await at(0, 10)).id}`;
+    const place = be.map.get(card)!;
+    for (const [k, v] of be.map) {
+      if (!k.startsWith("fed:member:")) continue;
+      const { log: _, ...old } = JSON.parse(v);
+      be.map.set(k, JSON.stringify(old));
+    }
+    be.map.delete(card);
+    const early = await at(4, 5);
+    be.map.set(card, place);
+    const later = await at(4, 5);
+    const last = be.newest()!;
+    // A binding stored now needs no index for its place (Codex on #58).
+    const now = new MemoryBackend();
+    const on = (i: number, ms: number) =>
+      admit(now, s.roster, s.log[i].envelope, new Date(1767225600000 + ms));
+    await on(3, 0);
+    now.map.delete(`fed:id:${(await on(0, 10)).id}`);
+    const kept = await on(4, 5);
+    check(
+      "HUB-ORDER-BINDING",
+      kept.ok && now.newest()!.endsWith(kept.id!),
+      JSON.stringify([kept.problems, now.newest()]),
+    );
+    check(
+      "HUB-ORDER-OLD-BINDING",
+      !early.ok && early.problems[0].startsWith("NOT_YET ") && later.ok &&
+        last > place && last.endsWith(later.id!),
+      JSON.stringify([early.problems, later.problems]),
+    );
+  }
+  {
     // A hub limits challenges per key and per day, counting admitted ones.
     const be = new MemoryBackend();
     const post = async (e: unknown) =>
@@ -1019,7 +1208,8 @@ async function cases(): Promise<void> {
   }
   {
     // A burst is limited as a sequence is: nine admitted, then eleven at once
-    // (Codex on 323a24dd: all twenty were stored), on a hub of one process and
+    // (Codex on 323a24dd: all twenty were stored), on a hub in memory, also
+    // where it does not take one envelope at a time, and
     // on the worker, whose instances share nothing but KV and one object.
     const burst = await Promise.all(
       Array.from(
@@ -1054,14 +1244,25 @@ async function cases(): Promise<void> {
     const n = CHALLENGE_QUOTA.perKeyPerDay;
     const want = `${n} stored, ${n} told 201, ${n} told 429`;
 
-    const be = new MemoryBackend();
     const log = s.log.slice(0, 18).map((x) => x.envelope);
-    for (const e of log) await handleFed(request(e), be, s.roster);
-    const one = await run(
-      (e) => handleFed(request(e), be, s.roster),
-      (k) => be.get(k),
-    );
-    check("HTTP-QUOTA-BURST", one === want, one);
+    const bursts: string[] = [];
+    for (const alone of [true, false]) {
+      const be = new MemoryBackend();
+      const hub: Backend = alone ? be : {
+        get: (k) => be.get(k),
+        put: (k, v) => be.put(k, v),
+        list: (p, c, l) => be.list(p, c, l),
+        takeChallenge: (f, d, l) => be.takeChallenge(f, d, l),
+      };
+      for (const e of log) await handleFed(request(e), hub, s.roster);
+      bursts.push(
+        await run(
+          (e) => handleFed(request(e), hub, s.roster),
+          (k) => be.get(k),
+        ),
+      );
+    }
+    check("HTTP-QUOTA-BURST", bursts.every((x) => x === want), `${bursts}`);
 
     // The worker's counter: every look and every count waits for storage.
     const tick = () => new Promise<void>((r) => setTimeout(r, 1));

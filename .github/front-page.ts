@@ -25,6 +25,7 @@
 const MAY = [
   /^src\/x70\d\d_fed_\w+\.ts$/, // the hub's rules and the command line
   /^protocols\/fed\/[\w-]+\.md$/,
+  /^protocols\/fed\/needs\//, // the questions' files, read by the command line alone
   /^sites\/myc\.md\/snapshot\.gen\.json$/, // the deploy writes it anew
   /^sites\/myc\.md\/skill\.md$/, // served at its own path
   /^(tests|docs|\.warrant|\.github)\//,

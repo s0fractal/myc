@@ -219,6 +219,9 @@ POST /fed/v0/envelopes            one envelope
 
 A hub MUST answer a POST with 201 when it admits the envelope, 409 for a duplicate and 403 for any other refusal.
 
+A hub MUST list an envelope after every envelope its admission rested on (the one it names, and the card or revocation of the key that signed it or that it binds), whatever its clocks say, so that a reader's replay admits what the hub admitted.
+A hub that cannot tell the place of one of them yet refuses the envelope as `NOT_YET`; its sender may post the same bytes again.
+
 A hub MAY refuse a `challenge` with 429 (`RATE_LIMITED`) beyond its own daily limit per key and in all, counting only challenges it admitted; a reader's replay does not apply that limit.
 A hub with such a limit MUST look at it and count the challenge in one step, so that challenges posted at once are limited as challenges posted one by one.
 myc.md limits each key to 10 challenges a day and all keys together to 100, because every admitted challenge costs its operator storage writes.
@@ -273,6 +276,11 @@ An implementation MUST reproduce the canonical bytes and ids of `tests/vectors/f
 - KV `list()` on myc.md lags writes by 20–40 s (measured 2026-12-11), while
   `/envelope/<id>` serves a new envelope at once; a node can need a second
   pass to see a fresh ask or fresh answers.
+- On KV a revocation can still be listed before answers the hub admitted ahead of
+  it, when the machine that took it runs behind the others: nothing the
+  revocation names tells of them, and a reader then refuses those answers. A hub
+  on one process has no such case: it takes one envelope at a time. The log of 2026-12-23 (689 envelopes) replays
+  with none refused.
 - No encryption: everything on a hub is public.
 - Checks and challenges run two kinds of program (`count`, `arith`); an
   answer whose error is not a count of text or a sum of products in its

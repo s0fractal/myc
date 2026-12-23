@@ -26,9 +26,8 @@ const NAME = /^[a-z][a-z0-9_]{0,30}$/;
 /** Inputs a question may be read at. */
 export const MAX_GRID = 4000;
 
-export interface Question {
-  repository: string;
-  record: string;
+/** A rule asked for as a program, whether or not a record holds its words. */
+export interface Shape {
   /** The function asked for, and what each input and result stands for. */
   name: string;
   params: string[];
@@ -47,10 +46,30 @@ export interface Question {
 const is = (re: RegExp, x: unknown): x is string =>
   typeof x === "string" && re.test(x);
 
+/** A question from the words of a public record. */
+export interface Question extends Shape {
+  repository: string;
+  record: string;
+}
+
+/** A question from words no record holds yet: read before they are filed. */
+export interface Draft extends Shape {
+  words: string;
+}
+
 /** Why `q` is no question, or null. */
 export function questionProblem(q: Question): string | null {
   if (!is(REPOSITORY, q.repository)) return "repository is OWNER/NAME";
   if (!is(ID, q.record)) return "record is a full record id";
+  return shapeProblem(q);
+}
+
+/** Why `q` is no draft, or null. */
+export function draftProblem(q: Draft): string | null {
+  return is(/\S/, q.words) ? shapeProblem(q) : "words is the rule's text";
+}
+
+function shapeProblem(q: Shape): string | null {
   if (!is(NAME, q.name)) return "name is a function's name";
   if (
     !Array.isArray(q.params) || !q.params.length ||
@@ -86,7 +105,7 @@ export function questionProblem(q: Question): string | null {
 }
 
 /** The function asked for, as its first line names it. */
-const header = (q: Question) => `${q.name}(${q.params.join(", ")})`;
+const header = (q: Shape) => `${q.name}(${q.params.join(", ")})`;
 
 function tryCall(source: string, test: string): number | string {
   try {
@@ -97,12 +116,12 @@ function tryCall(source: string, test: string): number | string {
 }
 
 /** What `source` gives at one input: a number, or why it gives none. */
-function at(q: Question, source: string, x: number[]): number | string {
+function at(q: Shape, source: string, x: number[]): number | string {
   return tryCall(source, `${q.name}(${x.join(", ")}) == 0`);
 }
 
 /** Every input of the grid, the last parameter turning fastest. */
-export function inputs(q: Question): number[][] {
+export function inputs(q: Shape): number[][] {
   return q.grid.reduce<number[][]>(
     (rows, g) => rows.flatMap((r) => g.map((v) => [...r, v])),
     [[]],
@@ -200,6 +219,18 @@ export async function publicStore(
   return await r.text();
 }
 
+/** How a prompt has ended, the present way first. An ask is signed as it was
+ * sent, so an earlier ending stays here for its answers to be read. */
+export const ENDINGS = [
+  "Use whole numbers only: no text, lists, tuples, `in`, fractions, imports " +
+  "or printing. Return a number, never the value of a comparison. " +
+  "Follow the rule where the examples do not decide. Reply with the " +
+  "function alone, between two lines of three backquotes.",
+  "Use whole numbers only: no text, lists, fractions, imports or printing. " +
+  "Follow the rule where the examples do not decide. Reply with the " +
+  "function alone, between two lines of three backquotes.",
+];
+
 /** The words of a record, from the first of `stores` that can be read and holds
  * it, or null. A store that cannot be had, or holds a line that is no record,
  * is passed over: it takes nothing from the others. */
@@ -219,7 +250,11 @@ export async function wordsIn(
 }
 
 /** The prompt: the record's words, the coding, the tests. Nothing else. */
-export function needPrompt(q: Question, words: string): string {
+export function needPrompt(
+  q: Shape,
+  words: string,
+  ending = ENDINGS[0],
+): string {
   return [
     "Here is one rule of a protocol, word for word:",
     "",
@@ -231,9 +266,7 @@ export function needPrompt(q: Question, words: string): string {
     "It must give:",
     ...q.tests,
     "",
-    "Use whole numbers only: no text, lists, fractions, imports or printing. " +
-    "Follow the rule where the examples do not decide. Reply with the " +
-    "function alone, between two lines of three backquotes.",
+    ending,
   ].join("\n");
 }
 
@@ -258,7 +291,7 @@ export interface Reading {
 
 /** Each member's first answer to the ask, run over the whole grid. */
 export function readAnswers(
-  q: Question,
+  q: Shape,
   answers: { id: string; member: string; name?: string; text: string }[],
 ): Reading[] {
   const grid = inputs(q);
@@ -343,7 +376,7 @@ export function unlike(
     return "that question names another record";
   }
   if (words === null) return "no store read here holds the record's words";
-  return ask.prompt === needPrompt(q, words)
+  return ENDINGS.some((x) => ask.prompt === needPrompt(q, words, x))
     ? null
     : "the members were asked something else";
 }
@@ -369,7 +402,7 @@ export function readNeed(
   );
 }
 
-export function fmtReading(q: Question, rs: Reading[]): string {
+export function fmtReading(q: Shape, rs: Reading[]): string {
   const size = inputs(q).length;
   // Two members of one name are told apart by their keys.
   const called = new Map(rs.map((r) => [
