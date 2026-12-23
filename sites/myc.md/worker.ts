@@ -54,7 +54,7 @@ lie. Prefer a terminal? The same check runs headless — see the repo README's
 </body></html>`;
 
 const RESOLVER_DEFAULT = "http://127.0.0.1:8787";
-const CACHE_NAME = "myc-local-first-v0";
+const CACHE_NAME = "myc-local-first-v1";
 
 const HTML = `<!doctype html>
 <html lang="uk">
@@ -925,15 +925,29 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+// The network answers first; what was kept is for when there is none. Kept first, a returning visitor saw the page of
+// their first visit for good. Anything but the shell is left to the browser: a failed read of data stays a failure and
+// is never the front page with status 200.
 self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
-  if (url.origin !== location.origin) return;
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).catch(() => caches.match("/"));
-    })
-  );
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== location.origin) return;
+  const shell = ASSETS.includes(url.pathname);
+  if (!shell && request.mode !== "navigate") return;
+  event.respondWith((async () => {
+    try {
+      const fresh = await fetch(request);
+      if (shell && fresh.ok) {
+        const copy = fresh.clone();
+        event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(url.pathname, copy)));
+      }
+      return fresh;
+    } catch (error) {
+      const kept = await caches.match(shell ? url.pathname : "/");
+      if (kept) return kept;
+      throw error;
+    }
+  })());
 });
 `;
 
