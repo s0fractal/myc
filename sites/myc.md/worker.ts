@@ -926,24 +926,23 @@ self.addEventListener("activate", (event) => {
 });
 
 // The network answers first; what was kept is for when there is none. Kept first, a returning visitor saw the page of
-// their first visit for good. Anything but the shell is left to the browser: a failed read of data stays a failure and
-// is never the front page with status 200.
+// their first visit for good. Anything but the shell is left to the browser, also when it is opened as a page: a
+// failed read stays a failure and is never the front page with status 200.
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== location.origin) return;
-  const shell = ASSETS.includes(url.pathname);
-  if (!shell && request.mode !== "navigate") return;
+  if (!ASSETS.includes(url.pathname)) return;
   event.respondWith((async () => {
     try {
       const fresh = await fetch(request);
-      if (shell && fresh.ok) {
+      if (fresh.ok) {
         const copy = fresh.clone();
         event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(url.pathname, copy)));
       }
       return fresh;
     } catch (error) {
-      const kept = await caches.match(shell ? url.pathname : "/");
+      const kept = await caches.match(url.pathname);
       if (kept) return kept;
       throw error;
     }

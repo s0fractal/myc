@@ -277,7 +277,9 @@ Deno.test("a returning visitor sees today's page, and the last one seen when the
   same(await ask("/", "navigate"), "second /");
   same(await ask("/app.js"), "second /app.js");
   same(await ask("/styles.css"), "first /styles.css");
-  same(await ask("/fed", "navigate"), "second /");
+  for (const p of ["/fed", "/snapshot.json", "/attestation", "/health"]) {
+    same(await ask(p, "navigate"), "left to the browser");
+  }
   // data is the browser's to fetch: a failed read is never the front page with status 200
   same(await ask("/fed/log"), "left to the browser");
   same(await ask("/", "cors", "POST"), "left to the browser");

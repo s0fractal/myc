@@ -58,7 +58,8 @@ async function cases() {
         !be.map.has("fed:id:x"),
       died,
     );
-    // A file that cannot be read is no new one: nothing is written over it.
+    // A file that cannot be read is no new one: nothing is written over it. Cut,
+    // with a byte that is no text (Codex on #58), or holding another thing.
     const was = Deno.env.get("MYC_FED_HOME");
     Deno.env.set("MYC_FED_HOME", home);
     const spoilt: string[] = [];
@@ -70,17 +71,42 @@ async function cases() {
       })
     ) {
       const p = join(home, name);
-      Deno.writeTextFileSync(p, '{"cut": ');
-      let why = "opened as new";
-      try {
-        await open();
-      } catch (err) {
-        why = (err as Error).message;
+      const ours = name === "hub.json"
+        ? { "fed:x": "?" }
+        : name === "keys.json"
+        ? { node: "?", operator: { pub: "a", priv: "b" }, members: {} }
+        : { x: { statement: "?" } };
+      const good = new TextEncoder().encode(JSON.stringify(ours));
+      Deno.writeFileSync(p, good);
+      await open(); // it differs from a good one in the damage alone
+      const byte = good.map((b) => b === 63 ? 255 : b);
+      const others = ["null", "false", "0", '""', "[]", '{"x": 1}'];
+      if (name === "keys.json") {
+        others.push(
+          JSON.stringify({ ...ours, operator: { pub: "a" } }),
+          JSON.stringify({ ...ours, members: { m: 1 } }),
+          JSON.stringify({ ...ours, members: null }),
+          "{}",
+        );
       }
-      if (
-        !why.includes(`${name} cannot be read`) ||
-        Deno.readTextFileSync(p) !== '{"cut": '
-      ) spoilt.push(`${name}: ${why}`);
+      for (
+        const bad of [
+          byte,
+          ...['{"cut": ', ...others].map((x) => new TextEncoder().encode(x)),
+        ]
+      ) {
+        Deno.writeFileSync(p, bad);
+        let why = "opened as new";
+        try {
+          await open();
+        } catch (err) {
+          why = (err as Error).message;
+        }
+        if (
+          !why.includes(`${name} cannot be read`) ||
+          `${Deno.readFileSync(p)}` !== `${bad}`
+        ) spoilt.push(`${name} ${new TextDecoder().decode(bad)}: ${why}`);
+      }
       Deno.removeSync(p);
     }
     const none = loadKeys() === null && Object.keys(loadSeals()).length === 0;

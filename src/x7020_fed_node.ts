@@ -49,16 +49,29 @@ export function fedHome(): string {
     join(Deno.env.get("HOME") ?? ".", ".myc", "fed");
 }
 
-/** The JSON in `path`, or `none` where no file is. One that cannot be read is
- * an error: taken for a new one, it would be written over. */
-function readJson<T>(path: string, none: T): T {
+type Obj = Record<string, unknown>;
+const isObj = (x: unknown): x is Obj =>
+  typeof x === "object" && x !== null && !Array.isArray(x);
+
+/** The object in `path`, or `none` where no file is. One that cannot be read,
+ * or is not what this program writes there, is an error: taken for a new one,
+ * it would be written over. A byte that is no UTF-8 is not replaced either: it
+ * stands in someone's signed words. */
+function readJson<T>(path: string, none: T, ours: (o: Obj) => boolean): T {
   try {
-    return JSON.parse(Deno.readTextFileSync(path));
+    const bytes = Deno.readFileSync(path);
+    const o = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+    );
+    if (!isObj(o) || !ours(o)) throw new Error("it holds something else");
+    return o as T;
   } catch (err) {
     if (err instanceof Deno.errors.NotFound) return none;
     throw new Error(`${path} cannot be read: ${(err as Error).message}`);
   }
 }
+const isPair = (x: unknown) =>
+  isObj(x) && typeof x.pub === "string" && typeof x.priv === "string";
 
 /** Written beside and renamed: a reader sees the old file or the new one. */
 function writeWhole(path: string, text: string, mode?: number): void {
@@ -69,7 +82,13 @@ function writeWhole(path: string, text: string, mode?: number): void {
 }
 
 export function loadKeys(): Keys | null {
-  return readJson<Keys | null>(join(fedHome(), "keys.json"), null);
+  return readJson<Keys | null>(
+    join(fedHome(), "keys.json"),
+    null,
+    (k) =>
+      typeof k.node === "string" && isPair(k.operator) &&
+      isObj(k.members) && Object.values(k.members).every(isPair),
+  );
 }
 
 export function saveKeys(k: Keys): void {
@@ -80,7 +99,11 @@ export function saveKeys(k: Keys): void {
 /** Secrets of sealed asks this node has posted and not opened yet, by ask id.
  * Written before the ask is posted: a round that dies loses no seal. */
 export function loadSeals(): Record<string, Sealed> {
-  return readJson(join(fedHome(), "seals.json"), {});
+  return readJson(
+    join(fedHome(), "seals.json"),
+    {},
+    (s) => Object.values(s).every(isObj),
+  );
 }
 
 export function saveSeals(s: Record<string, Sealed>): void {
@@ -126,7 +149,11 @@ export class FileBackend extends MemoryBackend {
       if (!(err instanceof Deno.errors.NotFound)) throw err;
     }
     if (is === this.#seen) return;
-    this.map = new Map(Object.entries(readJson(this.path, {})));
+    this.map = new Map(Object.entries(readJson<Record<string, string>>(
+      this.path,
+      {},
+      (m) => Object.values(m).every((v) => typeof v === "string"),
+    )));
     this.#seen = is;
   }
   override exclusive<T>(run: () => Promise<T>): Promise<T> {
