@@ -21,11 +21,13 @@ import {
   sign,
   verifyEnvelope,
 } from "../src/x7000_fed_envelope.ts";
+import { parseRequestSeed } from "../src/x7030_fed_cli.ts";
 import {
   admit,
   type Backend,
   CHALLENGE_QUOTA,
   countOne,
+  creditLedger,
   type DayCount,
   handleFed,
   judge,
@@ -64,6 +66,7 @@ import {
   statedInteger,
 } from "../src/x7050_fed_check.ts";
 import { BUDGET, budgets } from "../src/x7060_fed_budget.ts";
+import { CreditLedger, credits } from "../src/x7065_fed_credit.ts";
 import {
   callOf,
   catches,
@@ -76,7 +79,7 @@ import {
 } from "../src/x7055_fed_seal.ts";
 import type { Json } from "../src/x7000_fed_envelope.ts";
 
-import worker, { FedQuota } from "../sites/myc.md/worker.ts";
+import worker, { fedBackend, FedQuota } from "../sites/myc.md/worker.ts";
 
 const BUDGET_AS_OF = "2026-12-13";
 const DAY4 = "2026-12-14";
@@ -600,6 +603,35 @@ async function scenario() {
     await tested({ claimed: 54 }),
     "CLAIM_NOT_QUOTED",
   );
+  // Requests and credit (§5.5 / MYC-3): stranger earned 2 credits above
+  // (count challenge settled by check, and test challenge on unsealed ask).
+  const DAY6 = "2026-12-22T00:00:00Z";
+  const reqBy = (by: KeyPair, prompt = "Check this claim", seed = 9) =>
+    sign(by, "request", { prompt, to: [], seed }, DAY6);
+  const req1 = await reqBy(stranger, "Verify: 2 + 2 = 4", 9);
+  const req1Id = await envelopeId(req1);
+  const badReq = {
+    ...await reqBy(stranger, "x", 10),
+    body: { prompt: "", to: [], seed: 10 },
+  };
+  add("a member with no credit sends a request", await reqBy(m2), "NO_CREDIT");
+  add("stranger spends its first credit on a request", req1, "ADMITTED");
+  add(
+    "m2 answers stranger's request",
+    await answer(req1Id, "4", DAY6),
+    "ADMITTED",
+  );
+  add(
+    "stranger spends its second credit on a request",
+    await reqBy(stranger, "Verify: 3 + 3 = 6", 11),
+    "ADMITTED",
+  );
+  add(
+    "stranger with no credit left sends a third request",
+    await reqBy(stranger, "One more?", 12),
+    "NO_CREDIT",
+  );
+  add("a request with an empty prompt", badReq, "SHAPE");
   return {
     programsFrom,
     op,
@@ -628,15 +660,18 @@ async function scenario() {
 async function verdicts(roster: Roster, envelopes: unknown[]) {
   const ids = new Map<string, Envelope>();
   const members = new Map();
+  const ledger = new CreditLedger();
   const out: string[] = [];
   for (const e of envelopes) {
     const j = await judge(e, roster, {
       has: (i) => Promise.resolve(ids.has(i)),
       get: (i) => Promise.resolve(ids.get(i) ?? null),
       member: (p) => Promise.resolve(members.get(p) ?? null),
+      credit: (p) => Promise.resolve(ledger.available(p)),
     });
     if (j.ok) {
       ids.set(j.id!, e as Envelope);
+      ledger.next(j.id!, e as Envelope);
       if (j.member) members.set(j.member.pub, j.member.state);
     }
     out.push(j.ok ? "ADMITTED" : code(j.problems));
@@ -677,6 +712,7 @@ async function vectorDocument() {
     return { as_of, canonical: text, sha256: await sha256Hex(text) };
   };
   const budgetVec = await budgetAt(BUDGET_AS_OF);
+  const creditText = canonical(credits(adm.admitted) as unknown as Json);
   return {
     v: "myc.fed/0",
     what:
@@ -694,6 +730,7 @@ async function vectorDocument() {
     log,
     budget: budgetVec,
     budget_sealed: await budgetAt(DAY4),
+    credit: { canonical: creditText, sha256: await sha256Hex(creditText) },
   };
 }
 
@@ -1062,6 +1099,9 @@ async function cases(): Promise<void> {
         put: (k, v) => be.put(k, v),
         list: (p, c, l) => be.list(p, c, l),
         takeChallenge: (f, d, l) => be.takeChallenge(f, d, l),
+        takeCredit: (f, id, er, sp) => be.takeCredit(f, id, er, sp),
+        releaseCredit: (f, id) => be.releaseCredit(f, id),
+        settle: be.settle,
       };
     };
     // Each read may still miss a recent write, one key at a time.
@@ -1253,6 +1293,9 @@ async function cases(): Promise<void> {
         put: (k, v) => be.put(k, v),
         list: (p, c, l) => be.list(p, c, l),
         takeChallenge: (f, d, l) => be.takeChallenge(f, d, l),
+        takeCredit: (f, id, er, sp) => be.takeCredit(f, id, er, sp),
+        releaseCredit: (f, id) => be.releaseCredit(f, id),
+        settle: be.settle,
       };
       for (const e of log) await handleFed(request(e), hub, s.roster);
       bursts.push(
@@ -2439,6 +2482,881 @@ async function cases(): Promise<void> {
     );
   }
 
+  // --- requests & credit (§5.5 / MYC-3) --------------------------------
+  {
+    const DAY6 = "2026-12-22T00:00:00Z";
+    const m3 = await seedKey("m3");
+    const m4 = await seedKey("m4");
+    const stranger2 = await seedKey("stranger2");
+    const reqBase = await sign(
+      s.stranger,
+      "request",
+      { prompt: "Verify", to: [], seed: 1 },
+      DAY6,
+    );
+    const badShapes: Record<string, unknown>[] = [
+      { ...reqBase, body: { prompt: "", to: [], seed: 1 } },
+      { ...reqBase, body: { prompt: "x".repeat(16001), to: [], seed: 1 } },
+      { ...reqBase, body: { prompt: "ok", to: ["not-hex"], seed: 1 } },
+      { ...reqBase, body: { prompt: "ok", to: [], seed: 1.5 } },
+      { ...reqBase, body: { prompt: "ok", to: [], seed: "1" } },
+    ];
+    const shapeResults = await Promise.all(badShapes.map(verifyEnvelope));
+    const goodShape = await verifyEnvelope(reqBase);
+    check(
+      "REQ-SHAPE",
+      goodShape.ok &&
+        shapeResults.every((r) => !r.ok && code(r.problems) === "SHAPE"),
+      JSON.stringify([goodShape.ok, shapeResults.map((r) => code(r.problems))]),
+    );
+
+    const card3 = await sign(s.op, "card", {
+      member: m3.pub,
+      name: "qwen@n",
+      node: "n",
+      model: { runtime: "ollama", name: "qwen3:8b", digest: "d1" },
+    }, DAY6);
+    const card4 = await sign(s.op, "card", {
+      member: m4.pub,
+      name: "deepseek@n",
+      node: "n",
+      model: { runtime: "ollama", name: "deepseek-coder-v2:16b", digest: "d2" },
+    }, DAY6);
+    const q = await sign(s.op, "ask", {
+      prompt: "What is 439 * 31 + 425?",
+      to: [],
+      seed: 1,
+    }, DAY6);
+    const qid = await envelopeId(q);
+    const wrong = await sign(s.m2, "answer", {
+      ask: qid,
+      text: "It is 14000.",
+      text_sha256: await sha256Hex("It is 14000."),
+    }, DAY6);
+    const wrongId = await envelopeId(wrong);
+    const right = await sign(m3, "answer", {
+      ask: qid,
+      text: "It is 14034, not 14000.",
+      text_sha256: await sha256Hex("It is 14034, not 14000."),
+    }, DAY6);
+    const whole = { op: "arith", text: "439 * 31 + 425" };
+    const part = { op: "arith", text: "439 * 31" };
+    const cWhole = await s.chal(
+      {
+        target: wrongId,
+        quote: "14000",
+        claimed: 14000,
+        check: whole,
+        expect: 14034,
+      },
+      s.stranger,
+      DAY6,
+    );
+    const cPart = await s.chal(
+      {
+        target: wrongId,
+        quote: "14000",
+        claimed: 14000,
+        check: part,
+        expect: 13609,
+      },
+      stranger2,
+      DAY6,
+    );
+    const cOnRight = await s.chal(
+      {
+        target: await envelopeId(right),
+        quote: "14000",
+        claimed: 14000,
+        check: whole,
+        expect: 14034,
+      },
+      s.stranger,
+      DAY6,
+    );
+    const settle = await sign(s.op, "check", {
+      ask: qid,
+      check: whole,
+      expect: 14034,
+    }, DAY6);
+    const cq = await sign(s.op, "ask", {
+      prompt: "Write f:\nf(3) == 6",
+      to: [],
+      seed: 2,
+    }, DAY6);
+    const cqid = await envelopeId(cq);
+    const prog = "def f(n):\n    return n + 2";
+    const cAns = await sign(s.m2, "answer", {
+      ask: cqid,
+      text: prog,
+      text_sha256: await sha256Hex(prog),
+    }, DAY6);
+    const cTest = await s.chal(
+      {
+        target: await envelopeId(cAns),
+        quote: prog,
+        claimed: 6,
+        check: { op: "test", text: "f(3) == 6" },
+        expect: 5,
+      },
+      s.stranger,
+      DAY6,
+    );
+    // Sealed ask credit settlement: only missed/alarm earn 1 credit.
+    const sq = await s.sealedAsk(CANARY);
+    const sqId = await envelopeId(sq);
+    const sqWrong = await s.answer(sqId, "RIGHT: 4 letters");
+    const sqChal = await s.chal(
+      {
+        target: await envelopeId(sqWrong),
+        quote: "4",
+        claimed: 4,
+        check: CANARY.check,
+        expect: 3,
+      },
+      s.stranger,
+      DAY4 + "T00:00:00Z",
+    );
+    const sqRev = await s.reveal(sqId, CANARY);
+    const card2 = await sign(s.op, "card", {
+      member: s.m2.pub,
+      name: "m2",
+      node: "n",
+      model,
+    }, AT);
+    const m2Base = [card2, card3, card4, q, wrong, right];
+    const cred2 = async (log: unknown[], key = s.stranger.pub) =>
+      credits((await replay(s.roster, log)).admitted).keys[key]?.earned ?? 0;
+    const e2 = [
+      await cred2([...m2Base, cWhole]),
+      await cred2([...m2Base, cWhole, settle]),
+      await cred2([...m2Base, cPart, settle], stranger2.pub),
+      await cred2([...m2Base, cOnRight, settle]),
+      await cred2([card2, cq, cAns, cTest]),
+      await cred2([card2, sq, sqWrong, sqChal, sqRev]),
+    ];
+    check("CREDIT-EARN", e2.join() === "0,1,0,0,1,1", e2.join());
+
+    // Anti-farming limits + no credit from answers to a `request`.
+    const cSecond = await s.chal(
+      {
+        target: wrongId,
+        quote: "14000",
+        claimed: 14000,
+        check: whole,
+        expect: 14034,
+        n: 2,
+      },
+      stranger2,
+      DAY6,
+    );
+    const cAsker = await s.chal(
+      {
+        target: wrongId,
+        quote: "14000",
+        claimed: 14000,
+        check: whole,
+        expect: 14034,
+      },
+      s.op,
+      DAY6,
+    );
+    const cSelf = await s.chal(
+      {
+        target: wrongId,
+        quote: "14000",
+        claimed: 14000,
+        check: whole,
+        expect: 14034,
+      },
+      s.m2,
+      DAY6,
+    );
+    const wrong2 = await sign(s.m2, "answer", {
+      ask: qid,
+      text: "Actually 14001.",
+      text_sha256: await sha256Hex("Actually 14001."),
+    }, DAY6);
+    const cAns2 = await s.chal(
+      {
+        target: await envelopeId(wrong2),
+        quote: "14001",
+        claimed: 14001,
+        check: whole,
+        expect: 14034,
+      },
+      stranger2,
+      DAY6,
+    );
+    const reqPaid = await sign(s.stranger, "request", {
+      prompt: "Write f:\nf(3) == 6",
+      to: [],
+      seed: 3,
+    }, DAY6);
+    const reqPaidId = await envelopeId(reqPaid);
+    const reqAns = await sign(s.m2, "answer", {
+      ask: reqPaidId,
+      text: prog,
+      text_sha256: await sha256Hex(prog),
+    }, DAY6);
+    const cOnReq = await s.chal(
+      {
+        target: await envelopeId(reqAns),
+        quote: prog,
+        claimed: 6,
+        check: { op: "test", text: "f(3) == 6" },
+        expect: 5,
+      },
+      stranger2,
+      DAY6,
+    );
+    // A question is settled once: told after its first check, a challenge earns
+    // nothing, though the asker checks again.
+    const settle2 = await sign(s.op, "check", {
+      ask: qid,
+      check: whole,
+      expect: 14034,
+    }, "2026-12-16T00:00:09Z");
+    const lims = [
+      await cred2([...m2Base, settle, cWhole, settle2]),
+      await cred2([...m2Base, cWhole, cSecond, settle], stranger2.pub),
+      await cred2([...m2Base, cAsker, settle], s.op.pub),
+      await cred2([...m2Base, cSelf, settle], s.m2.pub),
+      await cred2([...m2Base, wrong2, cAns2, settle], stranger2.pub),
+      await cred2(
+        [card2, cq, cAns, cTest, reqPaid, reqAns, cOnReq],
+        stranger2.pub,
+      ),
+    ];
+    check("CREDIT-LIMITS", lims.join() === "0,0,0,0,0,0", lims.join());
+
+    // Admission and spend rules: 0 credit refused, non-transferable, duplicate 409.
+    const rNoOp = await verdicts(s.roster, [
+      card2,
+      await sign(s.op, "request", { prompt: "op?", to: [], seed: 1 }, DAY6),
+    ]);
+    const rNoM2 = await verdicts(s.roster, [
+      card2,
+      await sign(s.m2, "request", { prompt: "m2?", to: [], seed: 1 }, DAY6),
+    ]);
+    const rOther = await verdicts(s.roster, [
+      card2,
+      cq,
+      cAns,
+      cTest,
+      await sign(
+        stranger2,
+        "request",
+        { prompt: "steal", to: [], seed: 1 },
+        DAY6,
+      ),
+    ]);
+    check(
+      "REQ-ADMIT",
+      rNoOp[1] === "NO_CREDIT" && rNoM2[1] === "NO_CREDIT" &&
+        rOther[4] === "NO_CREDIT",
+      JSON.stringify([rNoOp[1], rNoM2[1], rOther[4]]),
+    );
+
+    const reqSpend1 = await sign(
+      s.stranger,
+      "request",
+      { prompt: "first", to: [], seed: 1 },
+      DAY6,
+    );
+    const reqSpend2 = await sign(
+      s.stranger,
+      "request",
+      { prompt: "second", to: [], seed: 2 },
+      DAY6,
+    );
+    const vSpend = await verdicts(s.roster, [
+      card2,
+      cq,
+      cAns,
+      cTest,
+      reqSpend1,
+      reqSpend1,
+      reqSpend2,
+    ]);
+    check(
+      "REQ-SPEND",
+      vSpend[4] === "ADMITTED" && vSpend[5] === "DUPLICATE" &&
+        vSpend[6] === "NO_CREDIT",
+      vSpend.slice(4).join(","),
+    );
+
+    // Atomic spend on MemoryBackend + GET /fed/v0/credit endpoints.
+    {
+      const be = new MemoryBackend();
+      const post = (e: Envelope) =>
+        handleFed(
+          new Request("https://hub/fed/v0/envelopes", {
+            method: "POST",
+            body: JSON.stringify(e),
+          }),
+          be,
+          s.roster,
+        );
+      for (const e of [card2, cq, cAns, cTest]) {
+        const r = await post(e);
+        if (!r || r.status !== 201) {
+          throw new Error(`setup failed: ${r?.status}`);
+        }
+      }
+      const [b1, b2] = await Promise.all([post(reqSpend1), post(reqSpend2)]);
+      const statuses = [b1!.status, b2!.status].sort().join(",");
+      // Also verify takeCredit itself stays atomic under concurrent callers
+      // without MemoryBackend.exclusive() serialization.
+      const raceBe = new MemoryBackend();
+      const [tc1, tc2] = await Promise.all([
+        raceBe.takeCredit(s.stranger.pub, "r1", 1, 0),
+        raceBe.takeCredit(s.stranger.pub, "r2", 1, 0),
+      ]);
+      const raceOk = [tc1, tc2].filter((x) => x === null).length === 1;
+      const dup = await post(reqSpend1);
+      const dup2 = await post(reqSpend2);
+      const dupStatuses = [dup!.status, dup2!.status].sort().join(",");
+      const credAll = await (await handleFed(
+        new Request("https://hub/fed/v0/credit"),
+        be,
+        s.roster,
+      ))!.json();
+      const credKey = await (await handleFed(
+        new Request(`https://hub/fed/v0/credit?key=${s.stranger.pub}`),
+        be,
+        s.roster,
+      ))!.json();
+      check(
+        "REQ-BURST",
+        statuses === "201,403" && raceOk && dupStatuses === "403,409" &&
+          credAll.keys[s.stranger.pub]?.earned === 1 &&
+          credAll.keys[s.stranger.pub]?.spent === 1 &&
+          credKey.available === 0,
+        JSON.stringify({ statuses, raceOk, dupStatuses, credAll, credKey }),
+      );
+    }
+
+    // The hub's stored ledger: the same as a replay after every envelope, read
+    // in bounded steps, after the signature, and never from the last moments.
+    {
+      class Counting extends MemoryBackend {
+        reads = 0;
+        override get(k: string) {
+          this.reads++;
+          return super.get(k);
+        }
+        override list(p: string, c: string | undefined, n: number) {
+          this.reads++;
+          return super.list(p, c, n);
+        }
+      }
+      const at = (n: number) => new Date(Date.parse("2026-12-18") + n);
+      const bad: string[] = [];
+      const vec = (await vectorDocument()).log;
+      const shown = [
+        vec.map((x) => x.envelope),
+        [...m2Base, cWhole, settle],
+        [card2, sq, sqWrong, sqChal, sqRev],
+        [card2, sq, sqWrong, sqChal, cq, cAns, cTest, reqPaid, reqAns, cOnReq],
+      ];
+      for (const [n, log] of shown.entries()) {
+        const be = new Counting();
+        const sofar: Envelope[] = [];
+        for (const [i, e] of log.entries()) {
+          // Nine hours apart: the steps cross days, some of them empty.
+          const now = at(i * 9 * 3_600_000 * (i > 40 ? 8 : 1));
+          const j = await admit(be, s.roster, e, now);
+          if (j.ok) sofar.push(e as Envelope);
+          const { ledger } = await creditLedger(be, now);
+          const want = credits((await replay(s.roster, sofar)).admitted);
+          if (
+            canonical(ledger.snapshot() as unknown as Json) !==
+              canonical(want as unknown as Json)
+          ) bad.push(`${n}.${i}`);
+        }
+        const was = (await replay(s.roster, log)).admitted.length;
+        if (sofar.length !== was) bad.push(`${n}: ${sofar.length} of ${was}`);
+      }
+      check("CREDIT-STORED", bad.length === 0, bad.join("; "));
+
+      const be = new Counting();
+      const key = (n: number, id: string) =>
+        `fed:log:${at(n).toISOString()}:000:${id}`;
+      const put = async (n: number, e: Envelope) =>
+        be.map.set(key(n, await envelopeId(e)), canonical(e));
+      for (let n = 0; n < 1200; n++) {
+        const id = n.toString(16).padStart(64, "0");
+        be.map.set(key(n, id), canonical(q));
+      }
+      await put(1200, cq);
+      await put(1201, cAns);
+      await put(1202, cTest);
+      const request = (e: unknown) =>
+        handleFed(
+          new Request("https://hub/fed/v0/envelopes", {
+            method: "POST",
+            body: JSON.stringify(e),
+          }),
+          be,
+          s.roster,
+        );
+      const forged = { ...reqSpend1, sig: reqSpend2.sig };
+      const r = await request(forged);
+      const none = be.reads;
+      const steps: string[] = [];
+      for (let n = 0; n < 4; n++) {
+        be.reads = 0;
+        const { ledger } = await creditLedger(be, at(5000));
+        steps.push(`${be.reads} ${ledger.available(s.stranger.pub)}`);
+      }
+      check(
+        "CREDIT-READS",
+        r!.status === 403 && none === 0 &&
+          steps.join() === "502 0,501 0,208 1,3 1",
+        `${r!.status} ${none} ${steps}`,
+      );
+
+      const late = new Counting();
+      late.settle = 120_000;
+      const now = at(600_000);
+      const log3 = [card2, cq, cAns];
+      for (const [i, e] of log3.entries()) {
+        await admit(late, s.roster, e, at(i));
+      }
+      await admit(late, s.roster, cTest, at(500_000));
+      const early = await admit(late, s.roster, reqSpend1, now);
+      const later = await admit(late, s.roster, reqSpend1, at(620_000));
+      check(
+        "CREDIT-SETTLE",
+        code(early.problems) === "NO_CREDIT" && later.ok,
+        JSON.stringify([early, later]),
+      );
+    }
+
+    // The stored ledger against Codex's four cases on s0fractal/myc#37 (at
+    // dc145c87): a name stored late behind it, a name it cannot read yet, two
+    // copies of one request at once, and a request whose store failed. In
+    // each the hub must answer as a replay of what it stored.
+    {
+      const { roster: vr, log: vl } = JSON.parse(
+        Deno.readTextFileSync(VECTORS),
+      );
+      const e = (i: number) => vl[i].envelope as Envelope;
+      const at = (i: number) => new Date(Date.UTC(2020, 11, 19, 0, 0, i));
+      // A setup that fails is a failed case, not a crash that hides the rest.
+      const broken: string[] = [];
+      const add = async (be: MemoryBackend, i: number, t: number) => {
+        const j = await admit(be, vr, e(i), at(t));
+        if (!j.ok) broken.push(`${i}: ${j.problems}`);
+      };
+      const storedLog = (be: MemoryBackend) =>
+        [...be.map.keys()].filter((k) => k.startsWith("fed:log:")).sort()
+          .map((k) => JSON.parse(be.map.get(k)!) as Envelope)
+          .filter((x) => x.type !== "request");
+      const agrees = async (be: MemoryBackend, ok: boolean) => {
+        const r = await replay(vr, [...storedLog(be), e(73)]);
+        return ok === (r.rejected.length === 0);
+      };
+
+      // A name stored late, behind the ledger's place: the last of its day,
+      // and then with a name after it, too new to count, where a pass stops before the day ends (ask 35 changes no credit).
+      const unserial = (b: MemoryBackend): Backend => ({
+        get settle() {
+          return b.settle;
+        },
+        get: (k) => b.get(k),
+        put: (k, v) => b.put(k, v),
+        list: (p, c, l) => b.list(p, c, l),
+        takeChallenge: (f, d, l) => b.takeChallenge(f, d, l),
+        takeCredit: (f, id, er, sp) => b.takeCredit(f, id, er, sp),
+        releaseCredit: (f, id) => b.releaseCredit(f, id),
+      });
+      const lates: string[] = [];
+      for (const newer of [false, true]) {
+        const late = new MemoryBackend();
+        const hub = unserial(late);
+        for (const [t, i] of [15, 16].entries()) await add(late, i, t);
+        const go = Promise.withResolvers<void>();
+        const ready = Promise.withResolvers<void>();
+        const slow = admit(hub, vr, e(27), at(2), async () => {
+          ready.resolve();
+          await go.promise;
+          return null;
+        });
+        await Promise.race([ready.promise, slow]); // refused: no wait
+        for (const [t, i] of [[3, 17], [4, 18], [5, 28]]) {
+          const j = await admit(hub, vr, e(i), at(t));
+          if (!j.ok) broken.push(`${i}: ${j.problems}`);
+        }
+        await creditLedger(hub, at(6));
+        go.resolve();
+        const first = await slow;
+        if (newer) await add(late, 35, 200);
+        const j1 = await admit(hub, vr, e(73), at(150));
+        if (
+          !first.ok || !await agrees(late, j1.ok) ||
+          code(j1.problems) !== "NO_CREDIT"
+        ) lates.push(`${newer}: ${JSON.stringify(j1)}`);
+      }
+      // Also simulate a late write coming from another process (not inFlight):
+      // `through` already passed `at(2)` while `e(27)` arrives behind it later.
+      for (const newer of [false, true]) {
+        const other = new MemoryBackend();
+        const late = new MemoryBackend();
+        for (const [t, i] of [[0, 15], [1, 16], [2, 27]]) {
+          await add(other, i, t);
+        }
+        for (const [t, i] of [[0, 15], [1, 16], [3, 17], [4, 18], [5, 28]]) {
+          await add(late, i, t);
+        }
+        await creditLedger(late, at(6));
+        for (const [k, v] of other.map) {
+          if (k.startsWith("fed:log:") && k.endsWith(vl[27].id)) {
+            late.map.set(k, v);
+          }
+        }
+        if (newer) await add(late, 35, 200);
+        const j1 = await admit(late, vr, e(73), at(150));
+        if (
+          !await agrees(late, j1.ok) ||
+          code(j1.problems) !== "NO_CREDIT"
+        ) lates.push(`cross-${newer}: ${JSON.stringify(j1)}`);
+      }
+      check(
+        "CREDIT-LATE",
+        broken.length === 0 && lates.length === 0,
+        [...broken, ...lates].join("; "),
+      );
+
+      // A name the store lists but cannot read yet.
+      const gap = new MemoryBackend();
+      for (const [t, i] of [15, 16, 27, 17, 18, 28].entries()) {
+        await add(gap, i, t);
+      }
+      gap.settle = 120_000;
+      const get = gap.get.bind(gap);
+      let missed = false;
+      gap.get = (k: string) => {
+        if (!missed && k.startsWith("fed:log:") && k.endsWith(vl[27].id)) {
+          missed = true;
+          return Promise.resolve(null);
+        }
+        return get(k);
+      };
+      await creditLedger(gap, at(140));
+      gap.get = get;
+      const j2 = await admit(gap, vr, e(73), at(150));
+      check(
+        "CREDIT-GAP",
+        broken.length === 0 &&
+          missed && await agrees(gap, j2.ok) &&
+          code(j2.problems) === "NO_CREDIT",
+        JSON.stringify(j2),
+      );
+
+      // Two copies of one request at once, then another request.
+      const twice = new MemoryBackend();
+      for (const [t, i] of [15, 16, 17, 18, 28, 63, 64, 65].entries()) {
+        await add(twice, i, t);
+      }
+      const tget = twice.get.bind(twice);
+      let n = 0;
+      const both = Promise.withResolvers<void>();
+      twice.get = async (k: string) => {
+        const v = await tget(k);
+        if (k === "fed:id:" + vl[73].id && ++n <= 2) {
+          if (n === 2) both.resolve();
+          await Promise.race([
+            both.promise,
+            new Promise((r) => setTimeout(r, 200)),
+          ]);
+        }
+        return v;
+      };
+      const post = async (i: number) =>
+        (await handleFed(
+          new Request("https://hub/fed/v0/envelopes", {
+            method: "POST",
+            body: JSON.stringify(e(i)),
+          }),
+          twice,
+          vr,
+        ))!.status;
+      const pair = (await Promise.all([post(73), post(73)])).sort().join();
+      const other = await post(75);
+      check(
+        "REQ-TWICE",
+        broken.length === 0 &&
+          pair === "201,409" && other === 201,
+        JSON.stringify({ pair, other }),
+      );
+
+      // A request whose store failed gives its credit back.
+      const fail = new MemoryBackend();
+      for (const [t, i] of [15, 63, 64, 65].entries()) await add(fail, i, t);
+      const put = fail.put.bind(fail);
+      let failed = false;
+      fail.put = (k: string, v: string) => {
+        if (!failed && k.startsWith("fed:log:")) {
+          failed = true;
+          return Promise.reject(new Error("simulated append failure"));
+        }
+        return put(k, v);
+      };
+      let threw = false;
+      try {
+        await admit(fail, vr, e(73), at(6));
+      } catch {
+        threw = true;
+      }
+      fail.put = put;
+      const retry = await admit(fail, vr, e(73), at(8));
+      const after = (await creditLedger(fail, at(9))).ledger.of(e(73).from);
+      check(
+        "REQ-RETRY",
+        broken.length === 0 &&
+          threw && retry.ok && after.spent === 1 && after.available === 0,
+        JSON.stringify({ retry, after }),
+      );
+
+      // A hub that took longer than half of `settle` stores nothing.
+      const slowHub = new MemoryBackend();
+      slowHub.settle = 20;
+      const waited = await admit(slowHub, vr, e(15), at(0), async () => {
+        await new Promise((r) => setTimeout(r, 30));
+        return null;
+      });
+      const quick = await admit(slowHub, vr, e(15), at(0));
+      check(
+        "REQ-SLOW",
+        code(waited.problems) === "RETRY" && quick.ok,
+        JSON.stringify([waited, quick]),
+      );
+    }
+
+    // Durable Object FedQuota serializes concurrent credit spends.
+    {
+      const mem = new Map<string, unknown>();
+      const quota = new FedQuota({
+        storage: {
+          get: async (k) => {
+            await new Promise((r) => setTimeout(r, 1));
+            return mem.get(k);
+          },
+          put: (k, v) => {
+            mem.set(k, v);
+            return Promise.resolve();
+          },
+        },
+      });
+      const take = (id: string, kind = "credit") =>
+        quota.fetch(
+          new Request("https://quota/", {
+            method: "POST",
+            body: JSON.stringify({
+              kind,
+              from: s.stranger.pub,
+              id,
+              earned: 1,
+              logSpent: 0,
+            }),
+          }),
+        ).then((r) => r.json() as Promise<{ refused: string | null }>);
+      const [r1, r2] = await Promise.all([take("a"), take("b")]);
+      const ok = [r1, r2].filter((x) => x.refused === null).length;
+      const no = [r1, r2].filter((x) => x.refused?.startsWith("NO_CREDIT"))
+        .length;
+      const held = r1.refused === null ? "a" : "b";
+      const again = await take(held);
+      await take(held, "release");
+      const freed = await take("c");
+      check(
+        "REQ-QUOTA-OBJECT",
+        ok === 1 && no === 1 && !!again.refused?.startsWith("DUPLICATE") &&
+          freed.refused === null,
+        JSON.stringify([r1, r2, again, freed]),
+      );
+    }
+
+    // Worker fails closed without FED_QUOTA binding.
+    {
+      const kv = new Map<string, string>();
+      const beNoQuota = fedBackend(
+        {
+          get: (k: string) => Promise.resolve(kv.get(k) ?? null),
+          put: (k: string, v: string) => {
+            kv.set(k, v);
+            return Promise.resolve();
+          },
+          list: ({ prefix = "" }) =>
+            Promise.resolve({
+              keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).sort()
+                .map((name) => ({ name })),
+              list_complete: true,
+            }),
+        },
+        undefined,
+      );
+      const refused = await beNoQuota.takeCredit(s.stranger.pub, "r", 1, 0);
+      const noQuotaRes = await worker.fetch(
+        new Request("https://myc.md/fed/v0/envelopes", {
+          method: "POST",
+          body: JSON.stringify(reqSpend1),
+        }),
+        {
+          MYC_PUBLISHED: {
+            get: (k: string) => Promise.resolve(kv.get(k) ?? null),
+            put: (k: string, v: string) => {
+              kv.set(k, v);
+              return Promise.resolve();
+            },
+            list: ({ prefix = "" }) =>
+              Promise.resolve({
+                keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).sort()
+                  .map((name) => ({ name })),
+                list_complete: true,
+              }),
+          },
+        } as never,
+      );
+      const noQuotaBody = await noQuotaRes.json();
+      check(
+        "REQ-QUOTA-ABSENT",
+        typeof refused === "string" && refused.startsWith("NO_CREDIT") &&
+          noQuotaRes.status === 403 &&
+          code(noQuotaBody.problems) === "NO_CREDIT",
+        JSON.stringify({ refused, status: noQuotaRes.status, noQuotaBody }),
+      );
+    }
+
+    // A request dated far ahead does not advance member budget days.
+    {
+      const farReq = await sign(
+        s.stranger,
+        "request",
+        { prompt: "future", to: [], seed: 1 },
+        "2099-01-01T00:00:00Z",
+      );
+      const base = (await replay(s.roster, [card2, cq, cAns, cTest])).admitted;
+      const withFar = (await replay(s.roster, [card2, cq, cAns, cTest, farReq]))
+        .admitted;
+      check(
+        "REQ-CLOCK",
+        withFar.length === 5 &&
+          budgets(withFar).as_of === budgets(base).as_of &&
+          budgets(withFar).members[s.m2.pub]?.budget ===
+            budgets(base).members[s.m2.pub]?.budget,
+        JSON.stringify([budgets(base), budgets(withFar)]),
+      );
+    }
+
+    // End-to-end: one-time key earns credit, sends request, two model families
+    // answer it via nodeOnce, and a dormant member is skipped.
+    {
+      const oneTime = await seedKey("one-time-req");
+      const req = await sign(
+        oneTime,
+        "request",
+        { prompt: "Verify this claim.", to: [], seed: 77 },
+        DAY6,
+      );
+      const cOne = await s.chal(
+        {
+          target: await envelopeId(cAns),
+          quote: prog,
+          claimed: 6,
+          check: { op: "test", text: "f(3) == 6" },
+          expect: 5,
+        },
+        oneTime,
+        DAY6,
+      );
+      const log: Envelope[] = [card2, card3, card4, cq, cAns, cOne, req];
+      const answeredBy: string[] = [];
+      const hubObj = {
+        log: () => Promise.resolve([...log]),
+        post: (e: Envelope) => {
+          log.push(e);
+          return Promise.resolve({ ok: true, problems: [] });
+        },
+      };
+      await nodeOnce(
+        {
+          node: "n",
+          operator: s.op,
+          members: { "qwen3:8b": m3, "deepseek-coder-v2:16b": m4 },
+        } as never,
+        s.roster,
+        hubObj as never,
+        {
+          stances: false,
+          log: () => {},
+          chatFn: (m: string, p: string) => {
+            if (p === "Verify this claim.") answeredBy.push(m);
+            return Promise.resolve({
+              text: "verified",
+              eval_ms: 1,
+              done_reason: "stop",
+              num_predict: 1024,
+            });
+          },
+        } as never,
+      );
+      // Dormant member m3 far in the future (operator ask advances clock) is skipped.
+      const futureLog: Envelope[] = [
+        card2,
+        card3,
+        cq,
+        cAns,
+        cOne,
+        await sign(
+          s.op,
+          "ask",
+          { prompt: "late ask", to: [], seed: 77 },
+          "2027-06-01T00:00:00Z",
+        ),
+        await sign(
+          oneTime,
+          "request",
+          { prompt: "late req", to: [], seed: 78 },
+          "2027-06-01T00:00:00Z",
+        ),
+      ];
+      const askedLate: string[] = [];
+      await nodeOnce(
+        { node: "n", operator: s.op, members: { "qwen3:8b": m3 } } as never,
+        s.roster,
+        {
+          log: () => Promise.resolve(futureLog),
+          post: () => Promise.resolve({ ok: true, problems: [] }),
+        } as never,
+        {
+          stances: false,
+          log: () => {},
+          chatFn: (m: string) => {
+            askedLate.push(m);
+            return Promise.resolve({
+              text: "x",
+              eval_ms: 1,
+              done_reason: "stop",
+              num_predict: 1024,
+            });
+          },
+        } as never,
+      );
+      // The late request is admitted, and only then is m3's silence a skip.
+      const fr = await replay(s.roster, futureLog);
+      const asleep = budgets(fr.admitted).members[m3.pub]?.dormant === true;
+      check(
+        "REQ-NODE",
+        answeredBy.sort().join(",") === "deepseek-coder-v2:16b,qwen3:8b" &&
+          fr.rejected.length === 0 && asleep && askedLate.length === 0,
+        JSON.stringify({ answeredBy, askedLate, fr: fr.rejected, asleep }),
+      );
+    }
+  }
+
   // --- vectors ---------------------------------------------------------
   const doc = await vectorDocument();
   const text = JSON.stringify(doc, null, 1) + "\n";
@@ -2468,6 +3386,13 @@ async function cases(): Promise<void> {
       }
     }
     check("BUDGET-VEC", bad.length === 0, bad.join("; "));
+    const gotCredit = canonical(credits(adm) as unknown as Json);
+    check(
+      "CREDIT-VEC",
+      gotCredit === committed.credit.canonical &&
+        await sha256Hex(gotCredit) === committed.credit.sha256,
+      gotCredit,
+    );
   }
   const replayed = await verdicts(
     committed.roster,
@@ -2741,6 +3666,175 @@ async function cases(): Promise<void> {
         d1.diff.only_in_target.length === 0 &&
         d1.diff.shared.length === 4,
       JSON.stringify({ d0: d0.diff, d1: d1.diff }),
+    );
+  }
+
+  // Codex #37 F2: duplicate ask in stored log must not reset the first answer.
+  {
+    const { roster, log } = JSON.parse(
+      Deno.readTextFileSync("tests/vectors/fed0.json"),
+    );
+    const e = (i: number) => log[i].envelope;
+    const be = new MemoryBackend();
+    be.settle = 120_000;
+    const at = (i: number) => new Date(Date.UTC(2020, 11, 20, 0, 0, 0, i));
+    for (const [idx, n] of [15, 16, 27].entries()) {
+      await admit(be, roster, e(n), at(idx));
+    }
+    const origGet = be.get.bind(be);
+    be.get = (k: string) =>
+      k === "fed:id:" + log[16].id ? Promise.resolve(null) : origGet(k);
+    await admit(be, roster, e(16), at(3));
+    be.get = origGet;
+    for (const [idx, n] of [17, 18, 28].entries()) {
+      await admit(be, roster, e(n), at(4 + idx));
+    }
+    const j = await admit(be, roster, e(73), at(130_000));
+    const stored = [...be.map.keys()].filter((k) => k.startsWith("fed:log:"))
+      .sort().map((k) => JSON.parse(be.map.get(k)!));
+    const r = await replay(roster, stored);
+    check(
+      "CREDIT-DUP-ASK",
+      !j.ok && r.rejected.length === 0 && r.duplicates === 1,
+      JSON.stringify({ hub: j.ok, dup: r.duplicates, rej: r.rejected }),
+    );
+  }
+
+  // Codex #37 F3: uncertain append (committed before throwing) keeps credit spent.
+  {
+    const { roster, log } = JSON.parse(
+      Deno.readTextFileSync("tests/vectors/fed0.json"),
+    );
+    const e = (i: number) => log[i].envelope;
+    const be = new MemoryBackend();
+    be.settle = 120_000;
+    const at = (i: number) => new Date(Date.UTC(2020, 11, 20, 0, 0, 0, i));
+    for (const [idx, n] of [15, 63, 64, 65].entries()) {
+      await admit(be, roster, e(n), at(idx));
+    }
+    const origPut = be.put.bind(be);
+    const origGet = be.get.bind(be);
+    let lost = false;
+    let lagged = false;
+    be.put = async (k: string, v: string) => {
+      await origPut(k, v);
+      if (!lost && k.startsWith("fed:log:")) {
+        lost = true;
+        lagged = true;
+        throw new Error("append committed but ack lost");
+      }
+    };
+    be.get = (k: string) =>
+      lagged && k.startsWith("fed:log:") ? Promise.resolve(null) : origGet(k);
+    try {
+      await admit(be, roster, e(73), at(130_000));
+    } catch { /* recovered */ }
+    be.put = origPut;
+    be.get = origGet;
+    const j = await admit(be, roster, e(75), at(130_001));
+    const stored = [...be.map.keys()].filter((k) => k.startsWith("fed:log:"))
+      .sort().map((k) => JSON.parse(be.map.get(k)!));
+    const r = await replay(roster, stored);
+    check(
+      "REQ-UNCERTAIN-PUT",
+      !j.ok && r.rejected.length === 0,
+      JSON.stringify({ hub: j.ok, rej: r.rejected }),
+    );
+  }
+
+  // Codex #37 F4: extra signed `ask` field with non-string object must not break replay.
+  {
+    const op = await keyPairFromSeed("11".repeat(32));
+    const roster = {
+      v: "myc.fed/0",
+      operators: [{ key: op.pub, name: "operator", since: "2026-01-01" }],
+    };
+    const env = await sign(op, "ask", {
+      prompt: "example",
+      to: [],
+      seed: 1,
+      ask: { toString: "example" },
+    }, "2026-12-01T00:00:00Z");
+    const adm = await admit(new MemoryBackend(), roster, env);
+    let ok = false;
+    let info = "";
+    try {
+      const r = await replay(roster, [env]);
+      ok = adm.ok && r.admitted.length === 1 && r.rejected.length === 0;
+      info = JSON.stringify(r.rejected);
+    } catch (err) {
+      info = String(err);
+    }
+    check("CREDIT-EXTRA-ASK", ok, info);
+  }
+
+  // Codex #37 F1: non-exclusive backend crossing midnight must not advance ledger past in-flight append.
+  {
+    const { roster, log } = JSON.parse(
+      Deno.readTextFileSync("tests/vectors/fed0.json"),
+    );
+    const e = (i: number) => log[i].envelope;
+    const base = new MemoryBackend();
+    const be: Backend = {
+      get settle() {
+        return base.settle;
+      },
+      get: (k) => base.get(k),
+      put: (k, v) => base.put(k, v),
+      list: (p, c, l) => base.list(p, c, l),
+      takeChallenge: (f, d, look) => base.takeChallenge(f, d, look),
+      takeCredit: (f, id, er, sp) => base.takeCredit(f, id, er, sp),
+      releaseCredit: (f, id) => base.releaseCredit(f, id),
+    };
+    const at = (i: number) => new Date(Date.UTC(2020, 11, 20, 0, 0, 0, i - 6));
+    await admit(be, roster, e(15), at(0));
+    await admit(be, roster, e(16), at(1));
+    const ready = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const slow = admit(be, roster, e(27), at(2), async () => {
+      ready.resolve();
+      await release.promise;
+      return null;
+    });
+    await ready.promise;
+    await admit(be, roster, e(17), at(3));
+    await admit(be, roster, e(18), at(4));
+    await admit(be, roster, e(28), at(5));
+    await creditLedger(be, at(6));
+    release.resolve();
+    await slow;
+    const j = await admit(be, roster, e(73), at(7));
+    const stored = [...base.map.keys()].filter((k) => k.startsWith("fed:log:"))
+      .sort().map((k) => JSON.parse(base.map.get(k)!));
+    const r = await replay(roster, stored);
+    check(
+      "CREDIT-INFLIGHT-DAY",
+      !j.ok && r.rejected.length === 0,
+      JSON.stringify({ hub: j.ok, rej: r.rejected }),
+    );
+  }
+
+  // Codex #37 F5: safe integers outside int32 must round-trip; invalid/empty seeds throw.
+  {
+    const big = 4294967297;
+    let badThrew = false;
+    let emptyThrew = false;
+    try {
+      parseRequestSeed("abc");
+    } catch {
+      badThrew = true;
+    }
+    try {
+      parseRequestSeed(undefined, true);
+    } catch {
+      emptyThrew = true;
+    }
+    check(
+      "REQ-SAFE-SEED",
+      parseRequestSeed(undefined) === 42 &&
+        parseRequestSeed(String(big)) === big &&
+        badThrew && emptyThrew,
+      JSON.stringify({ badThrew, emptyThrew }),
     );
   }
 }

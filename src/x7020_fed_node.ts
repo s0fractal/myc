@@ -449,6 +449,7 @@ export interface View {
   members: Map<string, MemberState>;
   byId: Map<string, Envelope>;
   asks: { id: string; env: Envelope }[];
+  requests: { id: string; env: Envelope }[];
   answers: Map<string, { id: string; env: Envelope }[]>; // by ask id
   stances: Map<string, { id: string; env: Envelope }[]>; // by target id
   challenges: Map<string, { id: string; env: Envelope }[]>; // by answer id
@@ -464,6 +465,7 @@ export async function view(roster: Roster, log: Envelope[]): Promise<View> {
     members: r.members,
     byId: new Map(),
     asks: [],
+    requests: [],
     answers: new Map(),
     stances: new Map(),
     challenges: new Map(),
@@ -476,6 +478,7 @@ export async function view(roster: Roster, log: Envelope[]): Promise<View> {
     v.byId.set(id, env);
     const b = env.body as Record<string, string>;
     if (env.type === "ask") v.asks.push({ id, env });
+    if (env.type === "request") v.requests.push({ id, env });
     if (env.type === "answer") {
       v.answers.set(b.ask, [...(v.answers.get(b.ask) ?? []), { id, env }]);
     }
@@ -557,7 +560,7 @@ export async function nodeOnce(
       say(`skip ${me.name}: dormant (budget 0)`);
       continue;
     }
-    for (const ask of v.asks) {
+    for (const ask of [...v.asks, ...v.requests]) {
       const b = ask.env.body as { prompt: string; to: string[]; seed: number };
       if (b.to.length && !b.to.includes(kp.pub)) continue;
       if ((v.answers.get(ask.id) ?? []).some((a) => a.env.from === kp.pub)) {
@@ -593,7 +596,7 @@ export async function nodeOnce(
   for (const [modelName, kp] of Object.entries(keys.members)) {
     const me = v2.members.get(kp.pub);
     if (!me || me.revoked || dormant(kp.pub)) continue;
-    for (const ask of v2.asks) {
+    for (const ask of [...v2.asks, ...v2.requests]) {
       // A sealed ask is itself a judgement: its answers are not judged again.
       if (isSeal(ask.env.body.sealed)) continue;
       const answers = v2.answers.get(ask.id) ?? [];

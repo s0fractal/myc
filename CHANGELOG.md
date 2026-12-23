@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+- **[protocol] Credit for keys outside the roster and the `request` envelope** (MYC-3, 59f0e8ab). A key earns credit
+  for each challenge of its own that the replayer reproduces, and spends 1 credit on each admitted `request`. The hub
+  keeps its credit ledger under one key and reads only what has come since. It never steps over a name it cannot read
+  yet. It counts its day again when a name was stored behind its place. It takes credit per request id, so two copies
+  posted at once spend 1, and it gives the credit back only when non-write is confirmed. A hub slower than half of its
+  settling time stores nothing and answers 503 RETRY.
 - **[protocol] What a hub admits, every reader admits, whatever the hub's clocks say** (claim FED-6-4). The log's order was the hub's
   receive time alone. A clock 5 ms behind, on another machine or after a step back, listed an answer before its ask: the hub had
   answered 201, and every reader refused it from then on. An envelope is now listed after all its admission rested on. Found by random

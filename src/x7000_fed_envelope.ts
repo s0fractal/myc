@@ -30,6 +30,7 @@ export const TYPES = [
   "challenge",
   "check",
   "reveal",
+  "request",
 ] as const;
 export type FedType = typeof TYPES[number];
 
@@ -289,6 +290,14 @@ function shapeDetails(e: unknown): string[] {
     case "reveal":
       p.push(...revealShape(body));
       break;
+    case "request": {
+      if (!str("prompt", 16000)) p.push("request.prompt required (≤16000)");
+      if (!Array.isArray(body.to) || !body.to.every(isHex64)) {
+        p.push("request.to must be an array of member keys ([] = everyone)");
+      }
+      if (!Number.isSafeInteger(body.seed)) p.push("request.seed integer");
+      break;
+    }
   }
   return p;
 }

@@ -177,6 +177,10 @@ function schemaDefinitions(): {
       fields: { ...common, prompt: "str", seed: "int", sealed: "str?" },
     },
     {
+      name: "fed-request@1",
+      fields: { ...common, prompt: "str", seed: "int" },
+    },
+    {
       name: "fed-answer@1",
       fields: {
         ...common,
@@ -315,6 +319,16 @@ function entityPayload(
           prompt: recordText(b.prompt),
           seed: typeof b.seed === "number" ? b.seed : 0,
           sealed: isSeal(b.sealed) ? b.sealed : null,
+        },
+      };
+    case "request":
+      return {
+        schema: "fed-request@1",
+        refs: [...refs].sort(),
+        body: {
+          ...base,
+          prompt: recordText(b.prompt),
+          seed: typeof b.seed === "number" ? b.seed : 0,
         },
       };
     case "answer": {

@@ -1587,6 +1587,114 @@
    "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"check\":{\"op\":\"test\",\"text\":\"f(10) == 55\"},\"claimed\":54,\"expect\":45,\"quote\":\"def f(n: int) -> int:\\n    total = 0\\n    for i in range(n):\\n        total += i\\n    return total\",\"target\":\"6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"b47cd6cfd7de96a71d8215665e27696bb2850657b291703e13c1e331df92cc95cf0b51db544031308233ffe30ce5cb8cbd2d7228141cf22f85b0d4362aa86506\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
    "id": "7dfc368049a99cec36affecf0275d18a8c5f672ab54ca0f7710075f14183b673",
    "verdict": "CLAIM_NOT_QUOTED"
+  },
+  {
+   "note": "a member with no credit sends a request",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "request",
+    "from": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+    "at": "2026-12-22T00:00:00Z",
+    "body": {
+     "prompt": "Check this claim",
+     "to": [],
+     "seed": 9
+    },
+    "sig": "73b5bf791eeeb4b89fc3db5c16f11e8a8aef7e5a6bbbcdfc4bac50a42a2a8b01b527d1d6b0c485171e9364b20f021f4b156e5c50e0670521da843ae3822d890d"
+   },
+   "canonical": "{\"at\":\"2026-12-22T00:00:00Z\",\"body\":{\"prompt\":\"Check this claim\",\"seed\":9,\"to\":[]},\"from\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"sig\":\"73b5bf791eeeb4b89fc3db5c16f11e8a8aef7e5a6bbbcdfc4bac50a42a2a8b01b527d1d6b0c485171e9364b20f021f4b156e5c50e0670521da843ae3822d890d\",\"type\":\"request\",\"v\":\"myc.fed/0\"}",
+   "id": "42d27c456da35ddc02cb709ea3f10f3033bfa048d7785f7678fc66f5d70ac7da",
+   "verdict": "NO_CREDIT"
+  },
+  {
+   "note": "stranger spends its first credit on a request",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "request",
+    "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+    "at": "2026-12-22T00:00:00Z",
+    "body": {
+     "prompt": "Verify: 2 + 2 = 4",
+     "to": [],
+     "seed": 9
+    },
+    "sig": "329a39407e306d6d6c5bf87799f3f888032a0f71c9f32727c324aa98876f37c591fd56796c6f8718f37cdf6e57e9b832857e43ccd2f208a049c10a6b23ab5403"
+   },
+   "canonical": "{\"at\":\"2026-12-22T00:00:00Z\",\"body\":{\"prompt\":\"Verify: 2 + 2 = 4\",\"seed\":9,\"to\":[]},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"329a39407e306d6d6c5bf87799f3f888032a0f71c9f32727c324aa98876f37c591fd56796c6f8718f37cdf6e57e9b832857e43ccd2f208a049c10a6b23ab5403\",\"type\":\"request\",\"v\":\"myc.fed/0\"}",
+   "id": "2e4a387439963961fcd75e55e4a67f0867e92b2947d66ad684b87232836aa306",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "m2 answers stranger's request",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "answer",
+    "from": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+    "at": "2026-12-22T00:00:00Z",
+    "body": {
+     "ask": "2e4a387439963961fcd75e55e4a67f0867e92b2947d66ad684b87232836aa306",
+     "text": "4",
+     "text_sha256": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
+    },
+    "sig": "2ce4ea6775f5b814bdf02d7f138ea5c4763edf498850e487c8d45530ef941cef5288bb0cd1204a1ab66cb5301ecb90a390e711eee6dd4b36f96016c9fad92f0b"
+   },
+   "canonical": "{\"at\":\"2026-12-22T00:00:00Z\",\"body\":{\"ask\":\"2e4a387439963961fcd75e55e4a67f0867e92b2947d66ad684b87232836aa306\",\"text\":\"4\",\"text_sha256\":\"4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a\"},\"from\":\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\",\"sig\":\"2ce4ea6775f5b814bdf02d7f138ea5c4763edf498850e487c8d45530ef941cef5288bb0cd1204a1ab66cb5301ecb90a390e711eee6dd4b36f96016c9fad92f0b\",\"type\":\"answer\",\"v\":\"myc.fed/0\"}",
+   "id": "b97f728e5d12c5ae27aec9b87205f56c81679056acd218aa64b4a74c3183e919",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "stranger spends its second credit on a request",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "request",
+    "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+    "at": "2026-12-22T00:00:00Z",
+    "body": {
+     "prompt": "Verify: 3 + 3 = 6",
+     "to": [],
+     "seed": 11
+    },
+    "sig": "0cb1862c97c40f2a4fb0376053a61510893014c85565e83ddec7fa9092833b6c9d06241c5b00e4879550771f803e5ba6163920f60d6919c14a66d93fc5774808"
+   },
+   "canonical": "{\"at\":\"2026-12-22T00:00:00Z\",\"body\":{\"prompt\":\"Verify: 3 + 3 = 6\",\"seed\":11,\"to\":[]},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"0cb1862c97c40f2a4fb0376053a61510893014c85565e83ddec7fa9092833b6c9d06241c5b00e4879550771f803e5ba6163920f60d6919c14a66d93fc5774808\",\"type\":\"request\",\"v\":\"myc.fed/0\"}",
+   "id": "443805ec0a084f0cc9a6a864d6b4e41217aaf3d5336413cef00612140a55d098",
+   "verdict": "ADMITTED"
+  },
+  {
+   "note": "stranger with no credit left sends a third request",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "request",
+    "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+    "at": "2026-12-22T00:00:00Z",
+    "body": {
+     "prompt": "One more?",
+     "to": [],
+     "seed": 12
+    },
+    "sig": "f74501efd09deb763f70017072a5bb6998ce6a91f2f7f34c0fc7c26784461a7dce8044255569b29ca08048c23bf3d8745c116dd1445d80cfdd4f2d773974fc0f"
+   },
+   "canonical": "{\"at\":\"2026-12-22T00:00:00Z\",\"body\":{\"prompt\":\"One more?\",\"seed\":12,\"to\":[]},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"f74501efd09deb763f70017072a5bb6998ce6a91f2f7f34c0fc7c26784461a7dce8044255569b29ca08048c23bf3d8745c116dd1445d80cfdd4f2d773974fc0f\",\"type\":\"request\",\"v\":\"myc.fed/0\"}",
+   "id": "341b00e96e8da2571255e2a9c29273effc08e7641969fcda703affbf8f7beebf",
+   "verdict": "NO_CREDIT"
+  },
+  {
+   "note": "a request with an empty prompt",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "request",
+    "from": "49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404",
+    "at": "2026-12-22T00:00:00Z",
+    "body": {
+     "prompt": "",
+     "to": [],
+     "seed": 10
+    },
+    "sig": "3939b3ef7f56b0c2760d80b8e1ce52e061cefa02588854249148cab89cac454961d5396a92afbf04db7c61e1ae83be30890e752352be94d9b6587511f8119f0d"
+   },
+   "canonical": "{\"at\":\"2026-12-22T00:00:00Z\",\"body\":{\"prompt\":\"\",\"seed\":10,\"to\":[]},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"3939b3ef7f56b0c2760d80b8e1ce52e061cefa02588854249148cab89cac454961d5396a92afbf04db7c61e1ae83be30890e752352be94d9b6587511f8119f0d\",\"type\":\"request\",\"v\":\"myc.fed/0\"}",
+   "id": "c81cc087d46ba6f1ef0d41bf4856f0cfd801576469da9cb5e4e52f6f911e0cfa",
+   "verdict": "SHAPE"
   }
  ],
  "budget": {
@@ -1598,5 +1706,9 @@
   "as_of": "2026-12-14",
   "canonical": "{\"as_of\":\"2026-12-14\",\"members\":{\"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386\":{\"budget\":92,\"challenges\":0,\"confirmed\":1,\"dormant\":false,\"name\":\"m2\"}}}",
   "sha256": "99258a13493c9a045b327e022c2da8208f9b311548fc5cc7cf642b0dab1b3cd4"
+ },
+ "credit": {
+  "canonical": "{\"keys\":{\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\":{\"available\":0,\"earned\":2,\"spent\":2}}}",
+  "sha256": "7ff945e6cbba2890a839ebb3e168ed1ee66ad1923af00148f10fb116b9c33a1d"
  }
 }
