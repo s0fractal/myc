@@ -19,6 +19,9 @@ import {
 import { budgets } from "../src/x7060_fed_budget.ts";
 import { checkObjectShape, runTest } from "../src/x7040_fed_replayer.ts";
 import {
+  type Draft,
+  draftProblem,
+  ENDINGS,
   fmtReading,
   inputs,
   named,
@@ -34,6 +37,7 @@ import {
   unlike,
   wordsIn,
 } from "../src/x7090_fed_need.ts";
+import { main } from "../src/x7030_fed_cli.ts";
 
 const failures: string[] = [];
 function check(id: string, ok: boolean, detail: unknown = ""): void {
@@ -233,6 +237,128 @@ async function cases() {
           ...Q,
           reference: "def half(n, up):\n    return 8 // n\n",
         }) !== null,
+  );
+
+  const { repository: _r, record: _i, ...shape } = Q;
+  check(
+    "NEED-DRAFT",
+    draftProblem({ ...shape, words: "It MUST." }) === null &&
+      draftProblem({ ...shape, words: " " }) !== null &&
+      draftProblem({ ...shape, words: ["x"] } as unknown as Draft) !== null &&
+      draftProblem({ ...shape, words: "x", tests: ["half(4, 0) == 3"] }) !==
+        null,
+  );
+
+  // The command: named models answer here, once each, and nothing else is
+  // asked of the network, which is stood in for.
+  const called: string[] = [];
+  const told: string[] = [];
+  const place = Deno.makeTempDirSync();
+  const kept = `${place}/kept`;
+  Deno.writeTextFileSync(
+    `${place}/q.json`,
+    JSON.stringify({ ...shape, words: "It MUST." }),
+  );
+  // Damaged: named models must not need it (Codex on #58).
+  Deno.writeTextFileSync(`${place}/keys.json`, "{");
+  const spoilt: string[] = [];
+  let slow = 0, overlap = "";
+  const was = {
+    fetch: globalThis.fetch,
+    log: console.log,
+    error: console.error,
+    exit: Deno.exit,
+    home: Deno.env.get("MYC_FED_HOME"),
+  };
+  const out: string[] = [];
+  let lacking = "";
+  try {
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/api/tags") {
+        return Response.json({
+          models: ["a:1", "b:1", "c:1"].map((name) => ({ name, digest: "d" })),
+        });
+      }
+      const b = JSON.parse(String(init?.body));
+      if (slow) await new Promise((r) => setTimeout(r, slow));
+      called.push(`${pathname} ${b.model}`);
+      told.push(b.messages[0].content);
+      const program = b.model === "a:1"
+        ? Q.reference.trim()
+        : "def half(n, up):\n    return n // 2";
+      return Response.json({
+        message: { content: fence(program) },
+        done_reason: "stop",
+      });
+    }) as typeof fetch;
+    console.log = (x: string) => out.push(x);
+    console.error = (x: string) => {
+      if (/no local model/.test(String(x))) lacking = String(x);
+    };
+    Deno.exit = (() => {
+      throw new Error("exit");
+    }) as typeof Deno.exit;
+    Deno.env.set("MYC_FED_HOME", place);
+    const into = (to: string, models: string, ...more: string[]) =>
+      main([
+        ...["draft", `${place}/q.json`, "--out", to, "--models", models],
+        ...more,
+      ]);
+    const draft = (models: string, ...more: string[]) =>
+      into(kept, models, ...more);
+    const said = (e: unknown) => void out.push(String(e));
+    await draft("a:1").catch(said);
+    await draft("a:1,b:1").catch(said);
+    await draft("a:1,b:1", "--read").catch(said);
+    await draft("a:1,none:1").catch(() => {});
+    // Drafts that wait side by side and share the file: each answer stays, and
+    // one model's stands once (Codex on #58).
+    const [calls, lines] = [called.length, out.length];
+    slow = 50;
+    overlap = await Promise.all(
+      ["a:1", "b:1", "a:1"].map((m) => into(`${place}/shared`, m)),
+    ).then(() => {
+      const all = JSON.parse(Deno.readTextFileSync(`${place}/shared`));
+      return all.map((x: { model: string }) => x.model).sort().join();
+    }).catch(String);
+    slow = 0;
+    called.length = told.length = calls;
+    out.length = lines;
+    // Kept answers that cannot be read are not written over.
+    const text = (x: unknown) => new TextEncoder().encode(JSON.stringify(x));
+    const good = text([{ question: "q", model: "a:1", text: "?" }]);
+    Deno.writeFileSync(kept, good);
+    await draft("a:1", "--read").catch((e) => spoilt.push(`good: ${e}`));
+    const bytes = good.map((b) => b === 63 ? 255 : b);
+    for (
+      const bad of [bytes, text({}), text([null]), text([{ question: "q" }])]
+    ) {
+      Deno.writeFileSync(kept, bad);
+      const why = await draft("c:1").then(() => "", (e) => String(e));
+      if (
+        !why.includes("cannot be read") ||
+        `${Deno.readFileSync(kept)}` !== `${bad}`
+      ) spoilt.push(`${new TextDecoder().decode(bad).slice(0, 40)}: ${why}`);
+    }
+  } finally {
+    globalThis.fetch = was.fetch;
+    console.log = was.log;
+    console.error = was.error;
+    Deno.exit = was.exit;
+    if (was.home === undefined) Deno.env.delete("MYC_FED_HOME");
+    else Deno.env.set("MYC_FED_HOME", was.home);
+    Deno.removeSync(place, { recursive: true });
+  }
+  check("NEED-DRAFT-OVERLAP", overlap === "a:1,b:1", overlap);
+  check("NEED-DRAFT-KEPT", !spoilt.length, spoilt);
+  check(
+    "NEED-DRAFT-RUN",
+    called.join() === "/api/chat a:1,/api/chat b:1" &&
+      told.every((p) => p === needPrompt(shape, "It MUST.")) &&
+      /same {3}a:1/.test(out[2]) && /parts {2}b:1/.test(out[2]) &&
+      !/b:1/.test(out[0]) && lacking.includes("none:1"),
+    [called, out, lacking],
   );
 
   // A list of one string reads as the string to a pattern, and is signed as a
@@ -522,7 +648,8 @@ async function cases() {
   ].map((p) => seen(p));
   check(
     "NEED-PROMPT-HELD",
-    seen(needPrompt(Q, W)) === null &&
+    ENDINGS.length === 2 &&
+      ENDINGS.every((x) => seen(needPrompt(Q, W, x)) === null) &&
       differ.every((x) => x === "the members were asked something else"),
     differ,
   );

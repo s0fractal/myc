@@ -22,18 +22,22 @@ import {
 import { budgets } from "./x7060_fed_budget.ts";
 import { catches, outcomeOf, type Sealed } from "./x7055_fed_seal.ts";
 import {
+  change,
   chat,
   initKeys,
   loadKeys,
   loadRoster,
   localModels,
+  memberKeys,
   memberName,
   nodeOnce,
   openHub,
   openSeals,
   postSealed,
-  saveKeys,
+  readStore,
+  readText,
   serveHub,
+  type Store,
   view,
 } from "./x7020_fed_node.ts";
 import {
@@ -43,6 +47,8 @@ import {
   testClaims,
 } from "./x7040_fed_replayer.ts";
 import {
+  type Draft,
+  draftProblem,
   fmtReading,
   named,
   type NeedAsk,
@@ -50,6 +56,7 @@ import {
   needs,
   publicStore,
   type Question,
+  readAnswers,
   readNeed,
   readQuestion,
   unlike,
@@ -75,6 +82,10 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   fed needs [--dir DIR] [--json]
                                 those asks, each beside its record: which
                                 answers part from the reference, and where
+  fed draft FILE... --out FILE [--read] [--models A,B]
+                                the same for words no record holds yet: this
+                                node's models answer here, nothing is posted;
+                                --read reads the kept answers again
   fed node [--once] [--stances] [--interval S]
                                 answer asks addressed to local members
   fed show ASK_ID               ask, answers, stances, challenges side by side
@@ -162,6 +173,7 @@ export async function main(argv: string[]): Promise<void> {
       "port",
       "interval",
       "out",
+      "models",
       "ask",
       "actor",
       "roster",
@@ -185,6 +197,7 @@ export async function main(argv: string[]): Promise<void> {
       "both",
       "dry-run",
       "no-node",
+      "read",
       "run",
     ],
   });
@@ -211,7 +224,7 @@ export async function main(argv: string[]): Promise<void> {
       return;
     }
     case "join": {
-      const k = loadKeys() ?? die("no keys: run `fed init` first");
+      let k = loadKeys() ?? die("no keys: run `fed init` first");
       const models = await localModels();
       const pick = rest.length
         ? models.filter((m) => rest.includes(m.name))
@@ -219,8 +232,7 @@ export async function main(argv: string[]): Promise<void> {
       if (!pick.length) die("no matching local models");
       const h = hub();
       for (const m of pick) {
-        k.members[m.name] ??= await generateKeyPair();
-        saveKeys(k);
+        k = await memberKeys(m.name);
         const card = await sign(k.operator, "card", {
           member: k.members[m.name].pub,
           name: `${m.name}@${k.node}`,
@@ -355,6 +367,60 @@ export async function main(argv: string[]): Promise<void> {
       const j = await hub().post(env);
       if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
       console.log(j.id);
+      return;
+    }
+    case "draft": {
+      const out = a.out ?? die("draft needs --out FILE for the answers");
+      const qs = rest.map((f): [string, string, Draft] => {
+        const text = readText(f);
+        const q = JSON.parse(text) as Draft;
+        const bad = draftProblem(q);
+        if (bad) die(`${f}: no question: ${bad}`);
+        return [f.split("/").at(-1)!, text, q];
+      });
+      if (!qs.length) die("draft which FILE?");
+      type Kept = { question: string; model: string; text: string };
+      const words = ["question", "model", "text"] as const;
+      const store: Store<Kept[]> = {
+        path: out,
+        none: [],
+        ours: (x) =>
+          Array.isArray(x) &&
+          x.every((k) => words.every((w) => typeof k?.[w] === "string")),
+      };
+      let kept = readStore(store);
+      const ids = await Promise.all(qs.map(([, text]) => sha256Hex(text)));
+      if (!a.read) {
+        // Named models need no key here: nothing they write is posted.
+        const named = a.models?.split(",").filter(Boolean);
+        const mine = named ? undefined : loadKeys()?.members;
+        const here = (await localModels()).map((m) => m.name);
+        const lost = named?.find((m) => !here.includes(m));
+        if (lost) die(`no local model ${lost}`);
+        const models = named ?? here.filter((m) => !mine || mine[m]);
+        // One model at a time: loading it is the dear part.
+        for (const model of models) {
+          for (const [i, [file, , q]] of qs.entries()) {
+            const question = ids[i];
+            const has = (k: Kept[]) =>
+              k.some((x) => x.question === question && x.model === model);
+            // Read again: another `draft` may write the same file meanwhile.
+            kept = readStore(store);
+            if (has(kept)) continue;
+            console.error(`${file} by ${model}`);
+            const { text } = await chat(model, needPrompt(q, q.words), 42);
+            kept = await change(
+              store,
+              (now) => has(now) ? now : [...now, { question, model, text }],
+            );
+          }
+        }
+      }
+      for (const [i, [file, , q]] of qs.entries()) {
+        const answers = kept.filter((x) => x.question === ids[i])
+          .map((x) => ({ id: x.model, member: x.model, text: x.text }));
+        console.log(`# ${file}\n${fmtReading(q, readAnswers(q, answers))}\n`);
+      }
       return;
     }
     case "needs": {

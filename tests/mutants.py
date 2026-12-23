@@ -14,6 +14,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +29,9 @@ WEB = "sites/myc.md/worker.ts"
 
 # (id, file, find, replace, test, cases)
 NEED = "src/x7090_fed_need.ts"
+CLI = "src/x7030_fed_cli.ts"
 NEED_T = "tests/fed_need_test.ts"
+FILE_T = "tests/fed_file_hub_test.ts"
 MUTANTS = [
     # traces (deno task trace)
     ("TM01", 'src/x7080_fed_trace.ts', 'return a.startsWith(b) || b.startsWith(a);', 'return a.startsWith(b);',
@@ -191,6 +194,26 @@ MUTANTS = [
     ("FM91", SL, 'env.type === "answer" && env.from !== asker && !heard.has(env.from)',
      'env.type === "answer" && !heard.has(env.from)', T, ["BUDGET-ASKER"]),
     ("FM54", ENV, "p.push(...checkShape(body));", "", T, ["CHECK-SHAPE"]),
+    ("FM141", HUB, "if (key <= after) {", "if (false) {", T, ["HUB-ORDER", "HUB-ORDER-SHARED", "HUB-ORDER-WRAP"]),
+    ("FM142", HUB, "be.newest?.() ?? \"\"", "\"\"", T, ["HUB-ORDER"]),
+    ("FM143", HUB, "      if (log) past.saw.push(log);\n", "      if (log) void 0;\n", T, ["HUB-ORDER-SHARED"]),
+    ("FM144", HUB, "    if (key) past.saw.push(key);\n", "", T, ["HUB-ORDER-SHARED"]),
+    ("FM150", HUB, "{ ...j.member.state, log: key }", "{ ...j.member.state }", T, ["HUB-ORDER-BINDING"]),
+    ("FM151", HUB, "  if (past.unplaced) {", "  if (false) {", T, ["HUB-ORDER-OLD-BINDING"]),
+    ("FM152", HUB, "const mine = this.#turn.then(run);", "const mine = run();", T, ["HUB-ORDER-OVERLAP"]),
+    ("FM145", NODE, "  await lock.lock(true);\n", "", FILE_T, ["FILE-HUB-SHARED", "FILE-CHANGE-SHARED"]),
+    ("FM173", NODE, "join(dirname(to), `.new-${crypto.randomUUID()}`)", "to + \".new\"", FILE_T, ["FILE-BESIDE"]),
+    ("FM174", NODE, "Deno.openSync(dir, { read: true })", "Deno.openSync(path + \".lock\", { write: true, create: true })", FILE_T, ["FILE-BESIDE"]),
+    ("FM175", NODE, "return Deno.realPathSync(path);", "return path;", FILE_T, ["FILE-BESIDE"]),
+    ("FM176", CLI, "(now) => has(now) ? now : [...now, ", "(now) => has(now) ? now : [...kept, ", NEED_T, ["NEED-DRAFT-OVERLAP"]),
+    ("FM177", CLI, "(now) => has(now) ? now : [...now, ", "(now) => [...now, ", NEED_T, ["NEED-DRAFT-OVERLAP"]),
+    ("FM146", NODE, "        this.#refresh();\n        const before", "        const before", FILE_T, ["FILE-HUB-SHARED"]),
+    ("FM147", NODE, "        this.map = before;\n", "", FILE_T, ["FILE-HUB-WHOLE"]),
+    ("FM153", NODE, 'new TextDecoder("utf-8", { fatal: true })', "new TextDecoder()", FILE_T, ["FILE-UNREADABLE"]),
+    ("FM154", NODE, "if (!ours(x)) throw", "if (false) throw", FILE_T, ["FILE-UNREADABLE"]),
+    ("FM155", NODE, "typeof x.pub === \"string\" && typeof x.priv === \"string\"", "typeof x.pub === \"string\"", FILE_T, ["FILE-UNREADABLE"]),
+    ("FM148", NODE, "if (err instanceof Deno.errors.NotFound) return none;", "return none;", FILE_T, ["FILE-UNREADABLE"]),
+    ("FM149", NODE, "    this.#refresh();\n    return super.list(", "    return super.list(", FILE_T, ["FILE-HUB-SHARED"]),
     ("FM93", HUB, "const raw = this.map.get(QUOTA);", "const raw = this.map.get(QUOTA);\n    await new Promise((r) => setTimeout(r, 1));",
      T, ["HTTP-QUOTA-BURST"]),
     ("FM94", HUB, "if (!look) await this.put(QUOTA, JSON.stringify(r.next));",
@@ -268,7 +291,13 @@ MUTANTS = [
     ("ND6", NEED, 'return r.body.state === "open"', 'return r.body.state !== "x"', NEED_T, ["NEED-OPEN"]),
     ("ND7", NEED, 'credentials: "omit"', 'credentials: "include"', NEED_T, ["NEED-PUBLIC"]),
     ("ND8", NEED, 'if (!r.ok) {', 'if (r.status > 499) {', NEED_T, ["NEED-PUBLIC"]),
-    ("ND9", NEED, '"Follow the rule where the examples do not decide. Reply', 'q.expected + " Reply', NEED_T, ["NEED-PROMPT"]),
+    ("ND9", NEED, "    ending,\n  ].join", "    q.expected + ending,\n  ].join", NEED_T, ["NEED-PROMPT"]),
+    ("ND50", CLI, "named ? undefined : loadKeys()?.members", "loadKeys()?.members", NEED_T, ["NEED-DRAFT-RUN"]),
+    ("ND51", CLI, "x.every((k) => words.every((w) => typeof k?.[w] === \"string\"))", "true", NEED_T, ["NEED-DRAFT-KEPT"]),
+    ("ND29", CLI, "x.question === question && x.model === model", "false", NEED_T, ["NEED-DRAFT-RUN"]),
+    ("ND30", CLI, "if (lost) die(`no local model ${lost}`);", "", NEED_T, ["NEED-DRAFT-RUN"]),
+    ("ND31", CLI, "named ?? here.filter", "here.filter", NEED_T, ["NEED-DRAFT-RUN"]),
+    ("ND32", CLI, "needPrompt(q, q.words), 42", "needPrompt(q, q.words + q.expected), 42", NEED_T, ["NEED-DRAFT-RUN"]),
     ("ND10", NEED, 'if (seen.has(a.member)) continue;', '', NEED_T, ["NEED-STATES"]),
     ("ND11", NEED, 'state: !runs ? "none" : fails ?', 'state: !runs ? "none" : false ?', NEED_T, ["NEED-STATES"]),
     ("ND12", NEED, 'const k = got.findIndex((g, i) => g !== truth[i]);', 'const k = got.findLastIndex((g, i) => g !== truth[i]);', NEED_T, ["NEED-FIRST-APART"]),
@@ -284,8 +313,9 @@ MUTANTS = [
     ("ND21", NEED, "q.record !== ask.need.record", "false", NEED_T, ["NEED-RECORD"]),
     ("ND22", NEED, "q.repository !== ask.need.repository || ", "", NEED_T, ["NEED-RECORD"]),
     ("ND23", NEED, "x.name === r.name && x.member !== r.member", "false", NEED_T, ["NEED-KEYS"]),
-    ("ND24", NEED, "ask.prompt === needPrompt(q, words)", "ask.prompt.endsWith(needPrompt(q, words))", NEED_T, ["NEED-PROMPT-HELD"]),
-    ("ND25", NEED, "ask.prompt === needPrompt(q, words)", "ask.prompt.startsWith(needPrompt(q, words))", NEED_T, ["NEED-PROMPT-HELD"]),
+    ("ND28", NEED, "ENDINGS.some((x)", "ENDINGS.slice(0, 1).some((x)", NEED_T, ["NEED-PROMPT-HELD"]),
+    ("ND24", NEED, "ask.prompt === needPrompt(q, words, x)", "ask.prompt.endsWith(needPrompt(q, words, x))", NEED_T, ["NEED-PROMPT-HELD"]),
+    ("ND25", NEED, "ask.prompt === needPrompt(q, words, x)", "ask.prompt.startsWith(needPrompt(q, words, x))", NEED_T, ["NEED-PROMPT-HELD"]),
     ("ND26", NEED, """if (words === null) return "no store read here holds the record's words";""", "if (words === null) return null;", NEED_T, ["NEED-UNREAD"]),
     ("ND27", NEED, "if (unlike(ask, q, words)) return null;", "", NEED_T, ["NEED-RECORD", "NEED-UNREAD"]),
     ("ND33", NEED, "{ fatal: true, ignoreBOM: true }", "{ ignoreBOM: true }", NEED_T, ["NEED-DIGEST"]),
@@ -294,6 +324,8 @@ MUTANTS = [
     ("ND38", NEED, "is(/[\\p{L}\\p{N}]/u, own) ? own : null", 'typeof own === "string" ? own : ""', NEED_T, ["NEED-WORDLESS"]),
     ("ND39", NEED, "is(/[\\p{L}\\p{N}]/u, own) ? own : null", 'is(/\\S/, own) ? own : null', NEED_T, ["NEED-WORDLESS"]),
     ("ND17", NEED, 'programOf(a.text.replace(/\\n```\\s*$/, ""))', 'null', NEED_T, ["NEED-STRAY-FENCE"]),
+    ("ND18", NEED, 'is(/\\S/, q.words) ? shapeProblem(q) : "words', 'q.words ? shapeProblem(q) : "words', NEED_T, ["NEED-DRAFT"]),
+    ("ND19", NEED, 'return is(/\\S/, q.words) ? shapeProblem(q)', 'return is(/\\S/, q.words) ? null', NEED_T, ["NEED-DRAFT"]),
 ]
 
 
@@ -319,7 +351,7 @@ def fresh_copy():
 
 
 def run(test):
-    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", test], cwd=COPY, capture_output=True, text=True,
+    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *({FILE_T: ["--allow-write"], NEED_T: [f"--allow-write={tempfile.gettempdir()},{Path(tempfile.gettempdir()).resolve()}"]}.get(test, [])), test], cwd=COPY, capture_output=True, text=True,
                        timeout=300, env={**__import__("os").environ, "NO_COLOR": "1"})
     return r.stdout + r.stderr
 
