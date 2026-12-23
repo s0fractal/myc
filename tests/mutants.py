@@ -386,8 +386,9 @@ def fresh_copy():
 
 def run(test):
     tmp = tempfile.gettempdir()
+    # WORLDS starts python3 under a runner's LD_LIBRARY_PATH, which Deno allows only to a test that may run anything
     may = {FILE_T: ["--allow-write"], NEED_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"],
-           NOTE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"], WORLDS: ["--allow-run=python3"]}.get(test, [])
+           NOTE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"], WORLDS: ["--allow-run"]}.get(test, [])
     r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *may, test], cwd=COPY, capture_output=True, text=True,
                        timeout=300, env={**__import__("os").environ, "NO_COLOR": "1"})
     return r.stdout + r.stderr
