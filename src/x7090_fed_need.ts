@@ -150,8 +150,8 @@ export async function readQuestion(
 // ---- the record a question serves ----------------------------------------
 
 export interface Named {
-  /** The record's own words. */
-  words: string;
+  /** The record's own words, or null when no letter or digit is in them. */
+  words: string | null;
   /** Whether it was open: see `named`. */
   open: boolean;
   why: string;
@@ -178,13 +178,14 @@ export async function named(lines: string, id: string): Promise<Named | null> {
   }
   const r = recs.get(id);
   if (!r) return null;
-  const words = r.body.text ?? r.body.statement;
+  const own = r.body.text ?? r.body.statement;
+  const words = is(/[\p{L}\p{N}]/u, own) ? own : null;
   const says = (why: string, open = false): Named => ({
-    words: typeof words === "string" ? words : "",
+    words,
     open,
     why,
   });
-  if (typeof words !== "string") return says("it has no words");
+  if (words === null) return says("it has no words");
   const all = [...recs.values()];
   if (all.some((x) => x.kind === "entity" && x.lineage === id)) {
     return says("a later version replaced it");
