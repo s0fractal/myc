@@ -7,8 +7,11 @@
 - **[protocol] What a hub admits, every reader admits, whatever the hub's clocks say** (claim FED-6-4). The log's order was the hub's
   receive time alone. A clock 5 ms behind, on another machine or after a step back, listed an answer before its ask: the hub had
   answered 201, and every reader refused it from then on. An envelope is now listed after all its admission rested on. Found by random
-  histories under random clocks; the live log had no such case. What stays open on KV is in SPEC section 9. Cases HUB-ORDER,
-  HUB-ORDER-SHARED, HUB-ORDER-WRAP; mutants FM141-FM144.
+  histories under random clocks; the live log had no such case. What stays open on KV is in SPEC section 9. Codex found two more
+  on #58: a card whose index a KV reader does not see yet, and a revocation between an answer's judging and its place in a hub of one
+  process. A binding now keeps its own place, and one process takes one envelope at a time. Cases HUB-ORDER, HUB-ORDER-SHARED,
+  HUB-ORDER-WRAP, HUB-ORDER-LAG, HUB-ORDER-BINDING,
+  HUB-ORDER-OVERLAP, HUB-ORDER-OLD-BINDING; mutants FM141-FM144, FM150-FM152.
 - **A hub in a file keeps what every process stored in it.** `--hub local` (the default) and `--hub file:` read the file once and then
   wrote it whole: of three processes posting 20 asks each, two died and 25 asks were left. An admission now has the file to itself,
   sees what the others stored, and is written whole or not at all; the same three keep 60 of 60. A `hub.json`, `keys.json` or

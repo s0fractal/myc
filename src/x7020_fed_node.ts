@@ -129,7 +129,7 @@ export class FileBackend extends MemoryBackend {
     this.map = new Map(Object.entries(readJson(this.path, {})));
     this.#seen = is;
   }
-  exclusive<T>(run: () => Promise<T>): Promise<T> {
+  override exclusive<T>(run: () => Promise<T>): Promise<T> {
     const mine = this.#turn.then(async () => {
       Deno.mkdirSync(dirname(this.path), { recursive: true });
       using lock = Deno.openSync(this.path + ".lock", {

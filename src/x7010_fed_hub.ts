@@ -333,6 +333,14 @@ export class MemoryBackend implements Backend {
     this.map.set(k, v);
     return Promise.resolve();
   }
+  #turn: Promise<unknown> = Promise.resolve();
+  /** One process still interleaves: a revocation could pass between the
+   * judging of its member's answer and the place that answer gets. */
+  exclusive<T>(run: () => Promise<T>): Promise<T> {
+    const mine = this.#turn.then(run);
+    this.#turn = mine.catch(() => {});
+    return mine;
+  }
   newest() {
     let last: string | null = null;
     for (const k of this.map.keys()) {
@@ -365,11 +373,25 @@ export class MemoryBackend implements Backend {
 const LOG = "fed:log:";
 const QUOTA = "fed:quota:challenge";
 
-/** The past as `be` holds it; `saw` takes the log key of all it showed. */
-function backendLookup(be: Backend, saw: string[] = []): Lookup {
+/** A binding as stored: with the log key of the card or revocation that made
+ * it. Bindings stored before 2026-12-23 have none. */
+type Bound = MemberState & { log?: string };
+
+/** What an admission rested on: its log keys, and whether one had no place
+ * yet in what the store shows here. */
+interface Past {
+  saw: string[];
+  unplaced: boolean;
+}
+
+/** The past as `be` holds it; `past` takes the places of all it showed. */
+function backendLookup(
+  be: Backend,
+  past: Past = { saw: [], unplaced: false },
+): Lookup {
   const keyOf = async (id: string) => {
     const key = await be.get(`fed:id:${id}`);
-    if (key) saw.push(key);
+    if (key) past.saw.push(key);
     return key;
   };
   return {
@@ -382,8 +404,9 @@ function backendLookup(be: Backend, saw: string[] = []): Lookup {
     member: async (p) => {
       const raw = await be.get(`fed:member:${p}`);
       if (!raw) return null;
-      const m = JSON.parse(raw) as MemberState;
-      await keyOf(m.revoked ?? m.card);
+      const { log, ...m } = JSON.parse(raw) as Bound;
+      if (log) past.saw.push(log);
+      else if (!await keyOf(m.revoked ?? m.card)) past.unplaced = true;
       return m;
     },
   };
@@ -414,16 +437,21 @@ async function admitOne(
   received: Date,
   last: () => Promise<string | null>,
 ): Promise<Judgement> {
-  const saw: string[] = [];
-  const j = await judge(e, roster, backendLookup(be, saw));
+  const past: Past = { saw: [], unplaced: false };
+  const j = await judge(e, roster, backendLookup(be, past));
   if (!j.ok) return j;
+  if (past.unplaced) {
+    const why = "NOT_YET the binding has no place in the log here yet; " +
+      "send the same envelope again later";
+    return { ...j, ok: false, problems: [why] };
+  }
   const refused = await last();
   if (refused) return { ...j, ok: false, problems: [refused] };
   // Log keys sort by the hub's receive time; the client's `at` is a claim.
   // Clocks step back and machines differ, so the time only proposes a place:
   // an answer listed before its ask is one every reader would refuse.
   let key = logKey(received, j.id!);
-  const after = [be.newest?.() ?? "", ...saw].sort().at(-1)!;
+  const after = [be.newest?.() ?? "", ...past.saw].sort().at(-1)!;
   if (key <= after) {
     const at = Date.parse(after.slice(LOG.length, LOG.length + 24));
     key = logKey(new Date(at + 1), j.id!);
@@ -431,7 +459,8 @@ async function admitOne(
   await be.put(key, canonical(e));
   await be.put(`fed:id:${j.id}`, key);
   if (j.member) {
-    await be.put(`fed:member:${j.member.pub}`, JSON.stringify(j.member.state));
+    const bound: Bound = { ...j.member.state, log: key };
+    await be.put(`fed:member:${j.member.pub}`, JSON.stringify(bound));
   }
   return j;
 }
