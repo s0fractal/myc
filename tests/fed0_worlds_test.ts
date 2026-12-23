@@ -24,7 +24,6 @@ import {
   replay,
   type Roster,
 } from "../src/x7010_fed_hub.ts";
-import { RULES, select, witnesses } from "../src/x7065_fed_rules.ts";
 import { budgets } from "../src/x7060_fed_budget.ts";
 import { sealOf } from "../src/x7055_fed_seal.ts";
 
@@ -600,15 +599,11 @@ export async function ours(w: World): Promise<string> {
   }
   let b: unknown;
   try {
-    b = {
-      budgets: budgets(r.admitted, w.as_of),
-      rules: Object.keys(RULES).map((n) => select(r.admitted, n, w.as_of)),
-      witnesses: witnesses(r.admitted, w.as_of),
-    };
+    b = budgets(r.admitted, w.as_of);
   } catch (e) {
-    b = { budgets: `it fell: ${(e as Error).message}` };
+    b = `it fell: ${(e as Error).message}`;
   }
-  return canonical({ verdicts, ...b as Json[] } as unknown as Json);
+  return canonical({ verdicts, budgets: b } as unknown as Json);
 }
 
 export async function theirs(ws: World[]): Promise<string[]> {
@@ -646,11 +641,9 @@ export async function compare(seeds: number[]) {
         ? `${n}: ours ${a.verdicts[n]}, theirs ${b.verdicts[n]}: ${
           JSON.stringify(w.log[n]).slice(0, 700)
         }`
-        : ["budgets", "rules", "witnesses"].filter((k) =>
-          JSON.stringify(a[k]) !== JSON.stringify(b[k])
-        ).map((k) =>
-          `${k}: ours ${JSON.stringify(a[k])}, theirs ${JSON.stringify(b[k])}`
-        ).join("; "),
+        : `budgets: ours ${JSON.stringify(a.budgets)}, theirs ${
+          JSON.stringify(b.budgets)
+        }`,
     });
   }
   return { apart, met };
@@ -659,8 +652,8 @@ export async function compare(seeds: number[]) {
 const upFrom = (first: number, count: number) =>
   Array.from({ length: count }, (_, i) => first + i);
 /** Worlds that hold what few do: a challenge by another number than the
- * asker's (85, 867), a member paid for refuting by a test (586), a letter outside ASCII before a number (357, 1337). */
-const RARE = [357, 586, 867, 1337];
+ * asker's (85, 867), a letter outside ASCII before a number (357, 1337). */
+const RARE = [357, 867, 1337];
 
 Deno.test("two readers of one log agree (worlds)", async () => {
   const { apart, met } = await compare([...upFrom(0, 100), ...RARE]);

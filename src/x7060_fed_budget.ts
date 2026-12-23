@@ -47,31 +47,12 @@ export interface Budgets {
   members: Record<string, MemberBudget>;
 }
 
-export const dayOf = (at: string) => Math.floor(Date.parse(at) / 86_400_000);
+const dayOf = (at: string) => Math.floor(Date.parse(at) / 86_400_000);
 const dayName = (d: number) =>
   new Date(d * 86_400_000).toISOString().slice(0, 10);
 
-export function decay(b: number): number {
+function decay(b: number): number {
   return b - Math.ceil((b * BUDGET.DECAY_NUM) / BUDGET.DECAY_DEN);
-}
-
-/** The kinds of question a member can tell right from wrong: the four ops of
- * a check, and sealed statements that were right and that were wrong. */
-export type Klass = "count" | "arith" | "run" | "test" | "right" | "wrong";
-
-/** What another projection of the same replay sees (x7065). It is called as
- * the log is read; `state` is the members then, and is not to be changed. */
-export interface Watch {
-  /** What a day takes of a budget; by default a tenth, rounded up. */
-  decay?(budget: number): number;
-  /** Before an ask is put, with its day's decay taken. */
-  ask?(id: string, env: Envelope, state: Map<string, MemberBudget>): void;
-  /** `key` was admitted as a member, bound by `operator`. */
-  card?(key: string, operator: string): void;
-  /** A question of this kind was settled on `day`. */
-  settled?(kind: Klass, day: number): void;
-  /** A member told one apart (`right`), or took it for the other. */
-  told?(key: string, kind: Klass, right: boolean, day: number): void;
 }
 
 /** Replay budgets from admitted envelopes (log order) up to `asOf` (a
@@ -80,9 +61,7 @@ export interface Watch {
 export function budgets(
   admitted: { id: string; env: Envelope }[],
   asOf?: string,
-  watch: Watch = {},
 ): Budgets {
-  const lose = watch.decay ?? decay;
   const state = new Map<string, MemberBudget>();
   const revoked = new Set<string>();
   // Asks no check has settled yet, with each member's first answer.
@@ -100,13 +79,7 @@ export function budgets(
   // Challenges waiting for their ask's number, in log order.
   const waiting = new Map<
     string,
-    {
-      target: string;
-      from: string;
-      member: boolean;
-      expect: unknown;
-      op: Klass;
-    }[]
+    { target: string; from: string; member: boolean; expect: unknown }[]
   >();
   const seals = new SealReader();
   const askerOf = (ask: string) => (open.get(ask) ?? seals.open.get(ask))?.from;
@@ -117,38 +90,22 @@ export function budgets(
       return;
     }
     for (; day < to; day++) {
-      for (const m of state.values()) m.budget = lose(m.budget);
+      for (const m of state.values()) m.budget = decay(m.budget);
     }
   };
-  const credit = (
-    from: string,
-    text: string,
-    exp: number,
-    q: string,
-    op: Klass,
-  ) => {
+  const credit = (from: string, text: string, exp: number, q: string) => {
     const m = state.get(from);
-    if (!m) return;
-    const said = answerVerdict(text, exp, q);
-    if (said !== "silent") watch.told?.(from, op, said === "confirmed", day!);
-    if (said !== "confirmed") return;
+    if (!m || answerVerdict(text, exp, q) !== "confirmed") return;
     m.budget += BUDGET.ANSWER;
     m.confirmed++;
   };
   // The first challenge, by any key, that refuted the answer is the one that
   // counts: a key that is no member is paid nothing, and nobody else is.
-  const refute = (
-    target: string,
-    from: string,
-    member: boolean,
-    op: Klass,
-  ) => {
+  const refute = (target: string, from: string, member: boolean) => {
     if (refuted.has(target)) return;
     refuted.add(target);
     const m = state.get(from);
-    if (op === "test") watch.settled?.(op, day!);
     if (!m || !member) return;
-    watch.told?.(from, op, true, day!);
     m.budget += BUDGET.CHALLENGE;
     m.challenges++;
   };
@@ -159,15 +116,13 @@ export function budgets(
     const a = answers.get(target);
     const asker = a && askerOf(a.ask);
     if (a && asker && asker !== env.from && a.from !== env.from) {
-      const { op } = env.body.check as { op: Klass };
+      const { op } = env.body.check as { op: string };
       const member = state.has(env.from);
-      if (op === "test" && open.has(a.ask)) {
-        refute(target, env.from, member, op);
-      } else {
+      if (op === "test" && open.has(a.ask)) refute(target, env.from, member);
+      else {
         const list = waiting.get(a.ask) ?? [];
         waiting.set(a.ask, list);
-        const { expect } = env.body;
-        list.push({ target, from: env.from, member, expect, op });
+        list.push({ target, from: env.from, member, expect: env.body.expect });
       }
     }
   };
@@ -179,7 +134,7 @@ export function budgets(
   ) => {
     for (const c of waiting.get(ask) ?? []) {
       if (c.expect === expect && wrong(answers.get(c.target)!.text)) {
-        refute(c.target, c.from, c.member, c.op);
+        refute(c.target, c.from, c.member);
       }
     }
     waiting.delete(ask);
@@ -196,20 +151,16 @@ export function budgets(
     if (stop !== null && dayOf(env.at) > stop) break;
     advance(dayOf(env.at));
     const b = env.body as Record<string, unknown>;
-    const opened = env.type === "reveal" && seals.open.has(String(b.ask));
     for (const { from, outcome } of seals.next(id, env)) {
       const m = state.get(from);
       if (!m || outcome === "silent") continue;
       const won = outcome === "caught" || outcome === "kept";
-      const wrong = outcome === "caught" || outcome === "missed";
-      watch.told?.(from, wrong ? "wrong" : "right", won, day!);
       m.budget = Math.max(0, m.budget + (won ? 1 : -1) * BUDGET.SEALED);
     }
     switch (env.type) {
       case "card": {
         const pub = String(b.member);
         if (!state.has(pub) && !revoked.has(pub)) {
-          watch.card?.(pub, env.from);
           state.set(pub, {
             name: String(b.name),
             budget: BUDGET.START,
@@ -225,7 +176,6 @@ export function budgets(
         state.delete(String(b.member));
         break;
       case "ask":
-        watch.ask?.(id, env, state);
         // A sealed ask is settled by its reveal alone, never by a check.
         if (!isSeal(b.sealed)) {
           open.set(id, {
@@ -254,10 +204,8 @@ export function budgets(
         const ask = open.get(String(b.ask));
         if (!ask) break;
         open.delete(String(b.ask));
-        const { op } = b.check as { op: Klass };
-        watch.settled?.(op, day!);
         for (const [from, text] of ask.heard) {
-          credit(from, text, b.expect as number, ask.prompt, op);
+          credit(from, text, b.expect as number, ask.prompt);
         }
         settle(
           String(b.ask),
@@ -269,10 +217,6 @@ export function budgets(
       }
       case "reveal": {
         const r = b as unknown as { claimed: number; expect: number };
-        // `next` above has closed it: a second reveal opens nothing.
-        if (opened) {
-          watch.settled?.(r.claimed === r.expect ? "right" : "wrong", day!);
-        }
         settle(
           String(b.ask),
           r.expect,

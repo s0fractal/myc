@@ -4,13 +4,6 @@
 
 ## Unreleased
 
-- **Whom a rule silences, and the last witness, computed from the log** (MYC-11 4c9f004f39a7, MYC-12 865d188ab4a0). `fed silence --rule`
-  gives each member's budget and weight, whether it is dormant, and the asks it would not have been put, under four rules: `spec` (SPEC 5.2, by
-  which nodes run), `door` (a member at 0 is still put sealed asks), `floor` (decay stops at 10) and `operator` (operators weigh the same and none
-  is silent whole). `fed witnesses` lists who told each kind of question apart in 30 days and marks a kind with one witness, or with all
-  of one operator. A member that calls every sealed statement wrong is no witness. On 2026-12-23 the four rules agree on the live log: one member is dormant, by false
-  calls, which no floor of decay prevents. The second reader computes the same of the live log and of 1500 random ones. Cases RULE-*,
-  WITNESS-*, READERS-AGREE; mutants FM178-FM188.
 - **[protocol] Two readers of one log agree, and the rules one needs are in the spec.** `tests/fed0_reader.py` is a
   second reader: Python's standard library, no code shared with `src/`. It gave every vector and all 809 envelopes of
   the live log the verdicts they had, and random logs (`tests/fed0_worlds_test.ts`) then showed three places where the

@@ -200,8 +200,6 @@ Every other type is admitted from an operator or a member only (§5), and an ope
 Any key may send a challenge, and `at` is what its signer wrote: one challenge dated years ahead would otherwise put every member to sleep.
 A revoked member MUST have no budget.
 A member whose budget is 0 is dormant, and a node MUST NOT ask a dormant member to answer or to take a stance.
-Other rules of who is asked are projections of the same log and change nothing in it: `fed silence --rule NAME` gives whom each would leave dormant and which asks it would not have put to them.
-The log was made under the rule above, so an answer nobody asked for is missing from it under every other.
 An implementation MUST reproduce the budgets of `tests/vectors/fed0.json` (`budget` and `budget_sealed`, each as of its day) byte for byte from that log.
 
 ### 5.3 Sealed asks

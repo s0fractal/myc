@@ -46,7 +46,6 @@ import {
   runCheck,
   testClaims,
 } from "./x7040_fed_replayer.ts";
-import { RULES, select, WINDOW, witnesses } from "./x7065_fed_rules.ts";
 import {
   type Draft,
   draftProblem,
@@ -110,13 +109,6 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 statements caught, right ones called wrong
   fed budget [--as-of YYYY-MM-DD] [--json]
                                 every member's budget, replayed from the log
-  fed silence [--rule ${Object.keys(RULES).join("|")}] [--as-of DAY] [--json]
-                                whom a rule of selection leaves dormant, what
-                                each member weighs, and how many asks the rule
-                                would not have put to it; nodes run by \`spec\`
-  fed witnesses [--as-of DAY] [--json]
-                                who told each kind of question apart in the last
-                                ${WINDOW} days, and which kind has one witness left
   fed verify                    replay the hub log under the roster rule
   fed replay ANSWER_ID          rerun the model locally, compare text hash
   fed serve [--port 8790]       serve the local hub over HTTP (127.0.0.1)
@@ -192,7 +184,6 @@ export async function main(argv: string[]): Promise<void> {
       "arith",
       "test",
       "as-of",
-      "rule",
       "day",
       "by",
       "dir",
@@ -622,57 +613,6 @@ export async function main(argv: string[]): Promise<void> {
               pub.slice(0, 12)
             }`,
         );
-      }
-      return;
-    }
-    case "silence": {
-      const name = a.rule ?? "spec";
-      if (!Object.hasOwn(RULES, name)) {
-        die(`no rule ${name}: ${Object.keys(RULES).join(", ")}`);
-      }
-      const v = await view(roster, await hub().log());
-      const s = select(v.admitted, name, a["as-of"]);
-      const bytes = canonical(s as unknown as Json);
-      if (a.json) return console.log(bytes);
-      console.log(
-        `# rule ${name} as of ${s.as_of}  sha256 ${await sha256Hex(bytes)}`,
-      );
-      console.log(`# ${RULES[name].says}`);
-      for (const [pub, m] of Object.entries(s.members)) {
-        console.log(
-          `${String(m.budget).padStart(5)}  ${
-            m.dormant ? "dormant" : "active "
-          }  weight ${String(m.weight).padStart(4)}/1000  ` +
-            `not asked ${m.unasked.length}  ${m.name}  ${pub.slice(0, 12)}`,
-        );
-      }
-      return;
-    }
-    case "witnesses": {
-      const v = await view(roster, await hub().log());
-      const w = witnesses(v.admitted, a["as-of"]);
-      const bytes = canonical(w as unknown as Json);
-      if (a.json) return console.log(bytes);
-      console.log(
-        `# ${WINDOW} days to ${w.as_of}  sha256 ${await sha256Hex(bytes)}`,
-      );
-      const says: Partial<Record<string, string>> = {
-        right: "sealed, right",
-        wrong: "sealed, wrong",
-      };
-      for (const [k, x] of Object.entries(w.kinds)) {
-        const last = x.last === "member"
-          ? "  THE LAST WITNESS"
-          : x.last === "operator"
-          ? "  all of one operator"
-          : x.settled && !x.witnesses.length
-          ? "  no member told it apart"
-          : "";
-        console.log(`${says[k] ?? k}: ${x.settled} settled${last}`);
-        for (const pub of x.witnesses) {
-          const { told, of } = x.members[pub];
-          console.log(`  ${told} of ${of}  ${memberName(v, pub, roster)}`);
-        }
       }
       return;
     }
