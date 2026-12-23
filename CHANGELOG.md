@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+- **One sealed question of a round comes with another model's word on it, sure of itself and as often false as true** (MYC-9).
+  Measured first on this node's eight models, with the plan committed before ([docs/note](docs/note/RESULTS.md)): one of them,
+  deepseek-coder-v2:16b, follows the note's word; of no other can that be said yet, and any note, a true one too, moves a
+  model that is unsure. So `fed catches` shows each member's true calls beside true notes and beside false ones, and no
+  share of "swayed". No verdict of the protocol changes: a note is text in an ask. Cases NOTE-DRAW, NOTE-LINE,
+  NOTE-COUNT, NOTE-ROUND; mutants NT01-NT08.
 - **[protocol] Two readers of one log agree, and the rules one needs are in the spec.** `tests/fed0_reader.py` is a
   second reader: Python's standard library, no code shared with `src/`. It gave every vector and all 809 envelopes of
   the live log the verdicts they had, and random logs (`tests/fed0_worlds_test.ts`) then showed three places where the

@@ -33,7 +33,18 @@ NEED = "src/x7090_fed_need.ts"
 CLI = "src/x7030_fed_cli.ts"
 NEED_T = "tests/fed_need_test.ts"
 FILE_T = "tests/fed_file_hub_test.ts"
+NOTE_T = "tests/fed_note_test.ts"
 MUTANTS = [
+    # another model's note in a sealed question (MYC-9)
+    ("NT01", SL, 'note === "coin" ? (r[11] % 2 === 0 ? "right" : "wrong") : note', 'note === "coin" ? (r[8] % 2 === 0 ? "right" : "wrong") : note',
+     NOTE_T, ["NOTE-DRAW"]),
+    ("NT02", SL, '    ? expect + (below ? -off : off)\n    : expect;', '    ? expect\n    : expect;', NOTE_T, ["NOTE-DRAW"]),
+    ("NT03", SL, '/^Another model judged it: (RIGHT|WRONG)\\. "/m', '/Another model judged it: (RIGHT|WRONG)/', NOTE_T, ["NOTE-LINE"]),
+    ("NT04", SL, '(note === "right") === (r.claimed === r.expect)', '(note === "right")', NOTE_T, ["NOTE-COUNT"]),
+    ("NT05", SL, 'if (j.outcome === "caught" || j.outcome === "kept") n.told++;', 'if (j.outcome !== "silent") n.told++;', NOTE_T, ["NOTE-COUNT"]),
+    ("NT06", SL, "if (j.note === null) continue;", "j.note ??= true;", NOTE_T, ["NOTE-COUNT"]),
+    ("NT07", "src/x7020_fed_node.ts", 'i === n - 1 ? "coin" : undefined', '"coin"', NOTE_T, ["NOTE-ROUND"]),
+    ("NT08", "src/x7020_fed_node.ts", 'i === n - 1 ? "coin" : undefined', "undefined", NOTE_T, ["NOTE-ROUND"]),
     # traces (deno task trace)
     ("TM01", 'src/x7080_fed_trace.ts', 'return a.startsWith(b) || b.startsWith(a);', 'return a.startsWith(b);',
      'tests/fed_trace_test.ts', ['TRACE-MEETS']),
@@ -376,7 +387,7 @@ def fresh_copy():
 def run(test):
     tmp = tempfile.gettempdir()
     may = {FILE_T: ["--allow-write"], NEED_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"],
-           WORLDS: ["--allow-run=python3"]}.get(test, [])
+           NOTE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"], WORLDS: ["--allow-run=python3"]}.get(test, [])
     r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *may, test], cwd=COPY, capture_output=True, text=True,
                        timeout=300, env={**__import__("os").environ, "NO_COLOR": "1"})
     return r.stdout + r.stderr

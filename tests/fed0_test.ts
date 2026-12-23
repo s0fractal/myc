@@ -2378,6 +2378,7 @@ async function cases(): Promise<void> {
                   silent: 0,
                 },
               },
+              noted: {},
               days: c.days,
             }) &&
           c.days.join() === "2026-12-14" &&

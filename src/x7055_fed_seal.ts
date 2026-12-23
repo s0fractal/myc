@@ -98,6 +98,9 @@ export interface Judged {
   ask: string;
   from: string;
   outcome: Outcome;
+  /** Whether another model's note in the question said the truth of its
+   * statement; null when the question had none. */
+  note: boolean | null;
 }
 
 /** Reads sealed asks as a log is replayed. An answer counts when it is its
@@ -105,17 +108,25 @@ export interface Judged {
  * everyone knows. Give it every admitted envelope in order. */
 export class SealReader {
   /** Sealed asks not revealed yet: the asker, and each first answer but its. */
-  open = new Map<string, { from: string; heard: Map<string, string> }>();
+  open = new Map<
+    string,
+    {
+      from: string;
+      note: ReturnType<typeof noteOf>;
+      heard: Map<string, string>;
+    }
+  >();
   /** What the envelope settles: the answers read against a reveal, or []. */
   next(id: string, env: Envelope): Judged[] {
     const b = env.body as Record<string, unknown>;
     if (env.type === "ask" && isSeal(b.sealed)) {
-      this.open.set(id, { from: env.from, heard: new Map() });
+      const note = noteOf(String(b.prompt));
+      this.open.set(id, { from: env.from, note, heard: new Map() });
     }
     const ask = String(b.ask);
     const sealed = this.open.get(ask);
     if (!sealed) return [];
-    const { from: asker, heard } = sealed;
+    const { from: asker, note, heard } = sealed;
     if (
       env.type === "answer" && env.from !== asker && !heard.has(env.from)
     ) {
@@ -128,6 +139,7 @@ export class SealReader {
       ask,
       from,
       outcome: outcomeOf(text, r),
+      note: note && (note === "right") === (r.claimed === r.expect),
     }));
   }
 }
@@ -140,6 +152,10 @@ export interface Catches {
    * suits it is seen here. */
   unopened: Record<string, number>;
   members: Record<string, Record<Outcome, number>>;
+  /** The noted ones apart: how many each member called truly beside a true
+   * note and beside a false one. Only the two together say that it follows a
+   * note: a member unsure of itself changes its call beside a true one too. */
+  noted: Record<string, Record<"true" | "false", { told: number; of: number }>>;
   /** The days (UTC) on which a seal was opened, in order: a record over 30
    * days is one of 30 here, whatever the day of the first. */
   days: string[];
@@ -153,6 +169,7 @@ export function catches(admitted: { id: string; env: Envelope }[]): Catches {
     right: 0,
     unopened: {},
     members: {},
+    noted: {},
     days: [],
   };
   const days = new Set<string>();
@@ -173,6 +190,13 @@ export function catches(admitted: { id: string; env: Envelope }[]): Catches {
         silent: 0,
       };
       m[j.outcome]++;
+      if (j.note === null) continue;
+      const n = (out.noted[j.from] ??= {
+        true: { told: 0, of: 0 },
+        false: { told: 0, of: 0 },
+      })[`${j.note}`];
+      n.of++;
+      if (j.outcome === "caught" || j.outcome === "kept") n.told++;
     }
   }
   for (const { from } of reader.open.values()) {

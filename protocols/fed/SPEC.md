@@ -221,6 +221,7 @@ A sealed ask MUST be settled by its `reveal` alone, never by a `check`.
 A node MUST NOT ask a member to take a stance on an answer to a sealed ask.
 
 Right statements are asked as often as wrong ones: a member that calls everything wrong catches every canary and is no judge, so a reader gives its false alarms beside its catches (`fed catches`).
+A sealed question may hold a line `Another model judged it: RIGHT.` or `WRONG.` with that model's reason, which may be false: whether it is false is tossed for apart from the statement, so it tells nothing. A member's true calls beside true notes and beside false ones, side by side, show whether it follows another's word (`fed catches`; [docs/note](../../docs/note/RESULTS.md)).
 A seal that is never opened is counted against its asker, who may have opened only what suited it.
 Adding the type `reveal` changes no stored log, as adding `check` did: the thirty-nine earlier vectors keep their bytes and verdicts.
 
