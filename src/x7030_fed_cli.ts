@@ -22,22 +22,23 @@ import {
 import { budgets } from "./x7060_fed_budget.ts";
 import { catches, outcomeOf, type Sealed } from "./x7055_fed_seal.ts";
 import {
+  change,
   chat,
   initKeys,
   loadKeys,
   loadRoster,
   localModels,
+  memberKeys,
   memberName,
   nodeOnce,
   openHub,
   openSeals,
   postSealed,
-  readJson,
+  readStore,
   readText,
-  saveKeys,
   serveHub,
+  type Store,
   view,
-  writeWhole,
 } from "./x7020_fed_node.ts";
 import {
   programOf,
@@ -223,7 +224,7 @@ export async function main(argv: string[]): Promise<void> {
       return;
     }
     case "join": {
-      const k = loadKeys() ?? die("no keys: run `fed init` first");
+      let k = loadKeys() ?? die("no keys: run `fed init` first");
       const models = await localModels();
       const pick = rest.length
         ? models.filter((m) => rest.includes(m.name))
@@ -231,8 +232,7 @@ export async function main(argv: string[]): Promise<void> {
       if (!pick.length) die("no matching local models");
       const h = hub();
       for (const m of pick) {
-        k.members[m.name] ??= await generateKeyPair();
-        saveKeys(k);
+        k = await memberKeys(m.name);
         const card = await sign(k.operator, "card", {
           member: k.members[m.name].pub,
           name: `${m.name}@${k.node}`,
@@ -381,13 +381,14 @@ export async function main(argv: string[]): Promise<void> {
       if (!qs.length) die("draft which FILE?");
       type Kept = { question: string; model: string; text: string };
       const words = ["question", "model", "text"] as const;
-      const kept = readJson<Kept[]>(
-        out,
-        [],
-        (x) =>
+      const store: Store<Kept[]> = {
+        path: out,
+        none: [],
+        ours: (x) =>
           Array.isArray(x) &&
           x.every((k) => words.every((w) => typeof k?.[w] === "string")),
-      );
+      };
+      let kept = readStore(store);
       const ids = await Promise.all(qs.map(([, text]) => sha256Hex(text)));
       if (!a.read) {
         // Named models need no key here: nothing they write is posted.
@@ -401,13 +402,17 @@ export async function main(argv: string[]): Promise<void> {
         for (const model of models) {
           for (const [i, [file, , q]] of qs.entries()) {
             const question = ids[i];
-            if (
-              kept.some((x) => x.question === question && x.model === model)
-            ) continue;
+            const has = (k: Kept[]) =>
+              k.some((x) => x.question === question && x.model === model);
+            // Read again: another `draft` may write the same file meanwhile.
+            kept = readStore(store);
+            if (has(kept)) continue;
             console.error(`${file} by ${model}`);
             const { text } = await chat(model, needPrompt(q, q.words), 42);
-            kept.push({ question, model, text });
-            writeWhole(out, JSON.stringify(kept, null, 1) + "\n");
+            kept = await change(
+              store,
+              (now) => has(now) ? now : [...now, { question, model, text }],
+            );
           }
         }
       }

@@ -83,51 +83,118 @@ const each = (is: (v: unknown) => boolean) => (x: unknown) =>
 const isPair = (x: unknown) =>
   isObj(x) && typeof x.pub === "string" && typeof x.priv === "string";
 
-/** Written beside and renamed: a reader sees the old file or the new one. */
+/** The file itself where `path` is a link to one, so that both names keep
+ * meaning one file. */
+function realPath(path: string): string {
+  try {
+    return Deno.realPathSync(path);
+  } catch (err) {
+    if (err instanceof Deno.errors.NotFound) return path;
+    throw err;
+  }
+}
+
+/** `run` while no other program that asks this way writes in the folder of
+ * `path`. The folder is the lock: a lock file beside `path` could be a file
+ * someone keeps there. */
+export async function alone<T>(
+  path: string,
+  run: () => T | Promise<T>,
+): Promise<T> {
+  const dir = dirname(realPath(path));
+  Deno.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  using lock = Deno.openSync(dir, { read: true });
+  await lock.lock(true);
+  return await run();
+}
+
+/** Written beside, under a name nobody has, and renamed: a reader sees the old
+ * file or the new one, and no other file is touched. */
 export function writeWhole(path: string, text: string, mode?: number): void {
-  Deno.mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  Deno.writeTextFileSync(path + ".new", text, { mode });
-  if (mode !== undefined) Deno.chmodSync(path + ".new", mode);
-  Deno.renameSync(path + ".new", path);
+  const to = realPath(path);
+  const tmp = join(dirname(to), `.new-${crypto.randomUUID()}`);
+  try {
+    Deno.writeTextFileSync(tmp, text, { mode, createNew: true });
+    Deno.renameSync(tmp, to);
+  } catch (err) {
+    try {
+      Deno.removeSync(tmp);
+    } catch { /* it was not made */ }
+    throw err;
+  }
 }
 
-export function loadKeys(): Keys | null {
-  return readJson<Keys | null>(
-    join(fedHome(), "keys.json"),
-    null,
-    (k) =>
-      isObj(k) && typeof k.node === "string" && isPair(k.operator) &&
-      each(isPair)(k.members),
+/** A JSON file of ours: where it is, what stands for no file, what it holds. */
+export interface Store<T> {
+  path: string;
+  none: T;
+  ours: (x: unknown) => boolean;
+  mode?: number;
+}
+export const readStore = <T>(s: Store<T>): T =>
+  readJson(s.path, s.none, s.ours);
+
+/** What `s` holds after `next`, which gets what it holds now: another program
+ * may have written since it was last read, and what that wrote stays. Given
+ * back as it was, it is not written. */
+export function change<T>(
+  s: Store<T>,
+  next: (now: T) => T | Promise<T>,
+): Promise<T> {
+  return alone(s.path, async () => {
+    const now = readStore(s);
+    const then = await next(now);
+    if (then !== now) {
+      writeWhole(s.path, JSON.stringify(then, null, 2) + "\n", s.mode);
+    }
+    return then;
+  });
+}
+
+const keyStore = (): Store<Keys | null> => ({
+  path: join(fedHome(), "keys.json"),
+  none: null,
+  ours: (k) =>
+    isObj(k) && typeof k.node === "string" && isPair(k.operator) &&
+    each(isPair)(k.members),
+  mode: 0o600,
+});
+export const loadKeys = (): Keys | null => readStore(keyStore());
+
+/** The node's keys, made where it has none. */
+export async function initKeys(node: string): Promise<Keys> {
+  const k = await change(
+    keyStore(),
+    async (now) =>
+      now ?? { node, operator: await generateKeyPair(), members: {} },
   );
+  return k!;
 }
 
-export function saveKeys(k: Keys): void {
-  const p = join(fedHome(), "keys.json");
-  writeWhole(p, JSON.stringify(k, null, 2) + "\n", 0o600);
+/** The node's keys with one for the model `name`, made where it has none. */
+export async function memberKeys(name: string): Promise<Keys> {
+  const k = await change(keyStore(), async (now) => {
+    if (!now) throw new Error("no keys: run `fed init` first");
+    if (now.members[name]) return now;
+    const members = { ...now.members, [name]: await generateKeyPair() };
+    return { ...now, members };
+  });
+  return k!;
 }
 
 /** Secrets of sealed asks this node has posted and not opened yet, by ask id.
  * Written before the ask is posted: a round that dies loses no seal. */
-export function loadSeals(): Record<string, Sealed> {
-  return readJson(
-    join(fedHome(), "seals.json"),
-    {},
-    each(isObj),
-  );
-}
-
-export function saveSeals(s: Record<string, Sealed>): void {
-  const p = join(fedHome(), "seals.json");
-  writeWhole(p, JSON.stringify(s, null, 2) + "\n", 0o600);
-}
-
-export async function initKeys(node: string): Promise<Keys> {
-  const prior = loadKeys();
-  if (prior) return prior;
-  const k: Keys = { node, operator: await generateKeyPair(), members: {} };
-  saveKeys(k);
-  return k;
-}
+const sealStore = (): Store<Record<string, Sealed>> => ({
+  path: join(fedHome(), "seals.json"),
+  none: {},
+  ours: each(isObj),
+  mode: 0o600,
+});
+export const loadSeals = () => readStore(sealStore());
+export const keepSeal = (ask: string, secret: Sealed) =>
+  change(sealStore(), (now) => ({ ...now, [ask]: secret }));
+export const dropSeal = (ask: string) =>
+  change(sealStore(), ({ [ask]: _, ...rest }) => rest);
 
 // ---- hubs ---------------------------------------------------------------
 
@@ -167,33 +234,29 @@ export class FileBackend extends MemoryBackend {
     this.#seen = is;
   }
   override exclusive<T>(run: () => Promise<T>): Promise<T> {
-    const mine = this.#turn.then(async () => {
-      Deno.mkdirSync(dirname(this.path), { recursive: true });
-      using lock = Deno.openSync(this.path + ".lock", {
-        create: true,
-        write: true,
-      });
-      await lock.lock(true);
-      this.#refresh();
-      const before = new Map(this.map);
-      this.#inside = true;
-      try {
-        const out = await run();
-        if (
-          before.size !== this.map.size ||
-          [...this.map].some(([k, v]) => before.get(k) !== v)
-        ) {
-          const all = Object.fromEntries(this.map);
-          writeWhole(this.path, JSON.stringify(all) + "\n");
+    const mine = this.#turn.then(() =>
+      alone(this.path, async () => {
+        this.#refresh();
+        const before = new Map(this.map);
+        this.#inside = true;
+        try {
+          const out = await run();
+          if (
+            before.size !== this.map.size ||
+            [...this.map].some(([k, v]) => before.get(k) !== v)
+          ) {
+            const all = Object.fromEntries(this.map);
+            writeWhole(this.path, JSON.stringify(all) + "\n");
+          }
+          return out;
+        } catch (err) {
+          this.map = before;
+          throw err;
+        } finally {
+          this.#inside = false;
         }
-        return out;
-      } catch (err) {
-        this.map = before;
-        throw err;
-      } finally {
-        this.#inside = false;
-      }
-    });
+      })
+    );
     this.#turn = mine.catch(() => {});
     return mine;
   }
@@ -582,7 +645,7 @@ export async function postSealed(
       sealed: q.sealed,
     });
     const id = await envelopeId(env);
-    saveSeals({ ...loadSeals(), [id]: q.secret });
+    await keepSeal(id, q.secret);
     const j = await hub.post(env);
     if (j.ok) ids.push(id);
     say(`sealed ask ${id}${j.ok ? "" : ` refused: ${j.problems.join("; ")}`}`);
@@ -602,8 +665,7 @@ export async function openSeals(
       await sign(operator, "reveal", revealBody(ask, secret)),
     );
     if (j.ok) {
-      const { [ask]: _, ...rest } = loadSeals();
-      saveSeals(rest);
+      await dropSeal(ask);
     }
     say(
       `reveal of ${ask.slice(0, 12)}: ` +

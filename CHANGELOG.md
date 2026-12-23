@@ -30,7 +30,10 @@
   `seals.json` that cannot be read is an error: a cut hub or key file was taken for a new one, and `fed init` wrote another operator
   key over it. Cases FILE-HUB-SHARED, FILE-HUB-WHOLE, FILE-UNREADABLE; mutants FM145-FM149,
   FM153-FM155. So is one with a byte that is no UTF-8, or holding something else, the answers `fed draft --out` keeps
-  included (Codex on #58).
+  included (Codex on #58). Two more of the kind he found: `fed draft` runs that share `--out` each wrote what they had read before
+  the model answered, and saving a hub at `hub` removed another at `hub.new`. Keys and seals were written the first way too. All
+  now change what the file holds at that moment, one program at a time, with the folder as the lock and no file beside
+  that could be someone's. Cases FILE-BESIDE, FILE-CHANGE-SHARED, NEED-DRAFT-OVERLAP; mutants FM173-FM177.
 - `fed catches` says on how many days sealed asks were opened, and from when to when (`days` in `--json`). The daily round ran from a
   checkout that lagged the repository from 2026-12-17 to 2026-12-20 and put none, and nothing said so: the 30 days MYC-2 and
   WAR-1 wait for begin with the first of these days.
