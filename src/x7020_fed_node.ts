@@ -53,28 +53,38 @@ type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj =>
   typeof x === "object" && x !== null && !Array.isArray(x);
 
-/** The object in `path`, or `none` where no file is. One that cannot be read,
- * or is not what this program writes there, is an error: taken for a new one,
- * it would be written over. A byte that is no UTF-8 is not replaced either: it
- * stands in someone's signed words. */
-function readJson<T>(path: string, none: T, ours: (o: Obj) => boolean): T {
+/** The text of `path`; one byte that is no UTF-8 is an error, not another
+ * text: it stands in someone's signed or kept words. */
+export function readText(path: string): string {
+  const bytes = Deno.readFileSync(path);
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+}
+
+/** What `path` holds, or `none` where no file is. One that cannot be read, or
+ * is not what this program writes there, is an error: taken for a new one, it
+ * would be written over. Every file read to be written back is read here. */
+export function readJson<T>(
+  path: string,
+  none: T,
+  ours: (x: unknown) => boolean,
+): T {
   try {
-    const bytes = Deno.readFileSync(path);
-    const o = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-    );
-    if (!isObj(o) || !ours(o)) throw new Error("it holds something else");
-    return o as T;
+    const x = JSON.parse(readText(path));
+    if (!ours(x)) throw new Error("it holds something else");
+    return x as T;
   } catch (err) {
     if (err instanceof Deno.errors.NotFound) return none;
     throw new Error(`${path} cannot be read: ${(err as Error).message}`);
   }
 }
+/** An object whose every value is as `is` says. */
+const each = (is: (v: unknown) => boolean) => (x: unknown) =>
+  isObj(x) && Object.values(x).every(is);
 const isPair = (x: unknown) =>
   isObj(x) && typeof x.pub === "string" && typeof x.priv === "string";
 
 /** Written beside and renamed: a reader sees the old file or the new one. */
-function writeWhole(path: string, text: string, mode?: number): void {
+export function writeWhole(path: string, text: string, mode?: number): void {
   Deno.mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   Deno.writeTextFileSync(path + ".new", text, { mode });
   if (mode !== undefined) Deno.chmodSync(path + ".new", mode);
@@ -86,8 +96,8 @@ export function loadKeys(): Keys | null {
     join(fedHome(), "keys.json"),
     null,
     (k) =>
-      typeof k.node === "string" && isPair(k.operator) &&
-      isObj(k.members) && Object.values(k.members).every(isPair),
+      isObj(k) && typeof k.node === "string" && isPair(k.operator) &&
+      each(isPair)(k.members),
   );
 }
 
@@ -102,7 +112,7 @@ export function loadSeals(): Record<string, Sealed> {
   return readJson(
     join(fedHome(), "seals.json"),
     {},
-    (s) => Object.values(s).every(isObj),
+    each(isObj),
   );
 }
 
@@ -152,7 +162,7 @@ export class FileBackend extends MemoryBackend {
     this.map = new Map(Object.entries(readJson<Record<string, string>>(
       this.path,
       {},
-      (m) => Object.values(m).every((v) => typeof v === "string"),
+      each((v) => typeof v === "string"),
     )));
     this.#seen = is;
   }

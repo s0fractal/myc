@@ -32,9 +32,12 @@ import {
   openHub,
   openSeals,
   postSealed,
+  readJson,
+  readText,
   saveKeys,
   serveHub,
   view,
+  writeWhole,
 } from "./x7020_fed_node.ts";
 import {
   programOf,
@@ -369,7 +372,7 @@ export async function main(argv: string[]): Promise<void> {
     case "draft": {
       const out = a.out ?? die("draft needs --out FILE for the answers");
       const qs = rest.map((f): [string, string, Draft] => {
-        const text = Deno.readTextFileSync(f);
+        const text = readText(f);
         const q = JSON.parse(text) as Draft;
         const bad = draftProblem(q);
         if (bad) die(`${f}: no question: ${bad}`);
@@ -377,17 +380,19 @@ export async function main(argv: string[]): Promise<void> {
       });
       if (!qs.length) die("draft which FILE?");
       type Kept = { question: string; model: string; text: string };
-      let kept: Kept[] = [];
-      try {
-        kept = JSON.parse(Deno.readTextFileSync(out));
-      } catch (err) {
-        if (!(err instanceof Deno.errors.NotFound)) throw err;
-      }
+      const words = ["question", "model", "text"] as const;
+      const kept = readJson<Kept[]>(
+        out,
+        [],
+        (x) =>
+          Array.isArray(x) &&
+          x.every((k) => words.every((w) => typeof k?.[w] === "string")),
+      );
       const ids = await Promise.all(qs.map(([, text]) => sha256Hex(text)));
       if (!a.read) {
         // Named models need no key here: nothing they write is posted.
         const named = a.models?.split(",").filter(Boolean);
-        const mine = loadKeys()?.members;
+        const mine = named ? undefined : loadKeys()?.members;
         const here = (await localModels()).map((m) => m.name);
         const lost = named?.find((m) => !here.includes(m));
         if (lost) die(`no local model ${lost}`);
@@ -402,7 +407,7 @@ export async function main(argv: string[]): Promise<void> {
             console.error(`${file} by ${model}`);
             const { text } = await chat(model, needPrompt(q, q.words), 42);
             kept.push({ question, model, text });
-            Deno.writeTextFileSync(out, JSON.stringify(kept, null, 1) + "\n");
+            writeWhole(out, JSON.stringify(kept, null, 1) + "\n");
           }
         }
       }

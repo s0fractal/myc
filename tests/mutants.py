@@ -205,7 +205,7 @@ MUTANTS = [
     ("FM146", NODE, "      this.#refresh();\n      const before", "      const before", FILE_T, ["FILE-HUB-SHARED"]),
     ("FM147", NODE, "        this.map = before;\n", "", FILE_T, ["FILE-HUB-WHOLE"]),
     ("FM153", NODE, 'new TextDecoder("utf-8", { fatal: true })', "new TextDecoder()", FILE_T, ["FILE-UNREADABLE"]),
-    ("FM154", NODE, "if (!isObj(o) || !ours(o)) throw", "if (!isObj(o)) throw", FILE_T, ["FILE-UNREADABLE"]),
+    ("FM154", NODE, "if (!ours(x)) throw", "if (false) throw", FILE_T, ["FILE-UNREADABLE"]),
     ("FM155", NODE, "typeof x.pub === \"string\" && typeof x.priv === \"string\"", "typeof x.pub === \"string\"", FILE_T, ["FILE-UNREADABLE"]),
     ("FM148", NODE, "if (err instanceof Deno.errors.NotFound) return none;", "return none;", FILE_T, ["FILE-UNREADABLE"]),
     ("FM149", NODE, "    this.#refresh();\n    return super.list(", "    return super.list(", FILE_T, ["FILE-HUB-SHARED"]),
@@ -287,6 +287,8 @@ MUTANTS = [
     ("ND7", NEED, 'credentials: "omit"', 'credentials: "include"', NEED_T, ["NEED-PUBLIC"]),
     ("ND8", NEED, 'if (!r.ok) {', 'if (r.status > 499) {', NEED_T, ["NEED-PUBLIC"]),
     ("ND9", NEED, "    ending,\n  ].join", "    q.expected + ending,\n  ].join", NEED_T, ["NEED-PROMPT"]),
+    ("ND50", CLI, "named ? undefined : loadKeys()?.members", "loadKeys()?.members", NEED_T, ["NEED-DRAFT-RUN"]),
+    ("ND51", CLI, "x.every((k) => words.every((w) => typeof k?.[w] === \"string\"))", "true", NEED_T, ["NEED-DRAFT-KEPT"]),
     ("ND29", CLI, "x.question === question && x.model === model", "false", NEED_T, ["NEED-DRAFT-RUN"]),
     ("ND30", CLI, "if (lost) die(`no local model ${lost}`);", "", NEED_T, ["NEED-DRAFT-RUN"]),
     ("ND31", CLI, "named ?? here.filter", "here.filter", NEED_T, ["NEED-DRAFT-RUN"]),
@@ -344,7 +346,7 @@ def fresh_copy():
 
 
 def run(test):
-    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *([f"--allow-write={tempfile.gettempdir()}"] if test == FILE_T else []), test], cwd=COPY, capture_output=True, text=True,
+    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *([f"--allow-write={tempfile.gettempdir()}"] if test in (FILE_T, NEED_T) else []), test], cwd=COPY, capture_output=True, text=True,
                        timeout=300, env={**__import__("os").environ, "NO_COLOR": "1"})
     return r.stdout + r.stderr
 

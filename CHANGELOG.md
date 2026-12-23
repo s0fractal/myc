@@ -17,7 +17,8 @@
   sees what the others stored, and is written whole or not at all; the same three keep 60 of 60. A `hub.json`, `keys.json` or
   `seals.json` that cannot be read is an error: a cut hub or key file was taken for a new one, and `fed init` wrote another operator
   key over it. Cases FILE-HUB-SHARED, FILE-HUB-WHOLE, FILE-UNREADABLE; mutants FM145-FM149,
-  FM153-FM155. So is one with a byte that is no UTF-8, or holding something else (Codex on #58).
+  FM153-FM155. So is one with a byte that is no UTF-8, or holding something else, the answers `fed draft --out` keeps
+  included (Codex on #58).
 - `fed catches` says on how many days sealed asks were opened, and from when to when (`days` in `--json`). The daily round ran from a
   checkout that lagged the repository from 2026-12-17 to 2026-12-20 and put none, and nothing said so: the 30 days MYC-2 and
   WAR-1 wait for begin with the first of these days.

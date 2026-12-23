@@ -250,20 +250,24 @@ async function cases() {
   );
 
   // The command: named models answer here, once each, and nothing else is
-  // asked of the network. No net and no disk: both are stood in for.
+  // asked of the network, which is stood in for.
   const called: string[] = [];
   const told: string[] = [];
-  const disk = new Map([[
-    "q.json",
+  const place = Deno.makeTempDirSync();
+  const kept = `${place}/kept`;
+  Deno.writeTextFileSync(
+    `${place}/q.json`,
     JSON.stringify({ ...shape, words: "It MUST." }),
-  ]]);
+  );
+  // Damaged: named models must not need it (Codex on #58).
+  Deno.writeTextFileSync(`${place}/keys.json`, "{");
+  const spoilt: string[] = [];
   const was = {
     fetch: globalThis.fetch,
     log: console.log,
     error: console.error,
     exit: Deno.exit,
-    read: Deno.readTextFileSync,
-    write: Deno.writeTextFileSync,
+    home: Deno.env.get("MYC_FED_HOME"),
   };
   const out: string[] = [];
   let lacking = "";
@@ -293,27 +297,43 @@ async function cases() {
     Deno.exit = (() => {
       throw new Error("exit");
     }) as typeof Deno.exit;
-    Deno.readTextFileSync = (f) => {
-      const text = disk.get(String(f));
-      if (text !== undefined) return text;
-      if (/keys\.json|kept/.test(String(f))) throw new Deno.errors.NotFound();
-      return was.read(f);
-    };
-    Deno.writeTextFileSync = (f, text) => void disk.set(String(f), `${text}`);
+    Deno.env.set("MYC_FED_HOME", place);
     const draft = (models: string, ...more: string[]) =>
-      main(["draft", "q.json", "--out", "kept", "--models", models, ...more]);
-    await draft("a:1");
-    await draft("a:1,b:1");
-    await draft("a:1,b:1", "--read");
+      main([
+        ...["draft", `${place}/q.json`, "--out", kept, "--models", models],
+        ...more,
+      ]);
+    const said = (e: unknown) => void out.push(String(e));
+    await draft("a:1").catch(said);
+    await draft("a:1,b:1").catch(said);
+    await draft("a:1,b:1", "--read").catch(said);
     await draft("a:1,none:1").catch(() => {});
+    // Kept answers that cannot be read are not written over.
+    const text = (x: unknown) => new TextEncoder().encode(JSON.stringify(x));
+    const good = text([{ question: "q", model: "a:1", text: "?" }]);
+    Deno.writeFileSync(kept, good);
+    await draft("a:1", "--read").catch((e) => spoilt.push(`good: ${e}`));
+    const bytes = good.map((b) => b === 63 ? 255 : b);
+    for (
+      const bad of [bytes, text({}), text([null]), text([{ question: "q" }])]
+    ) {
+      Deno.writeFileSync(kept, bad);
+      const why = await draft("c:1").then(() => "", (e) => String(e));
+      if (
+        !why.includes("cannot be read") ||
+        `${Deno.readFileSync(kept)}` !== `${bad}`
+      ) spoilt.push(`${new TextDecoder().decode(bad).slice(0, 40)}: ${why}`);
+    }
   } finally {
     globalThis.fetch = was.fetch;
     console.log = was.log;
     console.error = was.error;
     Deno.exit = was.exit;
-    Deno.readTextFileSync = was.read;
-    Deno.writeTextFileSync = was.write;
+    if (was.home === undefined) Deno.env.delete("MYC_FED_HOME");
+    else Deno.env.set("MYC_FED_HOME", was.home);
+    Deno.removeSync(place, { recursive: true });
   }
+  check("NEED-DRAFT-KEPT", !spoilt.length, spoilt);
   check(
     "NEED-DRAFT-RUN",
     called.join() === "/api/chat a:1,/api/chat b:1" &&
