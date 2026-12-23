@@ -92,7 +92,7 @@ them. `warrant roadmap oblige --goal G1 --statement S` files an obligation, `clo
    author. A new push needs a new head version. The gate (`.github/workflows/merge-on-acceptance.yml`, policy
    `.warrant/merge.json`) then merges it; nobody runs `gh pr merge`. When no reviewer answers for 24 hours after the
    check turned green, the gate merges it without an acceptance (`solo`), and a later finding is answered by a later
-   change.
+   change. A finding by a `pr/acceptor` stops a merge; the owner's word is a hypothesis to test first, no veto.
 4. After the merge, `warrant review merged --pr N`, and close the obligation the change served with what it
    established and what it left (`records: A closes ID (...), with residuals`).
 5. Main reaches myc.md by itself: once `check` is green on main's tip, its last job wakes `.github/workflows/deploy.yml`,
