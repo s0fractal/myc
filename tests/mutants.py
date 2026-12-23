@@ -27,6 +27,8 @@ NODE = "src/x7020_fed_node.ts"
 WEB = "sites/myc.md/worker.ts"
 
 # (id, file, find, replace, test, cases)
+NEED = "src/x7090_fed_need.ts"
+NEED_T = "tests/fed_need_test.ts"
 MUTANTS = [
     # traces (deno task trace)
     ("TM01", 'src/x7080_fed_trace.ts', 'return a.startsWith(b) || b.startsWith(a);', 'return a.startsWith(b);',
@@ -258,6 +260,40 @@ MUTANTS = [
     ("FM139", BG, '["missed", "alarm"].includes(outcomeOf(text, r))', 'outcomeOf(text, r) === "missed"', T,
      ["BUDGET-SEALED-CHALLENGE"]),
     ("FM140", BG, "      challenge(env);\n      continue;", "      continue;", T, ["BUDGET-CHALLENGE", "BUDGET-TEST"]),
+    ("ND1", NEED, 'if (got !== testClaims(t)) return `the reference', 'if (false) return `the reference', NEED_T, ["NEED-QUESTION"]),
+    ("ND2", NEED, 'if (none) return `the reference', 'if (none && size < 0) return `the reference', NEED_T, ["NEED-QUESTION"]),
+    ("ND3", NEED, 'if (size > MAX_GRID)', 'if (size > 2 * MAX_GRID)', NEED_T, ["NEED-QUESTION"]),
+    ("ND4", NEED, 'x.kind === "entity" && x.lineage === id', 'false', NEED_T, ["NEED-OPEN"]),
+    ("ND5", NEED, 'x.body.verdict === "accept" && x.actor !== r.actor', 'x.body.verdict === "accept"', NEED_T, ["NEED-OPEN"]),
+    ("ND6", NEED, 'return r.body.state === "open"', 'return r.body.state !== "x"', NEED_T, ["NEED-OPEN"]),
+    ("ND7", NEED, 'credentials: "omit"', 'credentials: "include"', NEED_T, ["NEED-PUBLIC"]),
+    ("ND8", NEED, 'if (!r.ok) {', 'if (r.status > 499) {', NEED_T, ["NEED-PUBLIC"]),
+    ("ND9", NEED, '"Follow the rule where the examples do not decide. Reply', 'q.expected + " Reply', NEED_T, ["NEED-PROMPT"]),
+    ("ND10", NEED, 'if (seen.has(a.member)) continue;', '', NEED_T, ["NEED-STATES"]),
+    ("ND11", NEED, 'state: !runs ? "none" : fails ?', 'state: !runs ? "none" : false ?', NEED_T, ["NEED-STATES"]),
+    ("ND12", NEED, 'const k = got.findIndex((g, i) => g !== truth[i]);', 'const k = got.findLastIndex((g, i) => g !== truth[i]);', NEED_T, ["NEED-FIRST-APART"]),
+    ("ND13", NEED, 'gives: runs ? JSON.stringify(got) : `none ${a.id}`', 'gives: JSON.stringify(got)', NEED_T, ["NEED-ALIKE"]),
+    ("ND14", NEED, 'is(ID, n.record) && ', '', NEED_T, ["NEED-LOG"]),
+    ("ND36", NEED, 'typeof x === "string" && re.test(x)', 're.test(String(x))', NEED_T, ["NEED-TYPES"]),
+    ("ND37", NEED, 'if (empty !== 0) return', 'if (false) return', NEED_T, ["NEED-HEADER"]),
+    ("ND40", NEED, 'const found = await named(await store(), record);', 'const text = await store().catch(() => "");\n      const found = await named(text, record).catch(() => ({ words: null }));', NEED_T, ["NEED-STORES"]),
+    # The references of the questions and the code they speak of: either one moved alone is seen.
+    ("ND15", BG, "return b - Math.ceil(", "return b - Math.floor(", NEED_T, ["NEED-HELD"]),
+    ("ND16", "protocols/fed/needs/05-challenge-counts.json", "whose == 0 and nth == 1", "whose != 1 and nth == 1", NEED_T, ["NEED-HELD"]),
+    ("ND20", NEED, "      member: x.env.from,", "      member: v.members.get(x.env.from)?.name ?? x.env.from,", NEED_T, ["NEED-KEYS", "NEED-LOG"]),
+    ("ND21", NEED, "q.record !== ask.need.record", "false", NEED_T, ["NEED-RECORD"]),
+    ("ND22", NEED, "q.repository !== ask.need.repository || ", "", NEED_T, ["NEED-RECORD"]),
+    ("ND23", NEED, "x.name === r.name && x.member !== r.member", "false", NEED_T, ["NEED-KEYS"]),
+    ("ND24", NEED, "ask.prompt === needPrompt(q, words)", "ask.prompt.endsWith(needPrompt(q, words))", NEED_T, ["NEED-PROMPT-HELD"]),
+    ("ND25", NEED, "ask.prompt === needPrompt(q, words)", "ask.prompt.startsWith(needPrompt(q, words))", NEED_T, ["NEED-PROMPT-HELD"]),
+    ("ND26", NEED, """if (words === null) return "no store read here holds the record's words";""", "if (words === null) return null;", NEED_T, ["NEED-UNREAD"]),
+    ("ND27", NEED, "if (unlike(ask, q, words)) return null;", "", NEED_T, ["NEED-RECORD", "NEED-UNREAD"]),
+    ("ND33", NEED, "{ fatal: true, ignoreBOM: true }", "{ ignoreBOM: true }", NEED_T, ["NEED-DIGEST"]),
+    ("ND34", NEED, "{ fatal: true, ignoreBOM: true }", "{ fatal: true }", NEED_T, ["NEED-DIGEST"]),
+    ("ND35", NEED, "return { digest, q: why ? null : q, why };", "return { digest, q, why };", NEED_T, ["NEED-DIGEST"]),
+    ("ND38", NEED, "is(/[\\p{L}\\p{N}]/u, own) ? own : null", 'typeof own === "string" ? own : ""', NEED_T, ["NEED-WORDLESS"]),
+    ("ND39", NEED, "is(/[\\p{L}\\p{N}]/u, own) ? own : null", 'is(/\\S/, own) ? own : null', NEED_T, ["NEED-WORDLESS"]),
+    ("ND17", NEED, 'programOf(a.text.replace(/\\n```\\s*$/, ""))', 'null', NEED_T, ["NEED-STRAY-FENCE"]),
 ]
 
 

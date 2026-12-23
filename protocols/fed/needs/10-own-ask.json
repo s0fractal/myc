@@ -1,0 +1,34 @@
+{
+ "repository": "s0fractal/myc",
+ "record": "080c8c748921fe4639044ba2da61119eeb13c8996a398edf95b4c7ba39ea6941",
+ "name": "pays",
+ "params": [
+  "asker",
+  "answerer",
+  "challenger"
+ ],
+ "coding": "Three keys, written as numbers: who signed the ask, who answered it, who challenged that answer. By this rule alone: add 1 when the answer may count for the one who answered, and 2 when the challenge may count for the one who challenged. Return the sum.",
+ "tests": [
+  "pays(1, 2, 3) == 3",
+  "pays(1, 1, 1) == 0"
+ ],
+ "reference": "def pays(asker, answerer, challenger):\n    s = 0\n    if answerer != asker:\n        s += 1\n    if challenger != asker:\n        s += 2\n    return s\n",
+ "grid": [
+  [
+   1,
+   2,
+   3
+  ],
+  [
+   1,
+   2,
+   3
+  ],
+  [
+   1,
+   2,
+   3
+  ]
+ ],
+ "expected": "A challenge of one's own answer denied too, which is another rule's."
+}
