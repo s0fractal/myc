@@ -291,6 +291,8 @@ MUTANTS = [
     ("ND33", NEED, "{ fatal: true, ignoreBOM: true }", "{ ignoreBOM: true }", NEED_T, ["NEED-DIGEST"]),
     ("ND34", NEED, "{ fatal: true, ignoreBOM: true }", "{ fatal: true }", NEED_T, ["NEED-DIGEST"]),
     ("ND35", NEED, "return { digest, q: why ? null : q, why };", "return { digest, q, why };", NEED_T, ["NEED-DIGEST"]),
+    ("ND38", NEED, "is(/[\\p{L}\\p{N}]/u, own) ? own : null", 'typeof own === "string" ? own : ""', NEED_T, ["NEED-WORDLESS"]),
+    ("ND39", NEED, "is(/[\\p{L}\\p{N}]/u, own) ? own : null", 'is(/\\S/, own) ? own : null', NEED_T, ["NEED-WORDLESS"]),
     ("ND17", NEED, 'programOf(a.text.replace(/\\n```\\s*$/, ""))', 'null', NEED_T, ["NEED-STRAY-FENCE"]),
 ]
 

@@ -549,6 +549,31 @@ async function cases() {
     from,
   );
 
+  // A record that says nothing lends no words: an ask that quotes an empty
+  // line, a title's record or one of blanks, has nothing to be read beside.
+  const mute = await store(
+    { schema: "pr-head@1", body: { state: "open", title: "a title" } },
+    { body: { state: "open", statement: "" } },
+    { body: { state: "open", statement: " \n\u200b" } },
+    { schema: "claim@1", body: { text: "---" } },
+    { body: { state: "open", statement: 7 } },
+  );
+  const wordless = await Promise.all(mute.ids.map(async (id) => {
+    const words = await wordsIn(id, [gives(mute.text)]);
+    const ask = { ...got[0], prompt: needPrompt(Q, "") };
+    return [
+      words,
+      (await named(mute.text, id))!.open,
+      readNeed(v2, ask, Q, words),
+    ];
+  }));
+  check(
+    "NEED-WORDLESS",
+    wordless.length === 5 &&
+      wordless.every((w) => w[0] === null && w[1] === false && w[2] === null),
+    wordless,
+  );
+
   // The digest is the file's own. What is no UTF-8, or no question, is named.
   const bytes = (t: string) => new TextEncoder().encode(t);
   const utf8 = bytes(JSON.stringify({ ...Q, expected: "r\u00e9sum\u00e9" }));

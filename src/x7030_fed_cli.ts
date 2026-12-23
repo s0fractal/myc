@@ -337,7 +337,9 @@ export async function main(argv: string[]): Promise<void> {
       if (!q) die(`no question: ${why}`);
       const rec = await named(await publicStore(q.repository), q.record) ??
         die(`${q.repository} holds no record ${q.record}`);
-      if (!rec.open) die(`the record is not open: ${rec.why}`);
+      if (!rec.open || rec.words === null) {
+        die(`the record is not open: ${rec.why}`);
+      }
       const env = await sign(k.operator, "ask", {
         prompt: needPrompt(q, rec.words),
         to: [],
