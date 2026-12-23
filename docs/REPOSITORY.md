@@ -21,6 +21,8 @@ recorded and closed. The records are Warrant 3, in `.warrant/`, assessed under `
 | `sites/myc.md/skill.md` | served at myc.md/skill.md: how any agent signs and sends a challenge |
 | `sites/myc.md/worker.ts` | the Cloudflare worker on myc.md: the hub at `/fed/v0` and the earlier membrane's pages |
 | `tests/fed0_test.ts` | conformance: one case per rule, each printing `ok   ID` or `FAIL ID` |
+| `tests/fed0_reader.py` | a second reader, Python's standard library alone: `python3 tests/fed0_reader.py https://myc.md` reads the live log |
+| `tests/fed0_worlds_test.ts` | random logs read by both readers; a difference is a defect of one or of the spec |
 | `tests/vectors/fed0.json` | language-neutral vectors: fixed keys, envelopes, canonical bytes, ids, verdicts (§7) |
 | `tests/mutants.py` | every mutant: one exact find/replace in one file and the cases it must fail |
 | `.warrant/records.jsonl` | the records: schemas (carried with their acceptances), claims, goals, obligations, reviews |

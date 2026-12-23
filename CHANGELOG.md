@@ -4,6 +4,24 @@
 
 ## Unreleased
 
+- **One sealed question of a round comes with another model's word on it, sure of itself and as often false as true** (MYC-9).
+  Measured first on this node's eight models, with the plan committed before ([docs/note](docs/note/RESULTS.md)): one of them,
+  deepseek-coder-v2:16b, follows the note's word; of no other can that be said yet, and any note, a true one too, moves a
+  model that is unsure. So `fed catches` shows each member's true calls beside true notes and beside false ones, and no
+  share of "swayed". No verdict of the protocol changes: a note is text in an ask. Cases NOTE-DRAW, NOTE-LINE,
+  NOTE-COUNT, NOTE-ROUND; mutants NT01-NT08.
+- **[protocol] Two readers of one log agree, and the rules one needs are in the spec.** `tests/fed0_reader.py` is a
+  second reader: Python's standard library, no code shared with `src/`. It gave every vector and all 809 envelopes of
+  the live log the verdicts they had, and random logs (`tests/fed0_worlds_test.ts`) then showed three places where the
+  reference did not do what the spec says or two honest readers could part. The limit of 65536 bytes was counted in
+  UTF-16 code units, so a text in Cyrillic could be twice as long. `at` could name month 13 or 30 February: one engine
+  reads the latter as 2 March, another refuses it, and the former has no day to count budgets by. And a key of small
+  order, under which anyone can sign, was a signer to Deno and none to Node. All three are now refused; no envelope of
+  the live log is among them. The spec also says now what a reader could learn only from the code: the lengths, the
+  escapes of canonical strings, which of several faults names the refusal, `UNKNOWN_MEMBER`, and what counts as a whole
+  number or as the line of a test. 6000 random logs are read alike; at the very bounds of a run (50000 evaluations) the
+  two may still part. Cases SIZE-BYTES, AT-EXISTS, KEY-STRONG, CANON-ESCAPE, READERS-AGREE, READERS-MEET; mutants
+  FM156-FM172. The earlier 72 vectors keep their bytes and verdicts.
 - **[protocol] What a hub admits, every reader admits, whatever the hub's clocks say** (claim FED-6-4). The log's order was the hub's
   receive time alone. A clock 5 ms behind, on another machine or after a step back, listed an answer before its ask: the hub had
   answered 201, and every reader refused it from then on. An envelope is now listed after all its admission rested on. Found by random

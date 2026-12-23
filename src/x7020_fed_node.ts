@@ -628,7 +628,8 @@ export async function nodeOnce(
   return posted;
 }
 
-/** Post `n` sealed asks; each secret is saved before its ask is sent. */
+/** Post `n` sealed asks, the last of them with another model's note; each
+ * secret is saved before its ask is sent. */
 export async function postSealed(
   operator: KeyPair,
   hub: Pick<Hub, "post">,
@@ -637,7 +638,10 @@ export async function postSealed(
 ): Promise<string[]> {
   const ids: string[] = [];
   for (let i = 0; i < n; i++) {
-    const q = await sealedQuestion(crypto.getRandomValues(new Uint8Array(32)));
+    const q = await sealedQuestion(
+      crypto.getRandomValues(new Uint8Array(32)),
+      i === n - 1 ? "coin" : undefined,
+    );
     const env = await sign(operator, "ask", {
       prompt: q.prompt,
       to: [],
