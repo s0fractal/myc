@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Mutants of myc.fed/0, in the form of s0fractal/warrant's tests/mutants.py: each is one exact find/replace in one
 file and the cases it must fail. A mutant is KILLED only when its run prints `FAIL <case>` for one of those cases: a
-type error, a crash before the case, or a FAIL of another case proves nothing. Each runs in a fresh copy of the tracked
-tree under build/mutants/, never in the working tree.
+type error, a crash before the case, or a FAIL of another case proves nothing. Each runs in a copy of the tracked tree
+under build/mutants/, never in the working tree; WORKERS run side by side, each in a copy of its own.
 
     python3 tests/mutants.py [IDS ...] [--matrix OUT.json]
     python3 tests/mutants.py --list            # {id: [file, test, cases]} as JSON (warrant claims reads this)
@@ -11,14 +11,18 @@ The claims in .warrant/records.jsonl (claim@1) cite these ids; `warrant claims c
 that is not here, or one whose cases are not among the claim's witnesses."""
 import hashlib
 import json
+import os
+import queue
 import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-COPY = ROOT / "build" / "mutants"
+COPIES = ROOT / "build" / "mutants"
+WORKERS = min(4, os.cpu_count() or 1)     # what a hosted runner has; one by one, 249 mutants outgrew its 15 minutes
 T = "tests/fed0_test.ts"
 ENV, HUB, WAR = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts", "src/x7040_fed_warrant.ts"
 RP = "src/x7040_fed_replayer.ts"
@@ -371,59 +375,76 @@ def definition():
     return hashlib.sha256(json.dumps(MUTANTS, sort_keys=True).encode()).hexdigest()
 
 
-def fresh_copy():
-    """The working tree as Git sees it (tracked and untracked, not ignored): an uncommitted change is under test too."""
-    if COPY.exists():
-        shutil.rmtree(COPY)
+def fresh_copies(n):
+    """`n` copies of the working tree as Git sees it (tracked and untracked, not ignored): an uncommitted change is under test too."""
+    if COPIES.exists():
+        shutil.rmtree(COPIES)
+    copies = [COPIES / str(i) for i in range(n)]
     files = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard"], cwd=ROOT, capture_output=True,
                            check=True).stdout.split(b"\0")
     for f in filter(None, files):
-        src, dst = ROOT / f.decode(), COPY / f.decode()
-        if src.is_file():
+        src = ROOT / f.decode()
+        for dst in (c / f.decode() for c in copies if src.is_file()):
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+    return copies
 
 
-def run(test):
+def run(test, copy):
     tmp = tempfile.gettempdir()
     # WORLDS starts python3 under a runner's LD_LIBRARY_PATH, which Deno allows only to a test that may run anything
     may = {FILE_T: ["--allow-write"], NEED_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"],
            NOTE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"], WORLDS: ["--allow-run"]}.get(test, [])
-    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *may, test], cwd=COPY, capture_output=True, text=True,
-                       timeout=300, env={**__import__("os").environ, "NO_COLOR": "1"})
+    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *may, test], cwd=copy, capture_output=True, text=True,
+                       timeout=300, env={**os.environ, "NO_COLOR": "1"})
     return r.stdout + r.stderr
 
 
+def try_mutant(mutant, copy):
+    i, path, find, repl, test, cases = mutant
+    target = copy / path
+    text = target.read_text()
+    if text.count(find) != 1:
+        return {"id": i, "outcome": "STALE", "detail": f"the find text does not occur once in {path}"}
+    target.write_text(text.replace(find, repl))
+    try:
+        out = run(test, copy)
+    except subprocess.TimeoutExpired:
+        return {"id": i, "outcome": "TIMEOUT"}
+    finally:
+        target.write_text(text)
+    hit = [c for c in cases if f"FAIL {c}:" in out or f"FAIL {c}\n" in out]
+    # A mutant that does not compile or load never ran a case: it is BROKEN, not SURVIVED,
+    # and it does not count as killed.
+    broken = not hit and ("Type checking failed" in out or "SyntaxError" in out)
+    return {"id": i, "outcome": "KILLED" if hit else ("BROKEN" if broken else "SURVIVED"), "failed": hit}
+
+
 def run_mutants(ids):
-    fresh_copy()
-    base = {m[4] for m in MUTANTS if m[0] in ids}
-    for test in base:
-        out = run(test)
-        if "FAIL " in out or "1 passed" not in out:
-            print(f"BASELINE_RED {test}: the unmutated copy does not pass\n{out[-800:]}")
-            return None
-    rows = []
-    for i, path, find, repl, test, cases in (m for m in MUTANTS if m[0] in ids):
-        target = COPY / path
-        text = target.read_text()
-        if text.count(find) != 1:
-            row = {"id": i, "outcome": "STALE", "detail": f"the find text does not occur once in {path}"}
-        else:
-            target.write_text(text.replace(find, repl))
-            try:
-                out = run(test)
-                hit = [c for c in cases if f"FAIL {c}:" in out or f"FAIL {c}\n" in out]
-                # A mutant that does not compile or load never ran a case: it is BROKEN, not SURVIVED,
-                # and it does not count as killed.
-                broken = not hit and ("Type checking failed" in out or "SyntaxError" in out)
-                row = {"id": i, "outcome": "KILLED" if hit else ("BROKEN" if broken else "SURVIVED"), "failed": hit}
-            except subprocess.TimeoutExpired:
-                row = {"id": i, "outcome": "TIMEOUT"}
-            finally:
-                target.write_text(text)
-        print(f"{i} {row['outcome']} {path} by {test} {cases}", flush=True)
-        rows.append(row)
-    return rows
+    chosen = [m for m in MUTANTS if m[0] in ids]
+    free = queue.SimpleQueue()
+    for c in fresh_copies(WORKERS):
+        free.put(c)
+
+    def in_a_copy(f, x):
+        copy = free.get()
+        try:
+            return f(x, copy)
+        finally:
+            free.put(copy)
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        base = sorted({m[4] for m in chosen})
+        for test, out in zip(base, pool.map(lambda t: in_a_copy(run, t), base)):
+            if "FAIL " in out or "1 passed" not in out:
+                print(f"BASELINE_RED {test}: the unmutated copy does not pass\n{out[-800:]}")
+                return None
+        rows = {}
+        for done in as_completed(started := {pool.submit(in_a_copy, try_mutant, m): m for m in chosen}):
+            i, path, _, _, test, cases = started[done]
+            rows[i] = done.result()
+            print(f"{i} {rows[i]['outcome']} {path} by {test} {cases}", flush=True)
+    return [rows[m[0]] for m in chosen]
 
 
 def main(argv):
