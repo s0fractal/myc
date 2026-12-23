@@ -9,7 +9,9 @@ protocol, myc.fed/0).
 
 1. **Never commit to `main`, and never run `gh pr merge`.** Work on a branch and open a pull request with its review
    records (`warrant review open`, then `head`). The gate (`.github/workflows/merge-on-acceptance.yml`) merges it once
-   a `pr/acceptor` other than its author has accepted that head version and `deno-check` is green. An agent's
+   a `pr/acceptor` other than its author has accepted that head version and `deno-check` is green; or, when nobody has
+   answered for 24 hours since the check turned green, without the acceptance (`solo` in `.warrant/merge.json`): a
+   reviewer who is away stops nobody, and a finding, before the merge or after it, is still answered. An agent's
    `gh pr merge` would be recorded as the owner's act under this machine's login. Changes to `.github/`,
    `.warrant/merge.json` and `.warrant/v3.json` are merged by the owner.
 
@@ -46,6 +48,11 @@ protocol, myc.fed/0).
 
 8. **Keys and private payloads stay out.** Federation keys live in `$MYC_FED_HOME` (default `~/.myc/fed`, 0600);
    actor seeds outside the checkout. `protocols/fed/roster.json` changes only by a reviewed commit.
+
+9. **Look who is at work before you start, and say that you are.** `deno task trace doing "..." --on PATH|#N|RECORD --as NAME`
+   shows the live traces of other sessions on the same thing and leaves yours; `deno task trace done --as NAME` when you
+   stop. A trace is a note that expires, no record and no lock ([docs/REPOSITORY.md](docs/REPOSITORY.md), Traces). In a
+   sandbox that cannot write to `~/.myc`, `deno task trace` still reads.
 
 ## What stays the owner's
 

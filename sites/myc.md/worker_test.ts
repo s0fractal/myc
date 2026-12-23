@@ -196,3 +196,91 @@ Deno.test("GET requests are never treated as a publish", async () => {
     "GET /publish must not publish",
   );
 });
+
+function same(got: unknown, want: unknown) {
+  assert(
+    got === want,
+    `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`,
+  );
+}
+
+/** The served service worker, run with a cache and a network of its own. */
+async function shellWorker(script: string) {
+  const kept = new Map<string, string>();
+  const net = { up: true, page: "first" };
+  const path = (r: Request | string) =>
+    new URL(typeof r === "string" ? r : r.url, "https://myc.md").pathname;
+  const reach = (r: Request | string) =>
+    net.up
+      ? Promise.resolve(new Response(`${net.page} ${path(r)}`))
+      : Promise.reject(new TypeError("no network"));
+  const cache = {
+    addAll: async (all: string[]) => {
+      for (const a of all) kept.set(a, await (await reach(a)).text());
+    },
+    put: async (r: Request | string, x: Response) =>
+      void kept.set(path(r), await x.text()),
+  };
+  const caches = {
+    open: () => Promise.resolve(cache),
+    keys: () => Promise.resolve([]),
+    match: (r: Request | string) =>
+      Promise.resolve(
+        kept.has(path(r)) ? new Response(kept.get(path(r))) : undefined,
+      ),
+  };
+  const on: Record<string, (event: unknown) => void> = {};
+  const self = {
+    addEventListener: (name: string, f: (event: unknown) => void) =>
+      on[name] = f,
+    skipWaiting() {},
+    clients: { claim() {} },
+  };
+  new Function("self", "caches", "fetch", "location", script)(
+    self,
+    caches,
+    reach,
+    { origin: "https://myc.md" },
+  );
+  const waits: Promise<unknown>[] = [];
+  on.install({ waitUntil: (p: Promise<unknown>) => waits.push(p) });
+  await Promise.all(waits);
+  /** What the page gets: text, "left to the browser", or "failed". */
+  const ask = async (p: string, mode = "no-cors", method = "GET") => {
+    let answer: Promise<Response> | undefined;
+    const waits: Promise<unknown>[] = [];
+    on.fetch({
+      request: { url: `https://myc.md${p}`, mode, method },
+      respondWith: (x: Promise<Response>) => answer = x,
+      waitUntil: (x: Promise<unknown>) => waits.push(x),
+    });
+    if (!answer) return "left to the browser";
+    try {
+      const got = await (await answer).text();
+      await Promise.all(waits);
+      return got;
+    } catch {
+      return "failed";
+    }
+  };
+  return { net, ask };
+}
+
+Deno.test("a returning visitor sees today's page, and the last one seen when there is no network", async () => {
+  const script = await (await worker.fetch(new Request("https://myc.md/sw.js")))
+    .text();
+  const { net, ask } = await shellWorker(script);
+  net.page = "second";
+  same(await ask("/", "navigate"), "second /");
+  same(await ask("/app.js"), "second /app.js");
+  net.up = false;
+  same(await ask("/", "navigate"), "second /");
+  same(await ask("/app.js"), "second /app.js");
+  same(await ask("/styles.css"), "first /styles.css");
+  for (const p of ["/fed", "/snapshot.json", "/attestation", "/health"]) {
+    same(await ask(p, "navigate"), "left to the browser");
+  }
+  // data is the browser's to fetch: a failed read is never the front page with status 200
+  same(await ask("/fed/log"), "left to the browser");
+  same(await ask("/", "cors", "POST"), "left to the browser");
+});

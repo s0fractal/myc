@@ -11,8 +11,9 @@ name: merge-on-acceptance
 #
 # What it merges: a pull request with a head version (a pr-head@1 lineage in its .warrant/records.jsonl), accepted by
 # a pr/acceptor of .warrant/v3.json other than its author, the required check (deno-check) green at the head, no
-# finding standing and no owner path changed (.warrant/merge.json). There is no solo merge: without an acceptance a
-# pull request waits.
+# finding standing and no owner path changed (.warrant/merge.json). When every reviewer is silent, work goes on
+# (`solo`): a pull request opened by a pr/acceptor and answered by nobody is merged 24 hours after its check turned
+# green at the head. Its head version stays without an acceptance, so a reviewer who comes back still finds it.
 #
 # At most one merge per run, with a merge commit, bound to the head assessed (GitHub refuses the merge when the
 # head moved). A merge made with GITHUB_TOKEN starts no push workflow, so the gate then dispatches the required

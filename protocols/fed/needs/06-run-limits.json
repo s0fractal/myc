@@ -1,0 +1,39 @@
+{
+ "repository": "s0fractal/myc",
+ "record": "930ef3837bf8e79732bc50d93001abbfad1224acbdcd52f54b349cc199447f58",
+ "name": "ends",
+ "params": [
+  "steps",
+  "deep",
+  "bits"
+ ],
+ "coding": "The run makes `steps` evaluations in all, at most `deep` of them inside one another, and the greatest number it reaches is 2 ** bits. Return 1 when the run ends without a result and 0 when it may give one.",
+ "tests": [
+  "ends(10, 10, 10) == 0",
+  "ends(90000, 10, 10) == 1"
+ ],
+ "reference": "def ends(steps, deep, bits):\n    if steps > 50000 or deep > 1500 or bits >= 256:\n        return 1\n    return 0\n",
+ "grid": [
+  [
+   0,
+   1,
+   49999,
+   50000,
+   50001,
+   50002
+  ],
+  [
+   1,
+   1499,
+   1500,
+   1501
+  ],
+  [
+   0,
+   255,
+   256,
+   257
+  ]
+ ],
+ "expected": "A limit taken as passed when it is reached."
+}

@@ -42,12 +42,14 @@ export interface LedgerState {
   open: Record<string, OpenAsk>;
   earned: Record<string, number>;
   spent: Record<string, number>;
+  /** Admitted envelope ids already applied, so duplicate log entries are skipped like replay(). */
+  seen?: Record<string, true>;
 }
 
 /** Stateful credit ledger replayed over admitted envelopes in log order. */
 export class CreditLedger {
   constructor(
-    readonly state: LedgerState = { open: {}, earned: {}, spent: {} },
+    readonly state: LedgerState = { open: {}, earned: {}, spent: {}, seen: {} },
   ) {}
 
   private refute(a: OpenAsk["answers"][string], from: string): void {
@@ -84,9 +86,12 @@ export class CreditLedger {
   }
 
   next(id: string, env: Envelope): void {
+    const seen = (this.state.seen ??= {});
+    if (Object.hasOwn(seen, id)) return;
+    seen[id] = true;
     const b = env.body as Record<string, unknown>;
     const { open, spent } = this.state;
-    const ask = open[String(b.ask)];
+    const askOf = () => (typeof b.ask === "string" ? open[b.ask] : undefined);
     switch (env.type) {
       case "ask":
         open[id] = {
@@ -101,16 +106,18 @@ export class CreditLedger {
         spent[env.from] = (spent[env.from] ?? 0) + 1;
         break;
       case "answer": {
+        const ask = askOf();
         if (!ask || ask.from === env.from) break;
         if (Object.values(ask.answers).some((a) => a.from === env.from)) break;
         ask.answers[id] = { from: env.from, text: String(b.text) };
         break;
       }
       case "check": {
+        const ask = askOf();
         if (!ask || ask.prompt === null) break;
         const { prompt } = ask;
         this.settle(
-          String(b.ask),
+          b.ask as string,
           b.expect,
           (text) =>
             answerVerdict(text, b.expect as number, prompt) === "refuted",
@@ -118,10 +125,11 @@ export class CreditLedger {
         break;
       }
       case "reveal": {
+        const ask = askOf();
         if (!ask || ask.prompt !== null) break;
         const r = b as unknown as { claimed: number; expect: number };
         this.settle(
-          String(b.ask),
+          b.ask as string,
           r.expect,
           (text) => ["missed", "alarm"].includes(outcomeOf(text, r)),
         );

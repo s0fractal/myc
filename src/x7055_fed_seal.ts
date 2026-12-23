@@ -112,9 +112,9 @@ export class SealReader {
     if (env.type === "ask" && isSeal(b.sealed)) {
       this.open.set(id, { from: env.from, heard: new Map() });
     }
-    const ask = String(b.ask);
-    const sealed = this.open.get(ask);
-    if (!sealed) return [];
+    const ask = typeof b.ask === "string" ? b.ask : undefined;
+    const sealed = ask !== undefined ? this.open.get(ask) : undefined;
+    if (!sealed || ask === undefined) return [];
     const { from: asker, heard } = sealed;
     if (
       env.type === "answer" && env.from !== asker && !heard.has(env.from)

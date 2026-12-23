@@ -1,0 +1,43 @@
+{
+ "repository": "s0fractal/myc",
+ "record": "68131062873761027c872aa4ef494d3d9aab7f6067d25bd34df818dc0beeccc6",
+ "name": "value",
+ "params": [
+  "a",
+  "b",
+  "c"
+ ],
+ "coding": "The check's text is `a + b * c`, each written in full without leading zeros. Return its value, or -1 when the check is refused for any reason.",
+ "tests": [
+  "value(2, 3, 4) == 14",
+  "value(12345678901, 1, 1) == -1"
+ ],
+ "reference": "def value(a, b, c):\n    if max(a, b, c) > 999999999:\n        return -1\n    v = a + b * c\n    return -1 if v > 9007199254740991 else v\n",
+ "grid": [
+  [
+   0,
+   1,
+   118490766,
+   118490767,
+   999999999,
+   1000000000
+  ],
+  [
+   0,
+   1,
+   94906265,
+   94906266,
+   999999999,
+   1000000000
+  ],
+  [
+   0,
+   1,
+   94906265,
+   94906266,
+   999999999,
+   1000000000
+  ]
+ ],
+ "expected": "The greatest value itself refused."
+}

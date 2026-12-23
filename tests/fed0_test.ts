@@ -21,8 +21,10 @@ import {
   sign,
   verifyEnvelope,
 } from "../src/x7000_fed_envelope.ts";
+import { parseRequestSeed } from "../src/x7030_fed_cli.ts";
 import {
   admit,
+  type Backend,
   CHALLENGE_QUOTA,
   countOne,
   creditLedger,
@@ -1021,6 +1023,196 @@ async function cases(): Promise<void> {
     check("HTTP-CODES", a === 201 && b === 409 && c === 403, `${a} ${b} ${c}`);
   }
   {
+    // Whatever its clocks say, what a hub admitted a reader admits: histories
+    // drawn at random, each envelope received by a clock up to 40 ms off, on a
+    // store that knows its last key and on one that does not (KV), where a
+    // revocation can still land before the answers it came after (SPEC §9).
+    let state = 7;
+    const rnd = (n: number) => {
+      state = (state * 1103515245 + 12345) % 2147483648;
+      return Math.floor(state / 65536) % n;
+    };
+    const walk = async (
+      be: Backend,
+      revokes: boolean,
+      ms: (n: number) => number,
+    ) => {
+      const op = await seedKey("op");
+      const text_sha256 = await sha256Hex("a");
+      let n = 0;
+      let stored = 0;
+      const post = async (k: KeyPair, type: string, body: unknown) => {
+        const e = await sign(k, type as "ask", body as Record<string, Json>);
+        const at = new Date(Date.UTC(2026, 11, 23) + ms(n++));
+        const j = await admit(be, s.roster, e, at);
+        if (j.ok) stored++;
+        return j.ok ? j.id! : null;
+      };
+      const asks: string[] = [];
+      const answers: string[] = [];
+      const members: KeyPair[] = [];
+      for (let i = 0; i < 30; i++) {
+        const what = rnd(10);
+        const m = members[rnd(members.length || 1)];
+        if (!m || what === 0) {
+          const k = await seedKey(`clock ${i}`);
+          const card = { member: k.pub, name: `m${i}`, node: "n", model };
+          if (await post(op, "card", card)) members.push(k);
+        } else if (what < 4 || !asks.length) {
+          const id = await post(rnd(2) ? op : m, "ask", {
+            prompt: `q${i}`,
+            to: [],
+            seed: i,
+          });
+          if (id) asks.push(id);
+        } else if (what < 8) {
+          const id = await post(m, "answer", {
+            ask: asks[asks.length - 1],
+            text: "a",
+            text_sha256,
+            model,
+            options: { seed: i },
+            eval_ms: i,
+            done_reason: "stop",
+          });
+          if (id) answers.push(id);
+        } else if (what === 8 && answers.length) {
+          const target = answers[answers.length - 1];
+          await post(m, "stance", { target, stance: "agree", reason: `${i}` });
+        } else if (revokes) await post(op, "revoke", { member: m.pub });
+      }
+      const log = [];
+      for (const k of (await be.list("fed:log:", undefined, 500)).names) {
+        let raw = null;
+        while (raw === null) raw = await be.get(k); // read once all arrived
+        log.push(JSON.parse(raw));
+      }
+      const r = await replay(s.roster, log);
+      return stored === r.admitted.length
+        ? []
+        : [r.rejected.map((x) => x.problems[0])];
+    };
+    const shared = (): Backend => {
+      const be = new MemoryBackend();
+      return {
+        get: (k) => be.get(k),
+        put: (k, v) => be.put(k, v),
+        list: (p, c, l) => be.list(p, c, l),
+        takeChallenge: (f, d, l) => be.takeChallenge(f, d, l),
+        takeCredit: (f, id, er, sp) => be.takeCredit(f, id, er, sp),
+        releaseCredit: (f, id) => be.releaseCredit(f, id),
+        settle: be.settle,
+      };
+    };
+    // Each read may still miss a recent write, one key at a time.
+    const lagging = (): Backend => {
+      const be = shared();
+      const late = new Map<string, number>();
+      return {
+        ...be,
+        get: (k) => {
+          const n = late.get(k) ?? 0;
+          if (n) late.set(k, n - 1);
+          return n ? Promise.resolve(null) : be.get(k);
+        },
+        put: (k, v) => {
+          late.set(k, rnd(4));
+          return be.put(k, v);
+        },
+      };
+    };
+    const off = (n: number) => 100 + n + rnd(81) - 40;
+    const lost: unknown[][] = [[], [], [], []];
+    for (let i = 0; i < 12; i++) {
+      lost[0].push(...await walk(new MemoryBackend(), true, off));
+      lost[1].push(...await walk(shared(), false, off));
+      lost[3].push(...await walk(lagging(), false, off));
+    }
+    // One millisecond for all, past the thousandth key of a process.
+    for (let i = 0; i < 150; i++) {
+      lost[2].push(...await walk(new MemoryBackend(), true, () => 0));
+    }
+    check("HUB-ORDER", lost[0].length === 0, JSON.stringify(lost[0][0]));
+    check("HUB-ORDER-SHARED", lost[1].length === 0, JSON.stringify(lost[1][0]));
+    check("HUB-ORDER-WRAP", lost[2].length === 0, JSON.stringify(lost[2][0]));
+    check("HUB-ORDER-LAG", lost[3].length === 0, JSON.stringify(lost[3][0]));
+  }
+  {
+    // A revocation that arrives while its member's answer is being admitted
+    // (Codex on #58): whichever is taken first, readers admit what was stored.
+    const be = new MemoryBackend();
+    const at = (i: number, ms: number, last?: () => Promise<null>) =>
+      admit(
+        be,
+        s.roster,
+        s.log[i].envelope,
+        new Date(1767225600000 + ms),
+        last,
+      );
+    await at(0, 0);
+    await at(3, 1);
+    const ready = Promise.withResolvers<void>();
+    const go = Promise.withResolvers<void>();
+    const answer = at(4, 2, async () => {
+      ready.resolve();
+      await go.promise;
+      return null;
+    });
+    await Promise.race([ready.promise, answer]);
+    const revoke = at(12, 3);
+    await new Promise((r) => setTimeout(r, 5));
+    go.resolve();
+    const stored = [(await answer).ok, (await revoke).ok];
+    const log = [];
+    for (const k of (await be.list("fed:log:", undefined, 500)).names) {
+      log.push(JSON.parse((await be.get(k))!));
+    }
+    const r = await replay(s.roster, log);
+    check(
+      "HUB-ORDER-OVERLAP",
+      stored.every(Boolean) && r.rejected.length === 0,
+      JSON.stringify([stored, r.rejected]),
+    );
+  }
+  {
+    // A binding stored before its place was kept with it: found through the
+    // index, and an answer waits while the index does not show it.
+    const be = new MemoryBackend();
+    const at = (i: number, ms: number) =>
+      admit(be, s.roster, s.log[i].envelope, new Date(1767225600000 + ms));
+    await at(3, 0);
+    const card = `fed:id:${(await at(0, 10)).id}`;
+    const place = be.map.get(card)!;
+    for (const [k, v] of be.map) {
+      if (!k.startsWith("fed:member:")) continue;
+      const { log: _, ...old } = JSON.parse(v);
+      be.map.set(k, JSON.stringify(old));
+    }
+    be.map.delete(card);
+    const early = await at(4, 5);
+    be.map.set(card, place);
+    const later = await at(4, 5);
+    const last = be.newest()!;
+    // A binding stored now needs no index for its place (Codex on #58).
+    const now = new MemoryBackend();
+    const on = (i: number, ms: number) =>
+      admit(now, s.roster, s.log[i].envelope, new Date(1767225600000 + ms));
+    await on(3, 0);
+    now.map.delete(`fed:id:${(await on(0, 10)).id}`);
+    const kept = await on(4, 5);
+    check(
+      "HUB-ORDER-BINDING",
+      kept.ok && now.newest()!.endsWith(kept.id!),
+      JSON.stringify([kept.problems, now.newest()]),
+    );
+    check(
+      "HUB-ORDER-OLD-BINDING",
+      !early.ok && early.problems[0].startsWith("NOT_YET ") && later.ok &&
+        last > place && last.endsWith(later.id!),
+      JSON.stringify([early.problems, later.problems]),
+    );
+  }
+  {
     // A hub limits challenges per key and per day, counting admitted ones.
     const be = new MemoryBackend();
     const post = async (e: unknown) =>
@@ -1056,7 +1248,8 @@ async function cases(): Promise<void> {
   }
   {
     // A burst is limited as a sequence is: nine admitted, then eleven at once
-    // (Codex on 323a24dd: all twenty were stored), on a hub of one process and
+    // (Codex on 323a24dd: all twenty were stored), on a hub in memory, also
+    // where it does not take one envelope at a time, and
     // on the worker, whose instances share nothing but KV and one object.
     const burst = await Promise.all(
       Array.from(
@@ -1091,14 +1284,28 @@ async function cases(): Promise<void> {
     const n = CHALLENGE_QUOTA.perKeyPerDay;
     const want = `${n} stored, ${n} told 201, ${n} told 429`;
 
-    const be = new MemoryBackend();
     const log = s.log.slice(0, 18).map((x) => x.envelope);
-    for (const e of log) await handleFed(request(e), be, s.roster);
-    const one = await run(
-      (e) => handleFed(request(e), be, s.roster),
-      (k) => be.get(k),
-    );
-    check("HTTP-QUOTA-BURST", one === want, one);
+    const bursts: string[] = [];
+    for (const alone of [true, false]) {
+      const be = new MemoryBackend();
+      const hub: Backend = alone ? be : {
+        get: (k) => be.get(k),
+        put: (k, v) => be.put(k, v),
+        list: (p, c, l) => be.list(p, c, l),
+        takeChallenge: (f, d, l) => be.takeChallenge(f, d, l),
+        takeCredit: (f, id, er, sp) => be.takeCredit(f, id, er, sp),
+        releaseCredit: (f, id) => be.releaseCredit(f, id),
+        settle: be.settle,
+      };
+      for (const e of log) await handleFed(request(e), hub, s.roster);
+      bursts.push(
+        await run(
+          (e) => handleFed(request(e), hub, s.roster),
+          (k) => be.get(k),
+        ),
+      );
+    }
+    check("HTTP-QUOTA-BURST", bursts.every((x) => x === want), `${bursts}`);
 
     // The worker's counter: every look and every count waits for storage.
     const tick = () => new Promise<void>((r) => setTimeout(r, 1));
@@ -2599,6 +2806,14 @@ async function cases(): Promise<void> {
       }
       const [b1, b2] = await Promise.all([post(reqSpend1), post(reqSpend2)]);
       const statuses = [b1!.status, b2!.status].sort().join(",");
+      // Also verify takeCredit itself stays atomic under concurrent callers
+      // without MemoryBackend.exclusive() serialization.
+      const raceBe = new MemoryBackend();
+      const [tc1, tc2] = await Promise.all([
+        raceBe.takeCredit(s.stranger.pub, "r1", 1, 0),
+        raceBe.takeCredit(s.stranger.pub, "r2", 1, 0),
+      ]);
+      const raceOk = [tc1, tc2].filter((x) => x === null).length === 1;
       const dup = await post(reqSpend1);
       const dup2 = await post(reqSpend2);
       const dupStatuses = [dup!.status, dup2!.status].sort().join(",");
@@ -2614,11 +2829,11 @@ async function cases(): Promise<void> {
       ))!.json();
       check(
         "REQ-BURST",
-        statuses === "201,403" && dupStatuses === "403,409" &&
+        statuses === "201,403" && raceOk && dupStatuses === "403,409" &&
           credAll.keys[s.stranger.pub]?.earned === 1 &&
           credAll.keys[s.stranger.pub]?.spent === 1 &&
           credKey.available === 0,
-        JSON.stringify({ statuses, dupStatuses, credAll, credKey }),
+        JSON.stringify({ statuses, raceOk, dupStatuses, credAll, credKey }),
       );
     }
 
@@ -2746,28 +2961,67 @@ async function cases(): Promise<void> {
 
       // A name stored late, behind the ledger's place: the last of its day,
       // and then with a name after it, too new to count, where a pass stops before the day ends (ask 35 changes no credit).
+      const unserial = (b: MemoryBackend): Backend => ({
+        get settle() {
+          return b.settle;
+        },
+        get: (k) => b.get(k),
+        put: (k, v) => b.put(k, v),
+        list: (p, c, l) => b.list(p, c, l),
+        takeChallenge: (f, d, l) => b.takeChallenge(f, d, l),
+        takeCredit: (f, id, er, sp) => b.takeCredit(f, id, er, sp),
+        releaseCredit: (f, id) => b.releaseCredit(f, id),
+      });
       const lates: string[] = [];
       for (const newer of [false, true]) {
         const late = new MemoryBackend();
+        const hub = unserial(late);
         for (const [t, i] of [15, 16].entries()) await add(late, i, t);
         const go = Promise.withResolvers<void>();
         const ready = Promise.withResolvers<void>();
-        const slow = admit(late, vr, e(27), at(2), async () => {
+        const slow = admit(hub, vr, e(27), at(2), async () => {
           ready.resolve();
           await go.promise;
           return null;
         });
         await Promise.race([ready.promise, slow]); // refused: no wait
-        for (const [t, i] of [[3, 17], [4, 18], [5, 28]]) await add(late, i, t);
-        await creditLedger(late, at(6));
+        for (const [t, i] of [[3, 17], [4, 18], [5, 28]]) {
+          const j = await admit(hub, vr, e(i), at(t));
+          if (!j.ok) broken.push(`${i}: ${j.problems}`);
+        }
+        await creditLedger(hub, at(6));
         go.resolve();
         const first = await slow;
         if (newer) await add(late, 35, 200);
-        const j1 = await admit(late, vr, e(73), at(150));
+        const j1 = await admit(hub, vr, e(73), at(150));
         if (
           !first.ok || !await agrees(late, j1.ok) ||
           code(j1.problems) !== "NO_CREDIT"
         ) lates.push(`${newer}: ${JSON.stringify(j1)}`);
+      }
+      // Also simulate a late write coming from another process (not inFlight):
+      // `through` already passed `at(2)` while `e(27)` arrives behind it later.
+      for (const newer of [false, true]) {
+        const other = new MemoryBackend();
+        const late = new MemoryBackend();
+        for (const [t, i] of [[0, 15], [1, 16], [2, 27]]) {
+          await add(other, i, t);
+        }
+        for (const [t, i] of [[0, 15], [1, 16], [3, 17], [4, 18], [5, 28]]) {
+          await add(late, i, t);
+        }
+        await creditLedger(late, at(6));
+        for (const [k, v] of other.map) {
+          if (k.startsWith("fed:log:") && k.endsWith(vl[27].id)) {
+            late.map.set(k, v);
+          }
+        }
+        if (newer) await add(late, 35, 200);
+        const j1 = await admit(late, vr, e(73), at(150));
+        if (
+          !await agrees(late, j1.ok) ||
+          code(j1.problems) !== "NO_CREDIT"
+        ) lates.push(`cross-${newer}: ${JSON.stringify(j1)}`);
       }
       check(
         "CREDIT-LATE",
@@ -3412,6 +3666,175 @@ async function cases(): Promise<void> {
         d1.diff.only_in_target.length === 0 &&
         d1.diff.shared.length === 4,
       JSON.stringify({ d0: d0.diff, d1: d1.diff }),
+    );
+  }
+
+  // Codex #37 F2: duplicate ask in stored log must not reset the first answer.
+  {
+    const { roster, log } = JSON.parse(
+      Deno.readTextFileSync("tests/vectors/fed0.json"),
+    );
+    const e = (i: number) => log[i].envelope;
+    const be = new MemoryBackend();
+    be.settle = 120_000;
+    const at = (i: number) => new Date(Date.UTC(2020, 11, 20, 0, 0, 0, i));
+    for (const [idx, n] of [15, 16, 27].entries()) {
+      await admit(be, roster, e(n), at(idx));
+    }
+    const origGet = be.get.bind(be);
+    be.get = (k: string) =>
+      k === "fed:id:" + log[16].id ? Promise.resolve(null) : origGet(k);
+    await admit(be, roster, e(16), at(3));
+    be.get = origGet;
+    for (const [idx, n] of [17, 18, 28].entries()) {
+      await admit(be, roster, e(n), at(4 + idx));
+    }
+    const j = await admit(be, roster, e(73), at(130_000));
+    const stored = [...be.map.keys()].filter((k) => k.startsWith("fed:log:"))
+      .sort().map((k) => JSON.parse(be.map.get(k)!));
+    const r = await replay(roster, stored);
+    check(
+      "CREDIT-DUP-ASK",
+      !j.ok && r.rejected.length === 0 && r.duplicates === 1,
+      JSON.stringify({ hub: j.ok, dup: r.duplicates, rej: r.rejected }),
+    );
+  }
+
+  // Codex #37 F3: uncertain append (committed before throwing) keeps credit spent.
+  {
+    const { roster, log } = JSON.parse(
+      Deno.readTextFileSync("tests/vectors/fed0.json"),
+    );
+    const e = (i: number) => log[i].envelope;
+    const be = new MemoryBackend();
+    be.settle = 120_000;
+    const at = (i: number) => new Date(Date.UTC(2020, 11, 20, 0, 0, 0, i));
+    for (const [idx, n] of [15, 63, 64, 65].entries()) {
+      await admit(be, roster, e(n), at(idx));
+    }
+    const origPut = be.put.bind(be);
+    const origGet = be.get.bind(be);
+    let lost = false;
+    let lagged = false;
+    be.put = async (k: string, v: string) => {
+      await origPut(k, v);
+      if (!lost && k.startsWith("fed:log:")) {
+        lost = true;
+        lagged = true;
+        throw new Error("append committed but ack lost");
+      }
+    };
+    be.get = (k: string) =>
+      lagged && k.startsWith("fed:log:") ? Promise.resolve(null) : origGet(k);
+    try {
+      await admit(be, roster, e(73), at(130_000));
+    } catch { /* recovered */ }
+    be.put = origPut;
+    be.get = origGet;
+    const j = await admit(be, roster, e(75), at(130_001));
+    const stored = [...be.map.keys()].filter((k) => k.startsWith("fed:log:"))
+      .sort().map((k) => JSON.parse(be.map.get(k)!));
+    const r = await replay(roster, stored);
+    check(
+      "REQ-UNCERTAIN-PUT",
+      !j.ok && r.rejected.length === 0,
+      JSON.stringify({ hub: j.ok, rej: r.rejected }),
+    );
+  }
+
+  // Codex #37 F4: extra signed `ask` field with non-string object must not break replay.
+  {
+    const op = await keyPairFromSeed("11".repeat(32));
+    const roster = {
+      v: "myc.fed/0",
+      operators: [{ key: op.pub, name: "operator", since: "2026-01-01" }],
+    };
+    const env = await sign(op, "ask", {
+      prompt: "example",
+      to: [],
+      seed: 1,
+      ask: { toString: "example" },
+    }, "2026-12-01T00:00:00Z");
+    const adm = await admit(new MemoryBackend(), roster, env);
+    let ok = false;
+    let info = "";
+    try {
+      const r = await replay(roster, [env]);
+      ok = adm.ok && r.admitted.length === 1 && r.rejected.length === 0;
+      info = JSON.stringify(r.rejected);
+    } catch (err) {
+      info = String(err);
+    }
+    check("CREDIT-EXTRA-ASK", ok, info);
+  }
+
+  // Codex #37 F1: non-exclusive backend crossing midnight must not advance ledger past in-flight append.
+  {
+    const { roster, log } = JSON.parse(
+      Deno.readTextFileSync("tests/vectors/fed0.json"),
+    );
+    const e = (i: number) => log[i].envelope;
+    const base = new MemoryBackend();
+    const be: Backend = {
+      get settle() {
+        return base.settle;
+      },
+      get: (k) => base.get(k),
+      put: (k, v) => base.put(k, v),
+      list: (p, c, l) => base.list(p, c, l),
+      takeChallenge: (f, d, look) => base.takeChallenge(f, d, look),
+      takeCredit: (f, id, er, sp) => base.takeCredit(f, id, er, sp),
+      releaseCredit: (f, id) => base.releaseCredit(f, id),
+    };
+    const at = (i: number) => new Date(Date.UTC(2020, 11, 20, 0, 0, 0, i - 6));
+    await admit(be, roster, e(15), at(0));
+    await admit(be, roster, e(16), at(1));
+    const ready = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const slow = admit(be, roster, e(27), at(2), async () => {
+      ready.resolve();
+      await release.promise;
+      return null;
+    });
+    await ready.promise;
+    await admit(be, roster, e(17), at(3));
+    await admit(be, roster, e(18), at(4));
+    await admit(be, roster, e(28), at(5));
+    await creditLedger(be, at(6));
+    release.resolve();
+    await slow;
+    const j = await admit(be, roster, e(73), at(7));
+    const stored = [...base.map.keys()].filter((k) => k.startsWith("fed:log:"))
+      .sort().map((k) => JSON.parse(base.map.get(k)!));
+    const r = await replay(roster, stored);
+    check(
+      "CREDIT-INFLIGHT-DAY",
+      !j.ok && r.rejected.length === 0,
+      JSON.stringify({ hub: j.ok, rej: r.rejected }),
+    );
+  }
+
+  // Codex #37 F5: safe integers outside int32 must round-trip; invalid/empty seeds throw.
+  {
+    const big = 4294967297;
+    let badThrew = false;
+    let emptyThrew = false;
+    try {
+      parseRequestSeed("abc");
+    } catch {
+      badThrew = true;
+    }
+    try {
+      parseRequestSeed(undefined, true);
+    } catch {
+      emptyThrew = true;
+    }
+    check(
+      "REQ-SAFE-SEED",
+      parseRequestSeed(undefined) === 42 &&
+        parseRequestSeed(String(big)) === big &&
+        badThrew && emptyThrew,
+      JSON.stringify({ badThrew, emptyThrew }),
     );
   }
 }
