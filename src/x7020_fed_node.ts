@@ -49,38 +49,43 @@ export function fedHome(): string {
     join(Deno.env.get("HOME") ?? ".", ".myc", "fed");
 }
 
-export function loadKeys(): Keys | null {
+/** The JSON in `path`, or `none` where no file is. One that cannot be read is
+ * an error: taken for a new one, it would be written over. */
+function readJson<T>(path: string, none: T): T {
   try {
-    return JSON.parse(Deno.readTextFileSync(join(fedHome(), "keys.json")));
-  } catch {
-    return null;
+    return JSON.parse(Deno.readTextFileSync(path));
+  } catch (err) {
+    if (err instanceof Deno.errors.NotFound) return none;
+    throw new Error(`${path} cannot be read: ${(err as Error).message}`);
   }
 }
 
+/** Written beside and renamed: a reader sees the old file or the new one. */
+function writeWhole(path: string, text: string, mode?: number): void {
+  Deno.mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  Deno.writeTextFileSync(path + ".new", text, { mode });
+  if (mode !== undefined) Deno.chmodSync(path + ".new", mode);
+  Deno.renameSync(path + ".new", path);
+}
+
+export function loadKeys(): Keys | null {
+  return readJson<Keys | null>(join(fedHome(), "keys.json"), null);
+}
+
 export function saveKeys(k: Keys): void {
-  Deno.mkdirSync(fedHome(), { recursive: true, mode: 0o700 });
   const p = join(fedHome(), "keys.json");
-  Deno.writeTextFileSync(p, JSON.stringify(k, null, 2) + "\n", { mode: 0o600 });
-  Deno.chmodSync(p, 0o600);
+  writeWhole(p, JSON.stringify(k, null, 2) + "\n", 0o600);
 }
 
 /** Secrets of sealed asks this node has posted and not opened yet, by ask id.
  * Written before the ask is posted: a round that dies loses no seal. */
 export function loadSeals(): Record<string, Sealed> {
-  try {
-    return JSON.parse(Deno.readTextFileSync(join(fedHome(), "seals.json")));
-  } catch (err) {
-    if (err instanceof Deno.errors.NotFound) return {};
-    throw err;
-  }
+  return readJson(join(fedHome(), "seals.json"), {});
 }
 
 export function saveSeals(s: Record<string, Sealed>): void {
   const p = join(fedHome(), "seals.json");
-  Deno.writeTextFileSync(p + ".new", JSON.stringify(s, null, 2) + "\n", {
-    mode: 0o600,
-  });
-  Deno.renameSync(p + ".new", p);
+  writeWhole(p, JSON.stringify(s, null, 2) + "\n", 0o600);
 }
 
 export async function initKeys(node: string): Promise<Keys> {
@@ -99,24 +104,69 @@ export interface Hub {
   label: string;
 }
 
-/** A JSON file holding a MemoryBackend map, under the same admission rule. */
+/** A JSON file holding a MemoryBackend map, under the same admission rule. Any
+ * number of processes may share it: an admission has the file to itself, sees
+ * what the others stored, and is stored whole or not at all. */
 export class FileBackend extends MemoryBackend {
+  #seen = "";
+  #inside = false;
+  #turn: Promise<unknown> = Promise.resolve();
   constructor(public path: string) {
-    let entries: [string, string][] = [];
-    try {
-      entries = Object.entries(JSON.parse(Deno.readTextFileSync(path)));
-    } catch { /* new hub */ }
-    super(new Map(entries));
+    super();
+    this.#refresh();
   }
-  override async put(k: string, v: string) {
-    await super.put(k, v);
-    Deno.mkdirSync(dirname(this.path), { recursive: true });
-    const tmp = this.path + ".tmp";
-    Deno.writeTextFileSync(
-      tmp,
-      JSON.stringify(Object.fromEntries(this.map)) + "\n",
-    );
-    Deno.renameSync(tmp, this.path);
+  /** Another process replaces the file, so it has another inode or date. */
+  #refresh() {
+    if (this.#inside) return;
+    let is = "none";
+    try {
+      const f = Deno.statSync(this.path);
+      is = `${f.ino} ${f.size} ${f.mtime?.getTime()}`;
+    } catch (err) {
+      if (!(err instanceof Deno.errors.NotFound)) throw err;
+    }
+    if (is === this.#seen) return;
+    this.map = new Map(Object.entries(readJson(this.path, {})));
+    this.#seen = is;
+  }
+  exclusive<T>(run: () => Promise<T>): Promise<T> {
+    const mine = this.#turn.then(async () => {
+      Deno.mkdirSync(dirname(this.path), { recursive: true });
+      using lock = Deno.openSync(this.path + ".lock", {
+        create: true,
+        write: true,
+      });
+      await lock.lock(true);
+      this.#refresh();
+      const before = new Map(this.map);
+      this.#inside = true;
+      try {
+        const out = await run();
+        if (
+          before.size !== this.map.size ||
+          [...this.map].some(([k, v]) => before.get(k) !== v)
+        ) {
+          const all = Object.fromEntries(this.map);
+          writeWhole(this.path, JSON.stringify(all) + "\n");
+        }
+        return out;
+      } catch (err) {
+        this.map = before;
+        throw err;
+      } finally {
+        this.#inside = false;
+      }
+    });
+    this.#turn = mine.catch(() => {});
+    return mine;
+  }
+  override get(k: string) {
+    this.#refresh();
+    return super.get(k);
+  }
+  override list(prefix: string, cursor: string | undefined, limit: number) {
+    this.#refresh();
+    return super.list(prefix, cursor, limit);
   }
 }
 

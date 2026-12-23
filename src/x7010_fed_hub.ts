@@ -312,6 +312,8 @@ export interface Backend {
   ): Promise<string | null>;
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
+  /** Runs one admission alone, where several may write the same store. */
+  exclusive?<T>(run: () => Promise<T>): Promise<T>;
   /** The last key of the log, where the store can tell it without a delay. */
   newest?(): string | null;
   list(
@@ -393,13 +395,24 @@ function logKey(at: Date, id: string): string {
   return `${LOG}${at.toISOString()}:${String(seq).padStart(3, "0")}:${id}`;
 }
 
-export async function admit(
+export function admit(
   be: Backend,
   roster: Roster,
   e: unknown,
   received = new Date(),
   /** The hub's last word before it stores an admissible one: a refusal. */
   last: () => Promise<string | null> = () => Promise.resolve(null),
+): Promise<Judgement> {
+  const run = () => admitOne(be, roster, e, received, last);
+  return be.exclusive ? be.exclusive(run) : run();
+}
+
+async function admitOne(
+  be: Backend,
+  roster: Roster,
+  e: unknown,
+  received: Date,
+  last: () => Promise<string | null>,
 ): Promise<Judgement> {
   const saw: string[] = [];
   const j = await judge(e, roster, backendLookup(be, saw));

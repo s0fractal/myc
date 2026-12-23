@@ -14,6 +14,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +31,7 @@ WEB = "sites/myc.md/worker.ts"
 NEED = "src/x7090_fed_need.ts"
 CLI = "src/x7030_fed_cli.ts"
 NEED_T = "tests/fed_need_test.ts"
+FILE_T = "tests/fed_file_hub_test.ts"
 MUTANTS = [
     # traces (deno task trace)
     ("TM01", 'src/x7080_fed_trace.ts', 'return a.startsWith(b) || b.startsWith(a);', 'return a.startsWith(b);',
@@ -196,6 +198,11 @@ MUTANTS = [
     ("FM142", HUB, "be.newest?.() ?? \"\"", "\"\"", T, ["HUB-ORDER"]),
     ("FM143", HUB, "      await keyOf(m.revoked ?? m.card);\n", "", T, ["HUB-ORDER-SHARED"]),
     ("FM144", HUB, "    if (key) saw.push(key);\n", "", T, ["HUB-ORDER-SHARED"]),
+    ("FM145", NODE, "      await lock.lock(true);\n", "", FILE_T, ["FILE-HUB-SHARED"]),
+    ("FM146", NODE, "      this.#refresh();\n      const before", "      const before", FILE_T, ["FILE-HUB-SHARED"]),
+    ("FM147", NODE, "        this.map = before;\n", "", FILE_T, ["FILE-HUB-WHOLE"]),
+    ("FM148", NODE, "if (err instanceof Deno.errors.NotFound) return none;", "return none;", FILE_T, ["FILE-UNREADABLE"]),
+    ("FM149", NODE, "    this.#refresh();\n    return super.list(", "    return super.list(", FILE_T, ["FILE-HUB-SHARED"]),
     ("FM93", HUB, "const raw = this.map.get(QUOTA);", "const raw = this.map.get(QUOTA);\n    await new Promise((r) => setTimeout(r, 1));",
      T, ["HTTP-QUOTA-BURST"]),
     ("FM94", HUB, "if (!look) await this.put(QUOTA, JSON.stringify(r.next));",
@@ -331,7 +338,7 @@ def fresh_copy():
 
 
 def run(test):
-    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", test], cwd=COPY, capture_output=True, text=True,
+    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *([f"--allow-write={tempfile.gettempdir()}"] if test == FILE_T else []), test], cwd=COPY, capture_output=True, text=True,
                        timeout=300, env={**__import__("os").environ, "NO_COLOR": "1"})
     return r.stdout + r.stderr
 

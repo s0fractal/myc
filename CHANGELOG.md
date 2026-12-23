@@ -9,6 +9,11 @@
   answered 201, and every reader refused it from then on. An envelope is now listed after all its admission rested on. Found by random
   histories under random clocks; the live log had no such case. What stays open on KV is in SPEC section 9. Cases HUB-ORDER,
   HUB-ORDER-SHARED, HUB-ORDER-WRAP; mutants FM141-FM144.
+- **A hub in a file keeps what every process stored in it.** `--hub local` (the default) and `--hub file:` read the file once and then
+  wrote it whole: of three processes posting 20 asks each, two died and 25 asks were left. An admission now has the file to itself,
+  sees what the others stored, and is written whole or not at all; the same three keep 60 of 60. A `hub.json`, `keys.json` or
+  `seals.json` that cannot be read is an error: a cut hub or key file was taken for a new one, and `fed init` wrote another operator
+  key over it. Cases FILE-HUB-SHARED, FILE-HUB-WHOLE, FILE-UNREADABLE; mutants FM145-FM149.
 - `fed catches` says on how many days sealed asks were opened, and from when to when (`days` in `--json`). The daily round ran from a
   checkout that lagged the repository from 2026-12-17 to 2026-12-20 and put none, and nothing said so: the 30 days MYC-2 and
   WAR-1 wait for begin with the first of these days.
