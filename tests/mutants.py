@@ -201,8 +201,13 @@ MUTANTS = [
     ("FM150", HUB, "{ ...j.member.state, log: key }", "{ ...j.member.state }", T, ["HUB-ORDER-BINDING"]),
     ("FM151", HUB, "  if (past.unplaced) {", "  if (false) {", T, ["HUB-ORDER-OLD-BINDING"]),
     ("FM152", HUB, "const mine = this.#turn.then(run);", "const mine = run();", T, ["HUB-ORDER-OVERLAP"]),
-    ("FM145", NODE, "      await lock.lock(true);\n", "", FILE_T, ["FILE-HUB-SHARED"]),
-    ("FM146", NODE, "      this.#refresh();\n      const before", "      const before", FILE_T, ["FILE-HUB-SHARED"]),
+    ("FM145", NODE, "  await lock.lock(true);\n", "", FILE_T, ["FILE-HUB-SHARED", "FILE-CHANGE-SHARED"]),
+    ("FM173", NODE, "join(dirname(to), `.new-${crypto.randomUUID()}`)", "to + \".new\"", FILE_T, ["FILE-BESIDE"]),
+    ("FM174", NODE, "Deno.openSync(dir, { read: true })", "Deno.openSync(path + \".lock\", { write: true, create: true })", FILE_T, ["FILE-BESIDE"]),
+    ("FM175", NODE, "return Deno.realPathSync(path);", "return path;", FILE_T, ["FILE-BESIDE"]),
+    ("FM176", CLI, "(now) => has(now) ? now : [...now, ", "(now) => has(now) ? now : [...kept, ", NEED_T, ["NEED-DRAFT-OVERLAP"]),
+    ("FM177", CLI, "(now) => has(now) ? now : [...now, ", "(now) => [...now, ", NEED_T, ["NEED-DRAFT-OVERLAP"]),
+    ("FM146", NODE, "        this.#refresh();\n        const before", "        const before", FILE_T, ["FILE-HUB-SHARED"]),
     ("FM147", NODE, "        this.map = before;\n", "", FILE_T, ["FILE-HUB-WHOLE"]),
     ("FM153", NODE, 'new TextDecoder("utf-8", { fatal: true })', "new TextDecoder()", FILE_T, ["FILE-UNREADABLE"]),
     ("FM154", NODE, "if (!ours(x)) throw", "if (false) throw", FILE_T, ["FILE-UNREADABLE"]),
@@ -346,7 +351,7 @@ def fresh_copy():
 
 
 def run(test):
-    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *([f"--allow-write={tempfile.gettempdir()}"] if test in (FILE_T, NEED_T) else []), test], cwd=COPY, capture_output=True, text=True,
+    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *({FILE_T: ["--allow-write"], NEED_T: [f"--allow-write={tempfile.gettempdir()},{Path(tempfile.gettempdir()).resolve()}"]}.get(test, [])), test], cwd=COPY, capture_output=True, text=True,
                        timeout=300, env={**__import__("os").environ, "NO_COLOR": "1"})
     return r.stdout + r.stderr
 

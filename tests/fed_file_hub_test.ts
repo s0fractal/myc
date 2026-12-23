@@ -6,9 +6,11 @@ import { keyPairFromSeed, sign } from "../src/x7000_fed_envelope.ts";
 import {
   type FileBackend,
   initKeys,
+  keepSeal,
   loadKeys,
   loadSeals,
   localHub,
+  memberKeys,
 } from "../src/x7020_fed_node.ts";
 
 const failures: string[] = [];
@@ -57,6 +59,32 @@ async function cases() {
       died === "died" && Deno.readTextFileSync(path) === bytes &&
         !be.map.has("fed:id:x"),
       died,
+    );
+    // Saving one file touches no other, whatever it is called: a hub may be at
+    // any path (Codex on #58). A link to a hub is that hub.
+    const ask = (prompt: string) =>
+      sign(op, "ask", { prompt, to: [], seed: 1 });
+    const one = join(home, "one");
+    const near = ["", ".new", ".lock", ".tmp", "~"].map((end) => one + end);
+    Deno.writeTextFileSync(one, "{}");
+    Deno.symlinkSync(one, join(home, "link"));
+    const on = async (p: string, prompt?: string) => {
+      try {
+        const h = localHub(roster, p);
+        if (prompt) await h.post(await ask(prompt));
+        return (await h.log()).length;
+      } catch (err) {
+        return (err as Error).message;
+      }
+    };
+    for (const p of [...near, join(home, "link")]) await on(p, p);
+    const held = await Promise.all(near.map((p) => on(p)));
+    const left = [...Deno.readDirSync(home)].map((e) => e.name).sort();
+    check(
+      "FILE-BESIDE",
+      held.join() === "2,1,1,1,1" &&
+        left.join() === "deep,link,one,one.lock,one.new,one.tmp,one~",
+      `${held} in ${left}`,
     );
     // A file that cannot be read is no new one: nothing is written over it. Cut,
     // with a byte that is no text (Codex on #58), or holding another thing.
@@ -109,6 +137,26 @@ async function cases() {
       }
       Deno.removeSync(p);
     }
+    // Two rounds of one node side by side: neither's keys or seals are lost.
+    await initKeys("n");
+    const names = ["a", "b", "c", "a"];
+    await Promise.all(names.map(memberKeys));
+    const secret = { statement: "?" } as unknown as Parameters<
+      typeof keepSeal
+    >[1];
+    await Promise.all(names.map((n) => keepSeal(n, secret)));
+    const both = [loadKeys()?.members ?? {}, loadSeals()].map((x) =>
+      Object.keys(x).sort().join("")
+    );
+    const modes = ["keys.json", "seals.json"].map((n) =>
+      (Deno.statSync(join(home, n)).mode! & 0o777).toString(8)
+    );
+    check(
+      "FILE-CHANGE-SHARED",
+      `${both} ${modes}` === "abc,abc 600,600",
+      `${both} ${modes}`,
+    );
+    for (const n of ["keys.json", "seals.json"]) Deno.removeSync(join(home, n));
     const none = loadKeys() === null && Object.keys(loadSeals()).length === 0;
     if (was === undefined) Deno.env.delete("MYC_FED_HOME");
     else Deno.env.set("MYC_FED_HOME", was);
