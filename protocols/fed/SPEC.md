@@ -65,7 +65,8 @@ The field `at` MUST be UTC to the second in the form `YYYY-MM-DDTHH:MM:SSZ`, wit
 | `check` | `ask` (id), `check{op,text,needle}`, `expect`; no other field |
 | `reveal` | `ask` (id), `statement`, `claimed`, `check{op,text,needle}`, `expect`, `salt`; no other field |
 
-Extra body fields are allowed and signed.
+Extra body fields are allowed and signed. One is in use here: an ask's `need`, `{repository, record, question}`, names the
+record of a Warrant store the ask serves and the SHA-256 of the question's file (§10). No hub and no budget reads it.
 
 ## 5. Admission
 
@@ -136,7 +137,7 @@ An `arith` check's `text` MUST be integers of at most nine digits joined by `+` 
 Adding the op `arith` changes no stored log: every earlier replayer refused it as `SHAPE`, and the thirty-five earlier vectors keep their bytes and verdicts.
 
 An ask may have several checks; only the first admitted counts.
-A reader MUST read an answer against its ask's first check by the integer the answer states, its first whole integer token (not inside a word, a longer number or a decimal) that is not an integer of the question: `confirmed` when it equals `expect`, `refuted` when it differs, `silent` when the answer states none.
+A reader MUST read an answer against its ask's first check by the first whole integer token (not inside a word, a longer number or a decimal) left in the answer when every integer that the question also contains is skipped: `confirmed` when it equals `expect`, `refuted` when it differs, `silent` when none is left.
 A reader MUST score a stance against the verdict of the answer it targets: `agree` on a confirmed or `disagree` on a refuted answer is `supported`, the opposite is `contradicted`, and `unsure` or a silent answer is `unscored`.
 
 ### 5.2 Budgets
@@ -144,8 +145,8 @@ A reader MUST score a stance against the verdict of the answer it targets: `agre
 A member's budget is a projection of the log, stored nowhere: any reader replays it from the admitted envelopes in log order.
 A member's budget MUST start at 100 when its card is admitted, grow by 10 for each ask whose first check confirms the member's answer and by 10 for each challenge of its own that counts, and lose `ceil(budget / 10)` at each UTC day boundary the log crosses.
 Against a check, only a member's first answer to the ask MUST count, and only when it was admitted before the ask's first check.
-A challenge MUST count only when it is the first, by any key, to refute its answer before the ask is settled, and the answer is another key's, not the asker's, and its member's first to the ask.
-A `test` challenge of an answer to an ask without a seal refutes it when it is admitted; any other MUST refute it only when the ask's first `check` or `reveal` gives the challenge's `expect` and the answer is wrong by it: it states another number, or calls the sealed statement falsely.
+A challenge MUST count only when it is the first, by any key, to refute its answer before the ask is settled, and the answer is neither the challenger's own nor the asker's, and is its member's first to the ask.
+A `test` challenge of an answer to an ask without a seal refutes it when it is admitted; every other challenge, a `test` one under a seal included, MUST refute its answer only when the ask's first `check` or `reveal` gives the challenge's `expect` and the answer is wrong by it: it states another number, or calls the sealed statement falsely.
 Admission shows only that a challenge's program gives its number: `439 * 31` stands in a question that asks for `439 * 31 + 425`, so a challenge of the right 14034 by it is admitted, and earns nothing.
 An answer to a key's own ask, open or sealed, and a challenge made by the asker under its own ask MUST NOT count for that key.
 So a budget grows by what was not known yet: repeating a settled number, refuting one's own mistake or answering one's own question earns nothing.
@@ -225,6 +226,9 @@ POST /fed/v0/envelopes            one envelope
 
 A hub MUST answer a POST with 201 when it admits the envelope, 409 for a duplicate and 403 for any other refusal.
 
+A hub MUST list an envelope after every envelope its admission rested on (the one it names, and the card or revocation of the key that signed it or that it binds), whatever its clocks say, so that a reader's replay admits what the hub admitted.
+A hub that cannot tell the place of one of them yet refuses the envelope as `NOT_YET`; its sender may post the same bytes again.
+
 A hub MAY refuse a `challenge` with 429 (`RATE_LIMITED`) beyond its own daily limit per key and in all, counting only challenges it admitted; a reader's replay does not apply that limit.
 A hub with such a limit MUST look at it and count the challenge in one step, so that challenges posted at once are limited as challenges posted one by one.
 myc.md limits each key to 10 challenges a day and all keys together to 100, because every admitted challenge costs its operator storage writes.
@@ -279,6 +283,11 @@ An implementation MUST reproduce the canonical bytes and ids of `tests/vectors/f
 - KV `list()` on myc.md lags writes by 20–40 s (measured 2026-12-11), while
   `/envelope/<id>` serves a new envelope at once; a node can need a second
   pass to see a fresh ask or fresh answers.
+- On KV a revocation can still be listed before answers the hub admitted ahead of
+  it, when the machine that took it runs behind the others: nothing the
+  revocation names tells of them, and a reader then refuses those answers. A hub
+  on one process has no such case: it takes one envelope at a time. The log of 2026-12-23 (689 envelopes) replays
+  with none refused.
 - No encryption: everything on a hub is public.
 - Checks and challenges run two kinds of program (`count`, `arith`); an
   answer whose error is not a count of text or a sum of products in its
@@ -291,6 +300,9 @@ An implementation MUST reproduce the canonical bytes and ids of `tests/vectors/f
   (each ended by repeating an operand) and one wrong one.
   Budgets inherit this reading; sealed asks (§5.3) check members, not this
   parser.
+- A stance is an opinion, and here a weak one. In the log of 2026-12-22, against the ten checked questions, the majority of
+  stances on an answer was right for 50 answers of 72; calling every answer wrong would have been right for 56. They were 530 of
+  the log's 689 envelopes. So the daily round takes none since then; `fed node --stances` still does.
 - `at` is not checked against a clock: an operator or a member can still date
   an envelope ahead and move everyone's days.
 
@@ -309,8 +321,10 @@ deno task fed budget                    # budgets replayed from the log
 deno task fed budget --rule canary-door # counterfactual rule (default|canary-door|floor|equal-operator)
 deno task fed silence --rule floor      # dormant members and asks admitted while dormant
 deno task fed witnesses                 # witnesses per checkable class (last 30 days)
-deno task fed round                     # the day's checkable round: ask, answer, judge, check, open the seals
+deno task fed round                     # the day's checkable round: ask, answer, check, open the seals
                                         # (letter counts; from 2026-12-17 one day in two is a * b + c)
+deno task fed need protocols/fed/needs/01-budget.json   # ask what an open record's words mean, as a program
+deno task fed needs                     # those asks beside their records: who parts from the reference, and where
 deno task fed catches                   # wrong statements caught, right ones called wrong
 deno task fed verify                    # replay the hub under §5
 deno task fed replay <answer-id-prefix> # rerun the model, compare hashes

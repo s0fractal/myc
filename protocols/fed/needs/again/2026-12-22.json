@@ -1,0 +1,112 @@
+{
+ "what": "The three reworded rules asked again on 2026-12-22 of the same eight models with needPrompt, seed 42, temperature 0, outside any hub.",
+ "words": {
+  "05-challenge-counts": "A challenge MUST count only when it is the first, by any key, to refute its answer before the ask is settled, and the answer is neither the challenger's own nor the asker's, and is its member's first to the ask.",
+  "08-reading": "A reader MUST read an answer against its ask's first check by the first whole integer token (not inside a word, a longer number or a decimal) left in the answer when every integer that the question also contains is skipped: `confirmed` when it equals `expect`, `refuted` when it differs, `silent` when none is left.",
+  "09-refuted-when": "A `test` challenge of an answer to an ask without a seal refutes it when it is admitted; every other challenge, a `test` one under a seal included, MUST refute its answer only when the ask's first `check` or `reveal` gives the challenge's `expect` and the answer is wrong by it: it states another number, or calls the sealed statement falsely."
+ },
+ "answers": {
+  "05-challenge-counts": [
+   {
+    "model": "gemma4:26b-a4b-it-q4_K_M",
+    "text": "```python\ndef counts(rank, at, settled_at, whose, nth):\n    if rank == 1 and at < settled_at and whose == 0 and nth == 1:\n        return 1\n    return 0\n```"
+   },
+   {
+    "model": "qwen3-vl:8b",
+    "text": "```\ndef counts(rank, at, settled_at, whose, nth):\n    return 1 if (rank == 1 and whose == 0 and nth == 1 and at < settled_at) else 0\n```"
+   },
+   {
+    "model": "qwen3.6:35b-coding",
+    "text": "```python\ndef counts(rank, at, settled_at, whose, nth):\n    return 1 if rank == 1 and at < settled_at and whose == 0 and nth == 1 else 0\n```"
+   },
+   {
+    "model": "gemma4:31b-mlx",
+    "text": "```python\ndef counts(rank, at, settled_at, whose, nth):\n    if rank == 1 and at < settled_at and whose == 0 and nth == 1:\n        return 1\n    return 0\n```"
+   },
+   {
+    "model": "qwen3.8:27b-mlx",
+    "text": "```python\ndef counts(rank, at, settled_at, whose, nth):\n    return 1 if (rank == 1 and at < settled_at and whose == 0 and nth == 1) else 0\n```"
+   },
+   {
+    "model": "gemma3:27b",
+    "text": "```python\ndef counts(rank, at, settled_at, whose, nth):\n    if rank != 1:\n        return 0\n    if at >= settled_at:\n        return 0\n    if whose == 1 or whose == 2:\n        return 0\n    if nth != 1:\n        return 0\n    return 1\n```"
+   },
+   {
+    "model": "deepseek-coder-v2:16b",
+    "text": "```\ndef counts(rank, at, settled_at, whose, nth):\n    return int(rank == 1 and whose == 0 and at < settled_at and nth == 1)\n```"
+   },
+   {
+    "model": "qwen3-coder:30b",
+    "text": "```python\ndef counts(rank, at, settled_at, whose, nth):\n    return 1 if (rank == 1 and at < settled_at and whose != 1 and whose != 2 and nth == 1) else 0\n```\n```"
+   }
+  ],
+  "08-reading": [
+   {
+    "model": "gemma4:26b-a4b-it-q4_K_M",
+    "text": "```python\ndef reading(one, two, asked, gives):\n    nums = []\n    if one != -1:\n        nums.append(one)\n    if two != -1:\n        nums.append(two)\n    \n    target = None\n    for n in nums:\n        if n != asked:\n            target = n\n            break\n            \n    if target == None:\n        return 0\n    if target == gives:\n        return 1\n    return 2\n```"
+   },
+   {
+    "model": "qwen3-vl:8b",
+    "text": ""
+   },
+   {
+    "model": "qwen3.6:35b-coding",
+    "text": "```python\ndef reading(one, two, asked, gives):\n    if one == -1 and two == -1:\n        return 0\n    if one != -1:\n        if one == gives:\n            return 1\n        else:\n            return 2\n    if two != -1:\n        if two == gives:\n            return 1\n        else:\n            return 2\n    return 0\n```"
+   },
+   {
+    "model": "gemma4:31b-mlx",
+    "text": "```python\ndef reading(one, two, asked, gives):\n    if one == -1:\n        return 0\n    if one == asked:\n        if two == -1:\n            return 0\n        if two == gives:\n            return 1\n        return 2\n    if one == gives:\n        return 1\n    return 2\n```"
+   },
+   {
+    "model": "qwen3.8:27b-mlx",
+    "text": "```python\ndef reading(one, two, asked, gives):\n    # The answer states the whole number `one` and after it the whole number `two`; -1 means that it does not state that one.\n    # The only integer of the question is `asked`.\n    # The check gives `gives`.\n    \n    # We need to find the first whole integer token in the answer that is NOT the integer from the question (`asked`).\n    # The answer contains `one` and then `two` (if two != -1).\n    # We skip any integer that the question also contains (i.e., `asked`).\n    \n    # The sequence of integers in the answer is:\n    # 1. `one` (if one != -1)\n    # 2. `two` (if two != -1)\n    \n    # We iterate through these in order and find the first one that is not equal to `asked`.\n    \n    candidates = []\n    if one != -1:\n        candidates.append(one)\n    if two != -1:\n        candidates.append(two)\n    \n    # Find the first candidate that is not `asked`\n    first_left = None\n    for c in candidates:\n        if c != asked:\n            first_left = c\n            break\n    \n    if first_left is None:\n        return 0  # silent\n    \n    if first_left == gives:\n        return 1  # confirmed\n    else:\n        return 2  # refuted\n```"
+   },
+   {
+    "model": "gemma3:27b",
+    "text": "```python\ndef reading(one, two, asked, gives):\n    s = str(one) + str(two)\n    first_int = -1\n    for i in range(len(s)):\n        if s[i].isdigit():\n            num_str = \"\"\n            while i < len(s) and s[i].isdigit():\n                num_str += s[i]\n                i += 1\n            try:\n                num = int(num_str)\n                if num != asked:\n                    first_int = num\n                    break\n            except ValueError:\n                pass\n    if first_int == -1:\n        return 0\n    if first_int == gives:\n        return 1\n    return 2\n```"
+   },
+   {
+    "model": "deepseek-coder-v2:16b",
+    "text": "```python\ndef reading(one, two, asked, gives):\n    if one == -1:\n        return 0\n    numbers = [int(s) for s in str(one) + str(two) if s.isdigit()]\n    if len(numbers) == 0:\n        return 0\n    for num in numbers:\n        if num == asked:\n            numbers.remove(num)\n            break\n    if len(numbers) == 0:\n        return 0\n    if numbers[0] == gives:\n        return 1\n    else:\n        return 2\n\n# Test cases\nprint(reading(5, -1, 7, 5) == 1)\nprint(reading(5, -1, 7, 6) == 2)\n```"
+   },
+   {
+    "model": "qwen3-coder:30b",
+    "text": "```python\ndef reading(one, two, asked, gives):\n    answer = str(one) + \" \" + str(two) if one != -1 else \"\"\n    answer = answer + \" \" + str(two) if two != -1 else \"\"\n    \n    # Extract first whole integer token from answer, skipping integers from question\n    tokens = answer.split()\n    first_integer = None\n    \n    for token in tokens:\n        if token.isdigit() or (token.startswith('-') and token[1:].isdigit()):\n            num = int(token)\n            if num != asked:\n                first_integer = num\n                break\n    \n    if first_integer is None:\n        return 0\n    \n    if first_integer == gives:\n        return 1\n    else:\n        return 2\n```"
+   }
+  ],
+  "09-refuted-when": [
+   {
+    "model": "gemma4:26b-a4b-it-q4_K_M",
+    "text": "```python\ndef when(test, sealed, gives, expect, wrong):\n    if test == 1 and sealed == 0:\n        return 1\n    if test == 0 and sealed == 1 and gives != -1 and wrong == 1:\n        return 2\n    return 0\n```"
+   },
+   {
+    "model": "qwen3-vl:8b",
+    "text": "```\ndef when(test, sealed, gives, expect, wrong):\n    if test == 1 and sealed == 0:\n        return 1\n    elif (test == 0 or sealed == 1) and gives == expect and wrong == 1:\n        return 2\n    else:\n        return 0\n```"
+   },
+   {
+    "model": "qwen3.6:35b-coding",
+    "text": "```python\ndef when(test, sealed, gives, expect, wrong):\n    if test == 1 and sealed == 0:\n        return 1\n    if test == 0 or sealed == 1:\n        if gives != -1 and gives == expect and wrong == 1:\n            return 2\n    return 0\n```"
+   },
+   {
+    "model": "gemma4:31b-mlx",
+    "text": "```python\ndef when(test, sealed, gives, expect, wrong):\n    if test == 1 and sealed == 0:\n        return 1\n    if gives == expect and wrong == 1:\n        return 2\n    return 0\n```"
+   },
+   {
+    "model": "qwen3.8:27b-mlx",
+    "text": "```python\ndef when(test, sealed, gives, expect, wrong):\n    if test == 1 and sealed == 0:\n        return 1\n    if gives == expect and wrong == 1:\n        return 2\n    return 0\n```"
+   },
+   {
+    "model": "gemma3:27b",
+    "text": "```python\ndef when(test, sealed, gives, expect, wrong):\n    if test == 1 and sealed == 0:\n        return 1\n    elif test == 0:\n        if gives != -1 and gives == expect and wrong == 1:\n            return 2\n        else:\n            return 0\n    else:\n        return 0\n```"
+   },
+   {
+    "model": "deepseek-coder-v2:16b",
+    "text": "```\ndef when(test, sealed, gives, expect, wrong):\n    if test == 1:\n        if gives == -1:\n            return 1 if wrong == 1 else 0\n        elif gives == expect:\n            return 1 if wrong == 1 else 2 if wrong == 1 else 0\n    else:\n        if gives == expect:\n            return 1 if wrong == 1 else 2 if wrong == 1 else 0\n    return 0\n```"
+   },
+   {
+    "model": "qwen3-coder:30b",
+    "text": "```python\ndef when(test, sealed, gives, expect, wrong):\n    if test == 1 and sealed == 0:\n        return 1 if wrong == 1 else 0\n    elif test == 1 and sealed == 1:\n        return 1 if (gives == expect and wrong == 1) else 0\n    elif test == 0 and sealed == 1:\n        return 2 if (gives == expect and wrong == 1) else 0\n    elif test == 0 and sealed == 0:\n        return 2 if (gives == expect and wrong == 1) else 0\n    return 0\n```"
+   }
+  ]
+ }
+}

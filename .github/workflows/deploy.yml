@@ -1,0 +1,108 @@
+name: deploy
+
+# Puts main on myc.md once main's check is green, so a change the merge gate merged reaches the live hub without
+# the owner's hand. Until now every hub change waited for `deno task site:deploy` on the owner's machine.
+#
+# What it deploys: main's tip, and only when `deno-check` has passed on that very commit (a later merge starts its own
+# check, which wakes its own deploy). check.yml's last job on main dispatches it: the merge gate starts main's check with
+# GITHUB_TOKEN, and no workflow_run follows such a run. It runs only from main's own workflow file, and the token is
+# visible to one command, wrangler's.
+#
+# What it does not guard: main's own code decides what is deployed, the digests below included. Whoever may get a change
+# accepted into main may change the live hub; that is the review's to catch, not this file's.
+#
+# What stays the owner's:
+#   - the token: the environment `myc-md` holds CLOUDFLARE_API_TOKEN, made in his Cloudflare account
+#     (Workers Scripts: Edit covers every Worker of that account; billing and the account stay his); its deployment
+#     branch is main alone;
+#   - the front page: .github/front-page.at (an owner path) names the commit whose front page he approved. The bot
+#     deploys while only files that have no part in it changed since (.github/front-page.ts lists them; any other path,
+#     a new configuration file too, is his) and the worker answers "/" as it did there. Otherwise it deploys nothing
+#     and says why; the owner deploys by hand and puts that commit's id in the file;
+#   - the brakes, with no code: `gh variable set MYC_DEPLOY --body hold` stops every deploy;
+#     WARRANT_MERGE_GATE=hold stops merges and deploys alike; deleting the environment's secret stops it for good.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-myc-md
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.MYC_DEPLOY != 'hold' && vars.WARRANT_MERGE_GATE != 'hold'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: myc-md
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - name: The commit is main's tip, the one whose check passed
+        id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          green=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=deno-check&filter=latest" --jq \
+            '[.check_runs[] | select(.app.slug == "github-actions")] | length > 0 and all(.[]; .conclusion == "success")')
+          if [ "$green" != "true" ]; then
+            echo "deno-check has not passed on main's tip $sha: not deployed. Its own check wakes the deploy." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git init -q .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch -q --no-tags --depth 1 origin "$sha"
+          git checkout -q --detach "$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Deno
+        if: steps.tip.outputs.sha != ''
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+
+      - name: The front page is the owner's
+        if: steps.tip.outputs.sha != ''
+        id: front
+        run: |
+          set -euo pipefail
+          at=$(cat .github/front-page.at)
+          [[ "$at" =~ ^[0-9a-f]{40}$ ]]
+          git fetch -q --no-tags --depth 1 origin "$at"
+          why=0
+          deno run --quiet --no-config --allow-read --allow-write --allow-env=PATH,HOME \
+            --allow-run=git,tar,deno .github/front-page.ts \
+            >> "$GITHUB_STEP_SUMMARY" || why=$?
+          if [ "$why" = 3 ]; then
+            {
+              echo
+              echo "Not deployed. The owner deploys this one (deno task site:deploy) and puts the commit's id in"
+              echo ".github/front-page.at."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::the front page may have changed at ${{ steps.tip.outputs.sha }}: the owner deploys by hand"
+            exit 0
+          fi
+          [ "$why" = 0 ]
+          echo "ok=1" >> "$GITHUB_OUTPUT"
+
+      - name: The snapshot
+        if: steps.front.outputs.ok == '1'
+        run: deno task snapshot:publish
+
+      - name: Deploy the worker
+        if: steps.front.outputs.ok == '1'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::the environment myc-md has no CLOUDFLARE_API_TOKEN"; exit 1; }
+          npx --yes wrangler@4.176.0 deploy --config wrangler.toml
+          echo "Deployed ${{ steps.tip.outputs.sha }} to myc.md." >> "$GITHUB_STEP_SUMMARY"

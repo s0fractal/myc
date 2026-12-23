@@ -1,0 +1,28 @@
+{
+ "repository": "s0fractal/myc",
+ "record": "1fab5734f82bac7d86b4a2c1075fb5361b9293e93ebe8b062431b0e1e410f789",
+ "name": "score",
+ "params": [
+  "stance",
+  "verdict"
+ ],
+ "coding": "`stance` is 0 for unsure, 1 for agree, 2 for disagree. `verdict` is that of the answer: 0 silent, 1 confirmed, 2 refuted. Return 0 for unscored, 1 for supported, 2 for contradicted.",
+ "tests": [
+  "score(1, 1) == 1",
+  "score(1, 2) == 2"
+ ],
+ "reference": "def score(stance, verdict):\n    if stance == 0 or verdict == 0:\n        return 0\n    return 1 if stance == verdict else 2\n",
+ "grid": [
+  [
+   0,
+   1,
+   2
+  ],
+  [
+   0,
+   1,
+   2
+  ]
+ ],
+ "expected": "None: the words list every case."
+}

@@ -12,5 +12,9 @@
     ".github/",
     ".warrant/merge.json",
     ".warrant/v3.json"
-  ]
+  ],
+  "solo": {
+    "window_hours": 24,
+    "veto_role": "pr/owner"
+  }
 }
