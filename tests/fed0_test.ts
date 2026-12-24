@@ -25,6 +25,7 @@ import {
 } from "../src/x7000_fed_envelope.ts";
 import {
   admit,
+  AHEAD_MS,
   type Backend,
   CHALLENGE_QUOTA,
   countOne,
@@ -1294,6 +1295,88 @@ async function cases(): Promise<void> {
     );
   }
   {
+    // Keys nobody vouches for use up the hub's limit in all; a member and an
+    // operator still challenge, are not counted in it, and keep their own.
+    const { all, by } = { all: CHALLENGE_QUOTA.allPerDay, by: {} };
+    const be = new MemoryBackend();
+    const post = async (e: unknown) =>
+      (await handleFed(
+        new Request("https://hub.test/fed/v0/envelopes", {
+          method: "POST",
+          body: JSON.stringify(e),
+        }),
+        be,
+        s.roster,
+      ))!.status;
+    for (const e of s.log.slice(0, 18).map((x) => x.envelope)) await post(e);
+    const today = new Date().toISOString().slice(0, 10);
+    be.map.set("fed:quota:challenge", JSON.stringify({ day: today, all, by }));
+    const op = await seedKey("op");
+    const m2 = await seedKey("m2");
+    const got = [await post(await s.chal({ n: "x" }))];
+    got.push(await post(await s.chal({ n: "op" }, op)));
+    for (let n = 0; n <= CHALLENGE_QUOTA.perKeyPerDay; n++) {
+      got.push(await post(await s.chal({ n }, m2)));
+    }
+    const kept = JSON.parse(be.map.get("fed:quota:challenge")!) as DayCount;
+    // A member revoked since is a stranger again.
+    const raw = JSON.parse(be.map.get(`fed:member:${m2.pub}`)!);
+    be.map.set(
+      `fed:member:${m2.pub}`,
+      JSON.stringify({ ...raw, revoked: "0".repeat(64) }),
+    );
+    be.map.set("fed:quota:challenge", JSON.stringify({ day: today, all, by }));
+    got.push(await post(await s.chal({ n: "revoked" }, m2)));
+    const want = [
+      429,
+      201,
+      ...Array(CHALLENGE_QUOTA.perKeyPerDay).fill(201),
+      429,
+      429,
+    ];
+    check(
+      "HTTP-QUOTA-PARTY",
+      `${got}` === `${want}` && kept.all === all,
+      `${got}; ${kept.all}`,
+    );
+    // An envelope dated ahead of the hub's clock: refused for that when no rule
+    // of the log refuses it, and not counted as a challenge.
+    const at = (ms: number) =>
+      new Date(Date.now() + ms).toISOString().slice(0, 19) + "Z";
+    be.map.delete("fed:quota:challenge");
+    const far = async (ms: number, by = op) => {
+      const e = await sign(
+        by,
+        "ask",
+        { prompt: "?", to: [], seed: ms },
+        at(ms),
+      );
+      const r = await handleFed(
+        new Request("https://hub.test/fed/v0/envelopes", {
+          method: "POST",
+          body: JSON.stringify(e),
+        }),
+        be,
+        s.roster,
+      );
+      const said = await r!.json() as { problems: string[] };
+      return `${r!.status} ${(said.problems[0] ?? "").split(" ")[0]}`;
+    };
+    const dated = [
+      await far(AHEAD_MS + 60_000),
+      await far(AHEAD_MS - 60_000),
+      await far(-86_400_000 * 400),
+      await far(AHEAD_MS + 60_000, s.stranger),
+      await post(await s.chal({ n: "a" }, s.stranger, at(AHEAD_MS * 2))),
+      be.map.has("fed:quota:challenge"),
+    ];
+    check(
+      "HTTP-AHEAD",
+      `${dated}` === "403 AHEAD,201 ,201 ,403 NOT_PARTY,403,false",
+      `${dated}`,
+    );
+  }
+  {
     // A burst is limited as a sequence is: nine admitted, then eleven at once
     // (Codex on 323a24dd: all twenty were stored), on a hub in memory, also
     // where it does not take one envelope at a time, and
@@ -1339,7 +1422,7 @@ async function cases(): Promise<void> {
         get: (k) => be.get(k),
         put: (k, v) => be.put(k, v),
         list: (p, c, l) => be.list(p, c, l),
-        takeChallenge: (f, d, l) => be.takeChallenge(f, d, l),
+        takeChallenge: (...x) => be.takeChallenge(...x),
       };
       for (const e of log) await handleFed(request(e), hub, s.roster);
       bursts.push(
@@ -1419,6 +1502,25 @@ async function cases(): Promise<void> {
       ...env,
       FED_QUOTA: { idFromName: (x: string) => x, get: () => object },
     });
+    // The limit in all is used up: the worker tells its counter who is a party.
+    const full = { day: "2999-01-01", all: CHALLENGE_QUOTA.allPerDay, by: {} };
+    kept.set("day", full);
+    const m2 = await seedKey("m2");
+    kv.map.set(
+      `fed:member:${m2.pub}`,
+      JSON.stringify({ operator: "", card: "" }),
+    );
+    const bound = {
+      ...env,
+      FED_QUOTA: { idFromName: (x: string) => x, get: () => object },
+    };
+    const theirs = await worker.fetch(request(burst[0]), bound);
+    const members = await worker.fetch(request(await s.chal({}, m2)), bound);
+    check(
+      "FED-QUOTA-OBJECT-PARTY",
+      theirs.status === 429 && members.status === 403,
+      `${theirs.status} ${members.status}`,
+    );
     check(
       "FED-QUOTA-ABSENT",
       off.status === 429 && on.status === 403,

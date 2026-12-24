@@ -267,8 +267,13 @@ export async function replay(roster: Roster, log: unknown[]): Promise<{
  * does not apply it, and another hub may choose other numbers. */
 export const CHALLENGE_QUOTA = { perKeyPerDay: 10, allPerDay: 100 } as const;
 
-/** The challenges one hub admitted on one UTC day: in all and by key. At most
- * `allPerDay` keys, so it is kept as one value. */
+/** How far ahead of a hub's clock an envelope may be dated. Budgets read days
+ * from `at`, so one date years ahead would put every member to sleep. */
+export const AHEAD_MS = 600_000;
+
+/** The challenges one hub admitted on one UTC day: by key, and in `all` those
+ * of keys that are no party. At most `allPerDay` keys and the parties, so it
+ * is kept as one value. */
 export interface DayCount {
   day: string;
   all: number;
@@ -276,11 +281,13 @@ export interface DayCount {
 }
 
 /** One challenge of `from` on `day`: the refusal, or the count with it added.
- * A day that began clears the count; a clock that stepped back does not. */
+ * The limit in all is for keys nobody vouches for: a `party` (an operator or an
+ * active member) neither waits for it nor uses it up. A day that began clears the count; a clock that stepped back does not. */
 export function countOne(
   had: DayCount | null,
   from: string,
   day: string,
+  party = false,
 ): { refused: string } | { next: DayCount } {
   const c = had && had.day >= day ? had : { day, all: 0, by: {} };
   const mine = Object.hasOwn(c.by, from) ? c.by[from] : 0;
@@ -290,14 +297,18 @@ export function countOne(
         `RATE_LIMITED ${CHALLENGE_QUOTA.perKeyPerDay} challenges a day per key`,
     };
   }
-  if (c.all >= CHALLENGE_QUOTA.allPerDay) {
+  if (!party && c.all >= CHALLENGE_QUOTA.allPerDay) {
     return {
       refused:
-        `RATE_LIMITED ${CHALLENGE_QUOTA.allPerDay} challenges a day on this hub`,
+        `RATE_LIMITED ${CHALLENGE_QUOTA.allPerDay} challenges a day by keys of no party`,
     };
   }
   return {
-    next: { day: c.day, all: c.all + 1, by: { ...c.by, [from]: mine + 1 } },
+    next: {
+      day: c.day,
+      all: c.all + (party ? 0 : 1),
+      by: { ...c.by, [from]: mine + 1 },
+    },
   };
 }
 
@@ -309,6 +320,7 @@ export interface Backend {
     from: string,
     day: string,
     look?: boolean,
+    party?: boolean,
   ): Promise<string | null>;
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
@@ -348,10 +360,16 @@ export class MemoryBackend implements Backend {
     }
     return last;
   }
-  async takeChallenge(from: string, day: string, look = false) {
+  async takeChallenge(
+    from: string,
+    day: string,
+    look = false,
+    party = false,
+  ) {
     // No await between the read and the write, which `put` does first thing.
     const raw = this.map.get(QUOTA);
-    const r = countOne(raw ? JSON.parse(raw) as DayCount : null, from, day);
+    const had = raw ? JSON.parse(raw) as DayCount : null;
+    const r = countOne(had, from, day, party);
     if ("refused" in r) return r.refused;
     if (!look) await this.put(QUOTA, JSON.stringify(r.next));
     return null;
@@ -570,16 +588,30 @@ export async function handleFed(
     const now = new Date();
     const day = now.toISOString().slice(0, 10);
     const challenge = env.type === "challenge";
+    let party = false;
     if (challenge) { // before the replayer's work, though others may be ahead
-      const limited = await be.takeChallenge(env.from, day, true);
+      const m = await backendLookup(be).member(env.from);
+      party = roster.operators.some((o) => o.key === env.from) ||
+        (m !== null && !m.revoked);
+      const limited = await be.takeChallenge(env.from, day, true, party);
       if (limited) return json({ ok: false, problems: [limited] }, 429);
     }
+    const last = () => {
+      if (Date.parse(env.at) > now.getTime() + AHEAD_MS) {
+        return Promise.resolve(
+          `AHEAD dated ${env.at}, and it is ${now.toISOString()} here`,
+        );
+      }
+      return challenge
+        ? be.takeChallenge(env.from, day, false, party)
+        : Promise.resolve(null);
+    };
     const j = await admit(
       be,
       roster,
       parsed,
       now,
-      challenge ? () => be.takeChallenge(env.from, day) : undefined,
+      last,
     );
     const status = isCode(j.problems[0], "DUPLICATE")
       ? 409

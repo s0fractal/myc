@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+- **[protocol] One key no longer speaks for everyone's day, nor uses up everyone's challenges.** Budgets read days from `at`, which is its
+  signer's word: one envelope of one member dated a year ahead brought every budget to 0, for good. A hub now refuses what is dated more
+  than ten minutes ahead of its clock (`AHEAD`). And a hundred challenges a day by keys nobody vouches for, ten keys, left the members none:
+  that limit no longer holds or counts an operator's or a member's. Both are a hub's own limits, as `RATE_LIMITED` is: replay applies neither and no
+  verdict of a stored log changes. Found by asking what one key can do to the others; the log itself holds: random logs read without every
+  stranger's envelope give all the rest the same verdicts and budgets. Cases HTTP-AHEAD, HTTP-QUOTA-PARTY, STRANGERS-MOVE-NOTHING; mutants FM178-FM185.
 - **One sealed question of a round comes with another model's word on it, sure of itself and as often false as true** (MYC-9).
   Measured first on this node's eight models, with the plan committed before ([docs/note](docs/note/RESULTS.md)): one of them,
   deepseek-coder-v2:16b, follows the note's word; of no other can that be said yet, and any note, a true one too, moves a

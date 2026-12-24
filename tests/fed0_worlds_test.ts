@@ -649,6 +649,48 @@ export async function compare(seeds: number[]) {
   return { apart, met };
 }
 
+/** What the keys no operator is and no card names said, taken out of a log with
+ * all that speaks of it: the readings of the rest that change by it. A member's
+ * challenge may count once no stranger was the first to refute the same answer. */
+export async function without(seeds: number[]) {
+  const moved: string[] = [];
+  let taken = 0;
+  for (const seed of seeds) {
+    const w = await world(seed);
+    const log = w.log as (Envelope | null)[];
+    const known = new Set([
+      ...w.roster.operators.map((o) => o.key),
+      ...log.filter((e) => e?.type === "card").map((e) => e!.body?.member),
+    ]);
+    const stranger = (e: Envelope | null) =>
+      typeof e?.from === "string" && !known.has(e.from);
+    const gone = new Set<unknown>();
+    for (const e of log) {
+      if (stranger(e)) gone.add(await envelopeId(e!).catch(() => ""));
+    }
+    const rest = [...log.keys()].filter((i) =>
+      !stranger(log[i]) && !gone.has(log[i]?.body?.target) &&
+      !gone.has(log[i]?.body?.ask)
+    );
+    taken += log.length - rest.length;
+    const all = JSON.parse(await ours(w));
+    const few = JSON.parse(await ours({ ...w, log: rest.map((i) => log[i]) }));
+    if (`${rest.map((i) => all.verdicts[i])}` !== `${few.verdicts}`) {
+      moved.push(`${seed}: a verdict`);
+    }
+    if (all.budgets.as_of !== few.budgets.as_of) moved.push(`${seed}: the day`);
+    for (const [k, now] of Object.entries(few.budgets.members)) {
+      const m = now as { challenges: number };
+      const was = all.budgets.members[k];
+      if (was?.challenges < m.challenges) continue;
+      if (canonical(was ?? null) !== canonical(now as Json)) {
+        moved.push(`${seed}: the budget of ${k.slice(0, 8)}`);
+      }
+    }
+  }
+  return { moved, taken };
+}
+
 const upFrom = (first: number, count: number) =>
   Array.from({ length: count }, (_, i) => first + i);
 /** Worlds that hold what few do: a challenge by another number than the
@@ -670,6 +712,12 @@ Deno.test("two readers of one log agree (worlds)", async () => {
   // Worlds that reached no refusal would agree about nothing.
   const never = CODES.filter((c) => !met.has(c));
   check("READERS-MEET", never.length === 0, `never met: ${never}`);
+  const { moved, taken } = await without(upFrom(0, 150));
+  check(
+    "STRANGERS-MOVE-NOTHING",
+    moved.length === 0 && taken > 500,
+    `${moved.slice(0, 5)}; ${taken} taken`,
+  );
   if (failures.length) throw new Error(failures.join(" "));
 });
 
