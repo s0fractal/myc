@@ -1,7 +1,7 @@
 # What merge-on-acceptance.yml installs: the gate (warrant/gate.py of warrant-graph, an exact version and the hash
-# of its wheel as published on PyPI, the version .github/warrant-requirements.txt pins for the records) and its one
-# dependency, signature verification, with the hashes of its wheels for the runner (ubuntu-latest x86_64, CPython
-# 3.11), as s0fractal/minds installs. Nothing of myc is imported by the gate: it reads this repository as Git data only.
+# of its wheel as published on PyPI) and its one dependency, signature verification, with the hashes of its wheels
+# for the runner (ubuntu-latest x86_64, CPython 3.11). The gate reads this repository as Git data only. This file is
+# a constitutional path (.warrant/merge.json): two model families change it, or one after the window; not the owner.
 warrant-graph==3.0.0a14 \
     --hash=sha256:6e2106f41fd05dd2eebe965f8a0344a2e4f76b9fcadf607603701dbb4946a695
 cryptography==50.0.2 \

@@ -58,6 +58,12 @@
     "s": "line\nbreak   \"q\""
    },
    "canonical": "{\"n\":0,\"s\":\"line\\nbreak   \\\"q\\\"\"}"
+  },
+  {
+   "value": {
+    "s": "\u0001\b/\ud800"
+   },
+   "canonical": "{\"s\":\"\\u0001\\b/\\ud800\"}"
   }
  ],
  "log": [
@@ -1587,6 +1593,42 @@
    "canonical": "{\"at\":\"2026-12-21T00:00:00Z\",\"body\":{\"check\":{\"op\":\"test\",\"text\":\"f(10) == 55\"},\"claimed\":54,\"expect\":45,\"quote\":\"def f(n: int) -> int:\\n    total = 0\\n    for i in range(n):\\n        total += i\\n    return total\",\"target\":\"6ced9bb3369c132227e97c4f9ae9c65d51fca8318486e76efd00960cf6d86c9e\"},\"from\":\"49172998c941ec8840d7412df543814a725e225aca8ea719aefd5a255c5ea404\",\"sig\":\"b47cd6cfd7de96a71d8215665e27696bb2850657b291703e13c1e331df92cc95cf0b51db544031308233ffe30ce5cb8cbd2d7228141cf22f85b0d4362aa86506\",\"type\":\"challenge\",\"v\":\"myc.fed/0\"}",
    "id": "7dfc368049a99cec36affecf0275d18a8c5f672ab54ca0f7710075f14183b673",
    "verdict": "CLAIM_NOT_QUOTED"
+  },
+  {
+   "note": "a key of small order, under which anyone can sign",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "ask",
+    "from": "0100000000000000000000000000000000000000000000000000000000000000",
+    "at": "2026-12-11T00:00:00Z",
+    "body": {
+     "prompt": "2+2?",
+     "to": [],
+     "seed": 7
+    },
+    "sig": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "canonical": "{\"at\":\"2026-12-11T00:00:00Z\",\"body\":{\"prompt\":\"2+2?\",\"seed\":7,\"to\":[]},\"from\":\"0100000000000000000000000000000000000000000000000000000000000000\",\"sig\":\"01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+   "id": "fede77bbdd66279c3ccd6f923b8fbda669df8be89b8cc966f68eedd90c2b205c",
+   "verdict": "BAD_SIGNATURE"
+  },
+  {
+   "note": "30 February",
+   "envelope": {
+    "v": "myc.fed/0",
+    "type": "ask",
+    "from": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "at": "2026-02-30T00:00:00Z",
+    "body": {
+     "prompt": "2+2?",
+     "to": [],
+     "seed": 7
+    },
+    "sig": "44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601"
+   },
+   "canonical": "{\"at\":\"2026-02-30T00:00:00Z\",\"body\":{\"prompt\":\"2+2?\",\"seed\":7,\"to\":[]},\"from\":\"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7\",\"sig\":\"44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601\",\"type\":\"ask\",\"v\":\"myc.fed/0\"}",
+   "id": "dca12e8fb3d5f196eb494e496230cd4a3cc1dc9be6350e2500ba596f629e189a",
+   "verdict": "SHAPE"
   }
  ],
  "budget": {
