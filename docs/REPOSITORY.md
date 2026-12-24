@@ -53,7 +53,7 @@ build/claims.json --actor A --key SEED`. A witness is `fed0_test:CASE`. An uncha
 The claims are filed `backed` and wait for a `claim/verifier`. `.warrant/claims.json` declares how their witnesses run
 (`runner`): `deno test` on one file, in a directory that holds only the files the list names. A file a case reads that
 the list forgets fails there, so whoever adds one adds it to the list; whoever changes a listed file makes the
-acceptances that name it `STALE`. On 2026-12-22 a trial key in a scratch clone replayed all 66 with warrant-graph
+acceptances that name it `STALE`. On 2026-12-24 a trial key in a scratch clone replayed all 74 with warrant-graph
 3.0.0a14 and all held. No key here holds the role yet (obligation 4611e4ad), so none is accepted: they are not
 ELIGIBLE, and nothing may be passed on as verified because of them.
 
