@@ -29,6 +29,7 @@
   "constitutional": {
     "paths": [
       ".warrant/gate-requirements.txt",
+      ".warrant/requirements.txt",
       ".warrant/v3.json",
       "AGENTS.md"
     ],

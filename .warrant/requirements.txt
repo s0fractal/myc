@@ -1,8 +1,8 @@
 # warrant-graph for the records in .warrant/ (claims, roadmap): exact versions and hashes, installed with
 # `pip install --no-deps --require-hashes -r` (CI, Python 3.12 on Linux x86_64), as s0fractal/interdict-mesh does.
-warrant-graph==3.0.0a10 \
-    --hash=sha256:4d48c6bdebb43e40e5f832755a1f6ab89826215642aa9ce34c1366beec35820c \
-    --hash=sha256:1ecde153562adf67fde27e6f2598f6348fa54b76a0f56bc2e7617dedb6c58214
+warrant-graph==3.0.0a14 \
+    --hash=sha256:6e2106f41fd05dd2eebe965f8a0344a2e4f76b9fcadf607603701dbb4946a695 \
+    --hash=sha256:f371a769c1f5e7baf84341f9c65949cd5ac95e70d286298288fe266afb0d488f
 cryptography==50.0.2 \
     --hash=sha256:630ebfea3bf689d075f82316324ff7433dc447fe6bc1bfc76524b74b4a9567d2 \
     --hash=sha256:79def8d059362e7831389ed3be0ecdf58a89386e1271e35dd9f5af84e81bffd0 \
