@@ -59,8 +59,37 @@ export interface KeyPair {
 
 const HEX = /^(?:[0-9a-f]{2})+$/;
 // JS `$` without the m flag matches only at end of input.
-// RFC 3339 UTC, second precision, Z only: one spelling per instant.
-const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+/** Whether `at` is a second UTC has, in its one spelling (RFC 3339, `Z`, no
+ * fraction): what the clock would write for the moment it reads. The form
+ * alone lets through month 13, which has no day to count budgets by, and 30
+ * February and hour 24, which one engine reads as the day after and another
+ * refuses. A year beyond four digits is written with a sign, below "0001". */
+export function isMoment(at: unknown): at is string {
+  if (typeof at !== "string" || at < "0001") return false;
+  const t = Date.parse(at);
+  return !Number.isNaN(t) && nowAt(new Date(t)) === at;
+}
+
+const FIELD = (1n << 255n) - 19n;
+/** The y of each point whose order divides 8. */
+const SMALL_ORDER = new Set([
+  0n,
+  1n,
+  FIELD - 1n,
+  0x7a03ac9277fdc74ec6cc392cfa53202a0f67100d760b3cba4fd84d3d706a17c7n,
+  0x05fc536d880238b13933c6d305acdfd5f098eff289f4c345b027b2c28f95e826n,
+]);
+
+/** Whether a public key can hold a signature to one signer: under a point of
+ * small order anybody can make one that some libraries accept and others do
+ * not, and a second spelling of a point is a second name for one key. */
+export function isStrongKey(pub: Uint8Array): boolean {
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = y << 8n | BigInt(pub[i]);
+  y &= (1n << 255n) - 1n;
+  return y < FIELD && !SMALL_ORDER.has(y);
+}
 
 function isHex64(s: unknown): s is string {
   return typeof s === "string" && s.length === 64 && /^[0-9a-f]+$/.test(s);
@@ -222,8 +251,8 @@ function shapeDetails(e: unknown): string[] {
   if (typeof o.sig !== "string" || !/^[0-9a-f]{128}$/.test(o.sig)) {
     p.push("sig must be 128 lowercase hex");
   }
-  if (typeof o.at !== "string" || !AT.test(o.at)) {
-    p.push("at must be YYYY-MM-DDTHH:MM:SSZ");
+  if (!isMoment(o.at)) {
+    p.push("at must be YYYY-MM-DDTHH:MM:SSZ, a second UTC has");
   }
   const b = o.body;
   if (typeof b !== "object" || b === null || Array.isArray(b)) {
@@ -304,7 +333,7 @@ export async function verifyEnvelope(e: unknown): Promise<Verified> {
   const problems = shapeProblems(e);
   if (problems.length) return { ok: false, problems };
   const env = e as Envelope;
-  if (canonical(env).length > MAX_ENVELOPE_BYTES) {
+  if (enc.encode(canonical(env)).length > MAX_ENVELOPE_BYTES) {
     return { ok: false, problems: ["TOO_LARGE envelope over 65536 bytes"] };
   }
   let good = false;
@@ -316,7 +345,7 @@ export async function verifyEnvelope(e: unknown): Promise<Verified> {
       false,
       ["verify"],
     );
-    good = await crypto.subtle.verify(
+    good = isStrongKey(fromHex(env.from)) && await crypto.subtle.verify(
       "Ed25519",
       pub,
       fromHex(env.sig) as BufferSource,

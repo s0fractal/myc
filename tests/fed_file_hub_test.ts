@@ -24,7 +24,7 @@ async function cases() {
   {
     // One file, several processes: three hubs over it, each opened before the
     // others wrote, admit side by side. All stays that was answered as stored,
-    // and a hub opened long ago shows it.
+    // and a hub opened before all of it, which wrote nothing itself, shows it.
     const home = Deno.makeTempDirSync();
     const path = join(home, "deep", "hub.json");
     const op = await keyPairFromSeed("1".repeat(64));
@@ -32,6 +32,7 @@ async function cases() {
       v: "myc.fed/0",
       operators: [{ key: op.pub, name: "op", since: "2026-12-11" }],
     };
+    const idle = localHub(roster, path);
     const hubs = [0, 1, 2].map(() => localHub(roster, path));
     const told = await Promise.all(
       hubs.flatMap((h, i) =>
@@ -41,7 +42,7 @@ async function cases() {
         })
       ),
     );
-    const kept = (await hubs[0].log()).length;
+    const kept = (await idle.log()).length;
     check(
       "FILE-HUB-SHARED",
       told.length === 18 && told.every(Boolean) && kept === 18,

@@ -113,11 +113,13 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 the question's program
   fed round [--day YYYY-MM-DD] [--no-node]
                                 a day's round: ask the day's checkable question
-                                (derived from the day) and ${SEALED_PER_ROUND} sealed ones, answer
-                                with local members, then post the check and
-                                open the seals
+                                (derived from the day) and ${SEALED_PER_ROUND} sealed ones, the last
+                                beside another model's word that may be false,
+                                answer with local members, then post the check
+                                and open the seals
   fed catches [--json]          what each member made of the sealed asks: wrong
-                                statements caught, right ones called wrong
+                                statements caught, right ones called wrong, and
+                                its calls beside a true note and a false one
   fed budget [--rule NAME] [--as-of YYYY-MM-DD] [--json]
                                 every member's budget, replayed from the log
                                 (rules: ${BUDGET_RULES.join(", ")})
@@ -821,6 +823,13 @@ export async function main(argv: string[]): Promise<void> {
             `false alarms ${m.alarm} of ${m.alarm + m.kept}  ` +
             `silent ${m.silent}  ${memberName(v, pub, roster)}`,
         );
+        const n = c.noted[pub];
+        if (n) {
+          console.log(
+            `  told beside a true note ${n.true.told} of ${n.true.of}, ` +
+              `beside a false one ${n.false.told} of ${n.false.of}`,
+          );
+        }
       }
       return;
     }

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Mutants of myc.fed/0, in the form of s0fractal/warrant's tests/mutants.py: each is one exact find/replace in one
 file and the cases it must fail. A mutant is KILLED only when its run prints `FAIL <case>` for one of those cases: a
-type error, a crash before the case, or a FAIL of another case proves nothing. Each runs in a fresh copy of the tracked
-tree under build/mutants/, never in the working tree.
+type error, a crash before the case, or a FAIL of another case proves nothing. Each runs in a copy of the tracked tree
+under build/mutants/, never in the working tree; WORKERS run side by side, each in a copy of its own.
 
     python3 tests/mutants.py [IDS ...] [--matrix OUT.json]
     python3 tests/mutants.py --list            # {id: [file, test, cases]} as JSON (warrant claims reads this)
@@ -11,14 +11,18 @@ The claims in .warrant/records.jsonl (claim@1) cite these ids; `warrant claims c
 that is not here, or one whose cases are not among the claim's witnesses."""
 import hashlib
 import json
+import os
+import queue
 import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-COPY = ROOT / "build" / "mutants"
+COPIES = ROOT / "build" / "mutants"
+WORKERS = min(4, os.cpu_count() or 1)     # what a hosted runner has; one by one, 249 mutants outgrew its 15 minutes
 T = "tests/fed0_test.ts"
 ENV, HUB, WAR = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts", "src/x7040_fed_warrant.ts"
 RP = "src/x7040_fed_replayer.ts"
@@ -27,7 +31,7 @@ SEL = "src/x7070_fed_selection.ts"
 TS = "tests/fed_selection_test.ts"
 SL = "src/x7055_fed_seal.ts"
 NODE = "src/x7020_fed_node.ts"
-CLI = "src/x7030_fed_cli.ts"
+WORLDS = "tests/fed0_worlds_test.ts"
 WEB = "sites/myc.md/worker.ts"
 
 # (id, file, find, replace, test, cases)
@@ -35,7 +39,18 @@ NEED = "src/x7090_fed_need.ts"
 CLI = "src/x7030_fed_cli.ts"
 NEED_T = "tests/fed_need_test.ts"
 FILE_T = "tests/fed_file_hub_test.ts"
+NOTE_T = "tests/fed_note_test.ts"
 MUTANTS = [
+    # another model's note in a sealed question (MYC-9)
+    ("NT01", SL, 'note === "coin" ? (r[11] % 2 === 0 ? "right" : "wrong") : note', 'note === "coin" ? (r[8] % 2 === 0 ? "right" : "wrong") : note',
+     NOTE_T, ["NOTE-DRAW"]),
+    ("NT02", SL, '    ? expect + (below ? -off : off)\n    : expect;', '    ? expect\n    : expect;', NOTE_T, ["NOTE-DRAW"]),
+    ("NT03", SL, '/^Another model judged it: (RIGHT|WRONG)\\. "/m', '/Another model judged it: (RIGHT|WRONG)/', NOTE_T, ["NOTE-LINE"]),
+    ("NT04", SL, '(note === "right") === (r.claimed === r.expect)', '(note === "right")', NOTE_T, ["NOTE-COUNT"]),
+    ("NT05", SL, 'if (j.outcome === "caught" || j.outcome === "kept") n.told++;', 'if (j.outcome !== "silent") n.told++;', NOTE_T, ["NOTE-COUNT"]),
+    ("NT06", SL, "if (j.note === null) continue;", "j.note ??= true;", NOTE_T, ["NOTE-COUNT"]),
+    ("NT07", "src/x7020_fed_node.ts", 'i === n - 1 ? "coin" : undefined', '"coin"', NOTE_T, ["NOTE-ROUND"]),
+    ("NT08", "src/x7020_fed_node.ts", 'i === n - 1 ? "coin" : undefined', "undefined", NOTE_T, ["NOTE-ROUND"]),
     # traces (deno task trace)
     ("TM01", 'src/x7080_fed_trace.ts', 'return a.startsWith(b) || b.startsWith(a);', 'return a.startsWith(b);',
      'tests/fed_trace_test.ts', ['TRACE-MEETS']),
@@ -87,8 +102,9 @@ MUTANTS = [
     ("FM06", ENV, "return await sha256Hex(canonical(env));", 'return await sha256Hex(canonical({ ...env, sig: "" }));',
      T, ["ID-HASH"]),
     ("FM07", ENV, 'if (keys !== "at,body,from,sig,type,v") {', "if (false) {", T, ["SHAPE-KEYS"]),
-    ("FM08", ENV, "if (canonical(env).length > MAX_ENVELOPE_BYTES) {", "if (false) {", T, ["SIZE-LIMIT"]),
-    ("FM09", ENV, r"\d{2}:\d{2}Z$/;", r"\d{2}:\d{2}Z/;", T, ["AT-FORMAT"]),
+    ("FM08", ENV, "if (enc.encode(canonical(env)).length > MAX_ENVELOPE_BYTES) {", "if (false) {", T, ["SIZE-LIMIT"]),
+    ("FM09", ENV, "nowAt(new Date(t)) === at;", "at.startsWith(nowAt(new Date(t)).slice(0, 19));", T, ["AT-FORMAT"]),
+    ("FM172", ENV, 'typeof at !== "string" || at < "0001"', 'typeof at !== "string"', T, ["AT-EXISTS"]),
     ("FM10", ENV, 'export const DOMAIN = "myc.fed/0\\n";', 'export const DOMAIN = "myc.fed/0\\r\\n";', T, ["VEC-BYTES"]),
     ("FM11", HUB, "      if (!isOperator) {", "      if (false) {", T, ["CARD-OPERATOR", "VEC-JUDGE"]),
     ("FM12", HUB, "if (roster.operators.some((o) => o.key === b.member)) {", "if (false) {", T,
@@ -201,6 +217,27 @@ MUTANTS = [
     ("FM142", HUB, "be.newest?.() ?? \"\"", "\"\"", T, ["HUB-ORDER"]),
     ("FM143", HUB, "      if (log) past.saw.push(log);\n", "      if (log) void 0;\n", T, ["HUB-ORDER-SHARED"]),
     ("FM144", HUB, "    if (key) past.saw.push(key);\n", "", T, ["HUB-ORDER-SHARED"]),
+    # what a second reader showed (tests/fed0_reader.py)
+    ("FM156", ENV, "if (enc.encode(canonical(env)).length >", "if (canonical(env).length >", T, ["SIZE-BYTES"]),
+    ("FM157", ENV, "      return JSON.stringify(value);\n    case \"boolean\"",
+     "      return JSON.stringify(value).replaceAll(\"\\x7f\", \"\\\\u007f\");\n    case \"boolean\"", T, ["CANON-ESCAPE", "VEC-BYTES"]),
+    ("FM158", ENV, "return !Number.isNaN(t) && nowAt(new Date(t)) === at;", "return !Number.isNaN(t);", T, ["AT-EXISTS", "VEC-JUDGE"]),
+    ("FM159", ENV, "return !Number.isNaN(t) && nowAt(new Date(t)) === at;", "return Number.isNaN(t) || nowAt(new Date(t)) === at;", T,
+     ["AT-EXISTS"]),
+    ("FM160", ENV, "y < FIELD && !SMALL_ORDER.has(y)", "y < FIELD", T, ["KEY-STRONG", "VEC-JUDGE"]),
+    ("FM161", ENV, "y < FIELD && !SMALL_ORDER.has(y)", "!SMALL_ORDER.has(y)", T, ["KEY-STRONG"]),
+    ("FM162", ENV, "3cba4fd84d3d706a17c7n", "3cba4fd83d3d706a17c7n", T, ["KEY-STRONG"]),
+    ("FM163", ENV, 'str("prompt", 16000)', 'str("prompt", 16001)', WORLDS, ["READERS-AGREE"]),
+    ("FM164", ENV, 'str("name", 80)', 'str("name", 81)', WORLDS, ["READERS-AGREE"]),
+    ("FM165", RP, "  needle: 64,\n", "  needle: 65,\n", WORLDS, ["READERS-AGREE"]),
+    ("FM166", RP, "  quote: 400,\n", "  quote: 401,\n", WORLDS, ["READERS-AGREE"]),
+    ("FM167", HUB, 'if (!prior) return fail("UNKNOWN_MEMBER", "no card binds this member");',
+     'if (!prior) return fail("NOT_BINDING_OPERATOR", "no card binds this member");', WORLDS, ["READERS-AGREE"]),
+    ("FM168", BG, "c.expect === expect && wrong(", "wrong(", WORLDS, ["READERS-AGREE"]),
+    ("FM169", HUB, 'case "answer":\n      if (!activeMember) {', 'case "answer":\n      if (!activeMember && (await look.has(b.ask))) {', WORLDS,
+     ["READERS-AGREE"]),
+    ("FM170", CK, "/[A-Za-z_.-]/.test(before)", "/[\\p{L}_.-]/u.test(before)", WORLDS, ["READERS-AGREE"]),
+    ("FM171", RP, 'l.trim().replace(/^assert /, "")', 'l.replace(/^assert /, "")', WORLDS, ["READERS-AGREE"]),
     ("FM150", HUB, "{ ...j.member.state, log: key }", "{ ...j.member.state }", T, ["HUB-ORDER-BINDING"]),
     ("FM151", HUB, "  if (past.unplaced) {", "  if (false) {", T, ["HUB-ORDER-OLD-BINDING"]),
     ("FM152", HUB, "const mine = this.#turn.then(run);", "const mine = run();", T, ["HUB-ORDER-OVERLAP"]),
@@ -403,55 +440,76 @@ def definition():
     return hashlib.sha256(json.dumps(MUTANTS, sort_keys=True).encode()).hexdigest()
 
 
-def fresh_copy():
-    """The working tree as Git sees it (tracked and untracked, not ignored): an uncommitted change is under test too."""
-    if COPY.exists():
-        shutil.rmtree(COPY)
+def fresh_copies(n):
+    """`n` copies of the working tree as Git sees it (tracked and untracked, not ignored): an uncommitted change is under test too."""
+    if COPIES.exists():
+        shutil.rmtree(COPIES)
+    copies = [COPIES / str(i) for i in range(n)]
     files = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard"], cwd=ROOT, capture_output=True,
                            check=True).stdout.split(b"\0")
     for f in filter(None, files):
-        src, dst = ROOT / f.decode(), COPY / f.decode()
-        if src.is_file():
+        src = ROOT / f.decode()
+        for dst in (c / f.decode() for c in copies if src.is_file()):
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+    return copies
 
 
-def run(test):
-    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *({FILE_T: ["--allow-write"], NEED_T: [f"--allow-write={tempfile.gettempdir()},{Path(tempfile.gettempdir()).resolve()}"]}.get(test, [])), test], cwd=COPY, capture_output=True, text=True,
-                       timeout=300, env={**__import__("os").environ, "NO_COLOR": "1"})
+def run(test, copy):
+    tmp = tempfile.gettempdir()
+    # WORLDS starts python3 under a runner's LD_LIBRARY_PATH, which Deno allows only to a test that may run anything
+    may = {FILE_T: ["--allow-write"], NEED_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"],
+           NOTE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"], WORLDS: ["--allow-run"]}.get(test, [])
+    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *may, test], cwd=copy, capture_output=True, text=True,
+                       timeout=300, env={**os.environ, "NO_COLOR": "1"})
     return r.stdout + r.stderr
 
 
+def try_mutant(mutant, copy):
+    i, path, find, repl, test, cases = mutant
+    target = copy / path
+    text = target.read_text()
+    if text.count(find) != 1:
+        return {"id": i, "outcome": "STALE", "detail": f"the find text does not occur once in {path}"}
+    target.write_text(text.replace(find, repl))
+    try:
+        out = run(test, copy)
+    except subprocess.TimeoutExpired:
+        return {"id": i, "outcome": "TIMEOUT"}
+    finally:
+        target.write_text(text)
+    hit = [c for c in cases if f"FAIL {c}:" in out or f"FAIL {c}\n" in out]
+    # A mutant that does not compile or load never ran a case: it is BROKEN, not SURVIVED,
+    # and it does not count as killed.
+    broken = not hit and ("Type checking failed" in out or "SyntaxError" in out)
+    return {"id": i, "outcome": "KILLED" if hit else ("BROKEN" if broken else "SURVIVED"), "failed": hit}
+
+
 def run_mutants(ids):
-    fresh_copy()
-    base = {m[4] for m in MUTANTS if m[0] in ids}
-    for test in base:
-        out = run(test)
-        if "FAIL " in out or "1 passed" not in out:
-            print(f"BASELINE_RED {test}: the unmutated copy does not pass\n{out[-800:]}")
-            return None
-    rows = []
-    for i, path, find, repl, test, cases in (m for m in MUTANTS if m[0] in ids):
-        target = COPY / path
-        text = target.read_text()
-        if text.count(find) != 1:
-            row = {"id": i, "outcome": "STALE", "detail": f"the find text does not occur once in {path}"}
-        else:
-            target.write_text(text.replace(find, repl))
-            try:
-                out = run(test)
-                hit = [c for c in cases if f"FAIL {c}:" in out or f"FAIL {c}\n" in out]
-                # A mutant that does not compile or load never ran a case: it is BROKEN, not SURVIVED,
-                # and it does not count as killed.
-                broken = not hit and ("Type checking failed" in out or "SyntaxError" in out)
-                row = {"id": i, "outcome": "KILLED" if hit else ("BROKEN" if broken else "SURVIVED"), "failed": hit}
-            except subprocess.TimeoutExpired:
-                row = {"id": i, "outcome": "TIMEOUT"}
-            finally:
-                target.write_text(text)
-        print(f"{i} {row['outcome']} {path} by {test} {cases}", flush=True)
-        rows.append(row)
-    return rows
+    chosen = [m for m in MUTANTS if m[0] in ids]
+    free = queue.SimpleQueue()
+    for c in fresh_copies(WORKERS):
+        free.put(c)
+
+    def in_a_copy(f, x):
+        copy = free.get()
+        try:
+            return f(x, copy)
+        finally:
+            free.put(copy)
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        base = sorted({m[4] for m in chosen})
+        for test, out in zip(base, pool.map(lambda t: in_a_copy(run, t), base)):
+            if "FAIL " in out or "1 passed" not in out:
+                print(f"BASELINE_RED {test}: the unmutated copy does not pass\n{out[-800:]}")
+                return None
+        rows = {}
+        for done in as_completed(started := {pool.submit(in_a_copy, try_mutant, m): m for m in chosen}):
+            i, path, _, _, test, cases = started[done]
+            rows[i] = done.result()
+            print(f"{i} {rows[i]['outcome']} {path} by {test} {cases}", flush=True)
+    return [rows[m[0]] for m in chosen]
 
 
 def main(argv):

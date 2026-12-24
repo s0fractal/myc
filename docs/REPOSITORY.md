@@ -21,6 +21,8 @@ recorded and closed. The records are Warrant 3, in `.warrant/`, assessed under `
 | `sites/myc.md/skill.md` | served at myc.md/skill.md: how any agent signs and sends a challenge |
 | `sites/myc.md/worker.ts` | the Cloudflare worker on myc.md: the hub at `/fed/v0` and the earlier membrane's pages |
 | `tests/fed0_test.ts` | conformance: one case per rule, each printing `ok   ID` or `FAIL ID` |
+| `tests/fed0_reader.py` | a second reader, Python's standard library alone: `python3 tests/fed0_reader.py https://myc.md` reads the live log |
+| `tests/fed0_worlds_test.ts` | random logs read by both readers; a difference is a defect of one or of the spec |
 | `tests/vectors/fed0.json` | language-neutral vectors: fixed keys, envelopes, canonical bytes, ids, verdicts (§7) |
 | `tests/mutants.py` | every mutant: one exact find/replace in one file and the cases it must fail |
 | `.warrant/records.jsonl` | the records: schemas (carried with their acceptances), claims, goals, obligations, reviews |
@@ -39,7 +41,7 @@ warrant status           # the store: canonical, nothing rejected, schemas at qu
 ```
 
 CI (`.github/workflows/check.yml`) runs all four, with warrant-graph pinned by version and hashes
-(`.github/warrant-requirements.txt`).
+(`.warrant/requirements.txt`).
 
 ## The specification's claims
 
@@ -48,9 +50,12 @@ and the mutants in `tests/mutants.py`, then file the claim's new version: write 
 mutants}]` to `build/claims.json` (inside the checkout, ignored by git) and run `warrant claims file --from
 build/claims.json --actor A --key SEED`. A witness is `fed0_test:CASE`. An unchanged claim files nothing.
 
-The claims are filed `backed` and wait for a `claim/verifier`: warrant's claims replay runs Python witnesses only,
-so none is accepted yet (obligation 4611e4ad). They are not ELIGIBLE, and nothing may be passed on as verified
-because of them.
+The claims are filed `backed` and wait for a `claim/verifier`. `.warrant/claims.json` declares how their witnesses run
+(`runner`): `deno test` on one file, in a directory that holds only the files the list names. A file a case reads that
+the list forgets fails there, so whoever adds one adds it to the list; whoever changes a listed file makes the
+acceptances that name it `STALE`. On 2026-12-24 a trial key in a scratch clone replayed all 74 with warrant-graph
+3.0.0a14 and all held. No key here holds the role yet (obligation 4611e4ad), so none is accepted: they are not
+ELIGIBLE, and nothing may be passed on as verified because of them.
 
 ## Traces: who is doing what right now
 
@@ -90,7 +95,7 @@ them. `warrant roadmap oblige --goal G1 --statement S` files an obligation, `clo
    author. A new push needs a new head version. The gate (`.github/workflows/merge-on-acceptance.yml`, policy
    `.warrant/merge.json`) then merges it; nobody runs `gh pr merge`. When no reviewer answers for 24 hours after the
    check turned green, the gate merges it without an acceptance (`solo`), and a later finding is answered by a later
-   change.
+   change. A finding by a `pr/acceptor` stops a merge; the owner's word is a hypothesis to test first, no veto.
 4. After the merge, `warrant review merged --pr N`, and close the obligation the change served with what it
    established and what it left (`records: A closes ID (...), with residuals`).
 5. Main reaches myc.md by itself: once `check` is green on main's tip, its last job wakes `.github/workflows/deploy.yml`,

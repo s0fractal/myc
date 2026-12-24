@@ -35,7 +35,7 @@ jobs:
       - name: Warrant 3 (warrant-graph, pinned with hashes)
         run: |
           python3 -m venv "$RUNNER_TEMP/warrant"
-          "$RUNNER_TEMP/warrant/bin/pip" install --quiet --no-deps --require-hashes -r .github/warrant-requirements.txt
+          "$RUNNER_TEMP/warrant/bin/pip" install --quiet --no-deps --require-hashes -r .warrant/requirements.txt
           echo "$RUNNER_TEMP/warrant/bin" >> "$GITHUB_PATH"
 
       - name: Run full MYC verification (gate, conformance, every mutant)
