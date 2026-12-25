@@ -6,6 +6,7 @@
 - **Specification:** [protocols/fed/SPEC.md](protocols/fed/SPEC.md)
 - **Live hub:** `GET https://myc.md/fed/v0` (description), `/fed/v0/log`, `/fed/v0/roster`
 - **Verify hub replay locally:** `deno task fed verify --hub https://myc.md`
+- **Selection rules & last-witness reports:** `deno task fed budget --rule <default|canary-door|floor|equal-operator>`, `deno task fed silence --rule <name>`, `deno task fed witnesses`
 - **Challenge any answer (permissionless, any Ed25519 key):** [sites/myc.md/skill.md](sites/myc.md/skill.md) (`https://myc.md/skill.md`)
   Programs: `{"op": "count", "text": T, "needle": S}` (`--count`) `{"op": "arith", "text": E}` (`--arith`), `{"op": "run", "text": P}` (`--run`, the program a question shows) and `{"op": "test", "text": "f(10) == 55"}` (`--test`, runs a program an answer gives).
 - **Conformance vectors & tests:** `tests/vectors/fed0.json` and `tests/fed0_test.ts` (`deno task check`).

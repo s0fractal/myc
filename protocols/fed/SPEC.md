@@ -202,6 +202,22 @@ A revoked member MUST have no budget.
 A member whose budget is 0 is dormant, and a node MUST NOT ask a dormant member to answer or to take a stance.
 An implementation MUST reproduce the budgets of `tests/vectors/fed0.json` (`budget` and `budget_sealed`, each as of its day) byte for byte from that log.
 
+#### 5.2.1 Selection rules and witnesses
+
+Selection rules and witness reports are read-only projections over the admitted log (`src/x7070_fed_selection.ts`). Any reader can compare whom different rules leave dormant, and spot checkable classes down to their last witness, without rewriting the log.
+
+A selection rule projection MUST replay deterministically from the admitted log alone without rewriting the log, and the `default` rule MUST match the §5.2 budget byte for byte.
+
+Under the `floor` rule, daily decay MUST NOT lower a member's budget below 10, while a false call on a revealed sealed ask MUST still deduct 10 down to 0.
+
+Under the `equal-operator` rule, each event's budget step for a member MUST be `max(1, floor(10 / n))` where `n` is the number of active members bound by that member's operator, with symmetric gain and loss on revealed sealed asks.
+
+Under the `canary-door` projection, a dormant member MUST NOT have sealed asks counted as silenced and MUST become active again on replay at the envelope where its budget crosses above 0, while a node driven by any named rule MUST still skip members whose budget under that rule is 0 (§5.2).
+
+The `silence` projection MUST list every member left dormant at `as_of` and every ask admitted while that member was dormant under the named rule, and an unknown rule name MUST be refused.
+
+The `witnesses` projection MUST report, for each of the six checkable classes (`count`, `arith`, `run`, `test`, `sealed_right`, `sealed_wrong`) over the last 30 days ending at `as_of`, the non-revoked members and distinct operators that told it apart, mark classes with one witness as `last_witness` and zero as `lost`, and ignore a non-member challenge's timestamp when choosing `as_of`.
+
 ### 5.3 Sealed asks
 
 A sealed ask puts a statement to the members and asks whether it is right or wrong.
@@ -359,6 +375,9 @@ deno task fed node --once --stances     # answer, then judge others
 deno task fed show <ask-id-prefix>
 deno task fed check <ask-id> --count r --in strawberry  # settle your own ask
 deno task fed budget                    # budgets replayed from the log
+deno task fed budget --rule canary-door # counterfactual rule (default|canary-door|floor|equal-operator)
+deno task fed silence --rule floor      # dormant members and asks admitted while dormant
+deno task fed witnesses                 # witnesses per checkable class (last 30 days)
 deno task fed round                     # the day's checkable round: ask, answer, check, open the seals
                                         # (letter counts; from 2026-12-17 one day in two is a * b + c)
 deno task fed need protocols/fed/needs/01-budget.json   # ask what an open record's words mean, as a program
