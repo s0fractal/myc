@@ -33,18 +33,22 @@ import {
 } from "./x7070_fed_selection.ts";
 import { catches, outcomeOf, type Sealed } from "./x7055_fed_seal.ts";
 import {
+  change,
   chat,
   initKeys,
   loadKeys,
   loadRoster,
   localModels,
+  memberKeys,
   memberName,
   nodeOnce,
   openHub,
   openSeals,
   postSealed,
-  saveKeys,
+  readStore,
+  readText,
   serveHub,
+  type Store,
   view,
 } from "./x7020_fed_node.ts";
 import {
@@ -53,6 +57,22 @@ import {
   runCheck,
   testClaims,
 } from "./x7040_fed_replayer.ts";
+import {
+  type Draft,
+  draftProblem,
+  fmtReading,
+  named,
+  type NeedAsk,
+  needPrompt,
+  needs,
+  publicStore,
+  type Question,
+  readAnswers,
+  readNeed,
+  readQuestion,
+  unlike,
+  wordsIn,
+} from "./x7090_fed_need.ts";
 import { exportRoundToWarrant, mirrorSync } from "./x7040_fed_warrant.ts";
 
 /** Two a day with a fair coin each: about 30 wrong statements in 30 days. */
@@ -66,6 +86,17 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
   fed members [--json]          members derived from the hub log
   fed ask "PROMPT" [--to a,b] [--seed N]
                                 sign an ask as the operator; prints its id
+  fed need FILE [--by NAME] [--dry-run]
+                                ask for the function an open record's words
+                                describe (FILE: protocols/fed/needs/*.json);
+                                the ask names the record it serves
+  fed needs [--dir DIR] [--json]
+                                those asks, each beside its record: which
+                                answers part from the reference, and where
+  fed draft FILE... --out FILE [--read] [--models A,B]
+                                the same for words no record holds yet: this
+                                node's models answer here, nothing is posted;
+                                --read reads the kept answers again
   fed node [--once] [--stances] [--rule NAME] [--interval S]
                                 answer asks addressed to local members
                                 (--rule NAME drives the node by that rule's budget; a dormant member is put only what §5.2.2 says)
@@ -83,11 +114,13 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 the question's program
   fed round [--day YYYY-MM-DD] [--no-node]
                                 a day's round: ask the day's checkable question
-                                (derived from the day) and ${SEALED_PER_ROUND} sealed ones, answer
-                                and judge with local members, then post the
-                                check and open the seals
+                                (derived from the day) and ${SEALED_PER_ROUND} sealed ones, the last
+                                beside another model's word that may be false,
+                                answer with local members, then post the check
+                                and open the seals
   fed catches [--json]          what each member made of the sealed asks: wrong
-                                statements caught, right ones called wrong
+                                statements caught, right ones called wrong, and
+                                its calls beside a true note and a false one
   fed budget [--rule NAME] [--as-of YYYY-MM-DD] [--json]
                                 every member's budget, replayed from the log
                                 (rules: ${BUDGET_RULES.join(", ")})
@@ -143,6 +176,15 @@ function resolveId(ids: Iterable<string>, prefix: string): string {
   return m[0];
 }
 
+/** Parse optional `--rule` for `fed node`: `undefined` keeps default, empty (`--rule` or `--rule=`) or unknown throws. */
+export function parseNodeRule(
+  ruleName?: string,
+  emptyFlag = false,
+): BudgetRule | undefined {
+  if (emptyFlag) return parseBudgetRule("");
+  return ruleName !== undefined ? parseBudgetRule(ruleName) : undefined;
+}
+
 /** Canonical JSON output of `fed budget [--rule NAME] [--as-of DAY] --json`.
  * Omitting `--rule` and passing `--rule default` produce the exact same §5.2
  * bytes. */
@@ -183,6 +225,7 @@ export async function main(argv: string[]): Promise<void> {
       "port",
       "interval",
       "out",
+      "models",
       "ask",
       "actor",
       "roster",
@@ -194,6 +237,8 @@ export async function main(argv: string[]): Promise<void> {
       "test",
       "as-of",
       "day",
+      "by",
+      "dir",
       "rule",
       "window",
     ],
@@ -206,6 +251,7 @@ export async function main(argv: string[]): Promise<void> {
       "both",
       "dry-run",
       "no-node",
+      "read",
       "run",
     ],
   });
@@ -232,7 +278,7 @@ export async function main(argv: string[]): Promise<void> {
       return;
     }
     case "join": {
-      const k = loadKeys() ?? die("no keys: run `fed init` first");
+      let k = loadKeys() ?? die("no keys: run `fed init` first");
       const models = await localModels();
       const pick = rest.length
         ? models.filter((m) => rest.includes(m.name))
@@ -240,8 +286,7 @@ export async function main(argv: string[]): Promise<void> {
       if (!pick.length) die("no matching local models");
       const h = hub();
       for (const m of pick) {
-        k.members[m.name] ??= await generateKeyPair();
-        saveKeys(k);
+        k = await memberKeys(m.name);
         const card = await sign(k.operator, "card", {
           member: k.members[m.name].pub,
           name: `${m.name}@${k.node}`,
@@ -350,6 +395,155 @@ export async function main(argv: string[]): Promise<void> {
       console.log(j.id);
       return;
     }
+    case "need": {
+      const k = loadKeys() ?? die("no keys: run `fed init` first");
+      const { digest, q, why } = await readQuestion(
+        await Deno.readFile(rest[0] ?? die("need which FILE?")),
+      );
+      if (!q) die(`no question: ${why}`);
+      const rec = await named(await publicStore(q.repository), q.record) ??
+        die(`${q.repository} holds no record ${q.record}`);
+      if (!rec.open || rec.words === null) {
+        die(`the record is not open: ${rec.why}`);
+      }
+      const env = await sign(k.operator, "ask", {
+        prompt: needPrompt(q, rec.words),
+        to: [],
+        seed: Number(a.seed ?? 42) | 0,
+        need: {
+          repository: q.repository,
+          record: q.record,
+          question: digest,
+          ...(a.by ? { by: a.by } : {}),
+        },
+      });
+      if (a["dry-run"]) return console.log(JSON.stringify(env, null, 2));
+      const j = await hub().post(env);
+      if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
+      console.log(j.id);
+      return;
+    }
+    case "draft": {
+      const out = a.out ?? die("draft needs --out FILE for the answers");
+      const qs = rest.map((f): [string, string, Draft] => {
+        const text = readText(f);
+        const q = JSON.parse(text) as Draft;
+        const bad = draftProblem(q);
+        if (bad) die(`${f}: no question: ${bad}`);
+        return [f.split("/").at(-1)!, text, q];
+      });
+      if (!qs.length) die("draft which FILE?");
+      type Kept = { question: string; model: string; text: string };
+      const words = ["question", "model", "text"] as const;
+      const store: Store<Kept[]> = {
+        path: out,
+        none: [],
+        ours: (x) =>
+          Array.isArray(x) &&
+          x.every((k) => words.every((w) => typeof k?.[w] === "string")),
+      };
+      let kept = readStore(store);
+      const ids = await Promise.all(qs.map(([, text]) => sha256Hex(text)));
+      if (!a.read) {
+        // Named models need no key here: nothing they write is posted.
+        const named = a.models?.split(",").filter(Boolean);
+        const mine = named ? undefined : loadKeys()?.members;
+        const here = (await localModels()).map((m) => m.name);
+        const lost = named?.find((m) => !here.includes(m));
+        if (lost) die(`no local model ${lost}`);
+        const models = named ?? here.filter((m) => !mine || mine[m]);
+        // One model at a time: loading it is the dear part.
+        for (const model of models) {
+          for (const [i, [file, , q]] of qs.entries()) {
+            const question = ids[i];
+            const has = (k: Kept[]) =>
+              k.some((x) => x.question === question && x.model === model);
+            // Read again: another `draft` may write the same file meanwhile.
+            kept = readStore(store);
+            if (has(kept)) continue;
+            console.error(`${file} by ${model}`);
+            const { text } = await chat(model, needPrompt(q, q.words), 42);
+            kept = await change(
+              store,
+              (now) => has(now) ? now : [...now, { question, model, text }],
+            );
+          }
+        }
+      }
+      for (const [i, [file, , q]] of qs.entries()) {
+        const answers = kept.filter((x) => x.question === ids[i])
+          .map((x) => ({ id: x.model, member: x.model, text: x.text }));
+        console.log(`# ${file}\n${fmtReading(q, readAnswers(q, answers))}\n`);
+      }
+      return;
+    }
+    case "needs": {
+      const v = await view(roster, await hub().log());
+      const dir = a.dir ?? "protocols/fed/needs";
+      const files = new Map<string, [string, Question | null, string | null]>();
+      for (const e of Deno.readDirSync(dir)) {
+        if (!e.name.endsWith(".json")) continue;
+        const f = await readQuestion(Deno.readFileSync(`${dir}/${e.name}`));
+        files.set(f.digest, [e.name, f.q, f.why]);
+      }
+      // A record's id is the hash of its bytes, so any store may hold it for
+      // us: the one of this folder first, then the public one our own question
+      // file names. An ask from the hub sends us nowhere.
+      const stores = new Map<string, Promise<string>>();
+      const store = (name: string, get: () => Promise<string>) => () => {
+        const text = stores.get(name) ?? get();
+        stores.set(name, text);
+        return text;
+      };
+      const wordsOf = ({ repository, record }: Question) =>
+        wordsIn(record, [
+          store("", () => Deno.readTextFile(".warrant/records.jsonl")),
+          store(repository, () => publicStore(repository)),
+        ]);
+      const read = async (n: NeedAsk) => {
+        const [file, q, why] = files.get(n.need.question) ??
+          [null, null, null];
+        // The prompt stays in the log; `unread` says why nothing was read.
+        const { prompt: _, ...ask } = n;
+        if (!q) {
+          return {
+            ...ask,
+            file,
+            unread: file
+              ? `no question: ${why}`
+              : `its question is not in ${dir}`,
+            readings: null,
+          };
+        }
+        const words = await wordsOf(q);
+        return {
+          ...ask,
+          file,
+          unread: unlike(n, q, words),
+          readings: readNeed(v, n, q, words),
+        };
+      };
+      const rows = [];
+      for (const n of needs(v)) rows.push(await read(n));
+      if (a.json) return console.log(JSON.stringify(rows, null, 2));
+      for (const r of rows) {
+        console.log(
+          `# ${r.need.repository}:${r.need.record.slice(0, 12)}  ask ${
+            r.id.slice(0, 12)
+          }  ${r.at}  ${r.file ?? ""}  ${
+            r.unread ? `not read: ${r.unread}` : ""
+          }`.trimEnd(),
+        );
+        if (r.readings) {
+          console.log(
+            fmtReading(files.get(r.need.question)![1]!, r.readings) ||
+              "  no answers yet",
+          );
+        }
+        console.log();
+      }
+      return;
+    }
     case "challenge": {
       // Anyone may challenge: the hub stores it only if the replayer reproduces
       // it, and every reader reruns the replayer on replay.
@@ -412,7 +606,8 @@ export async function main(argv: string[]): Promise<void> {
       return;
     }
     case "round": {
-      // One command a daily scheduler can run: ask, answer, judge, settle.
+      // One command a daily scheduler can run: ask, answer, settle. No
+      // stances: a check settles the question, and nothing reads them (§9).
       const k = loadKeys() ?? die("no keys: run `fed init` first");
       const h = hub();
       const day = a.day ?? new Date().toISOString().slice(0, 10);
@@ -437,7 +632,7 @@ export async function main(argv: string[]): Promise<void> {
         const mine = Object.values(k.members).map((m) => m.pub);
         const shown = new Map<string, number>();
         for (let pass = 0; pass < 5; pass++) {
-          await nodeOnce(k, roster, h, { stances: true, shown });
+          await nodeOnce(k, roster, h, { stances: false, shown });
           const v = await view(roster, await h.log());
           const bud = budgets(v.admitted).members;
           const done = asked.every((id) => {
@@ -462,12 +657,10 @@ export async function main(argv: string[]): Promise<void> {
     }
     case "budget": {
       let rule: BudgetRule = "default";
-      if (a.rule !== undefined) {
-        try {
-          rule = parseBudgetRule(a.rule);
-        } catch (err) {
-          die((err as Error).message);
-        }
+      try {
+        rule = parseNodeRule(a.rule, Object.hasOwn(a, "rule=")) ?? "default";
+      } catch (err) {
+        die((err as Error).message);
       }
       const v = await view(roster, await hub().log());
       if (a.json) {
@@ -522,7 +715,7 @@ export async function main(argv: string[]): Promise<void> {
     case "silence": {
       let rule;
       try {
-        rule = parseBudgetRule(a.rule ?? "default");
+        rule = parseNodeRule(a.rule, Object.hasOwn(a, "rule=")) ?? "default";
       } catch (err) {
         die((err as Error).message);
       }
@@ -561,7 +754,7 @@ export async function main(argv: string[]): Promise<void> {
     case "witnesses": {
       let rule;
       try {
-        rule = parseBudgetRule(a.rule ?? "default");
+        rule = parseNodeRule(a.rule, Object.hasOwn(a, "rule=")) ?? "default";
       } catch (err) {
         die((err as Error).message);
       }
@@ -639,6 +832,13 @@ export async function main(argv: string[]): Promise<void> {
             `false alarms ${m.alarm} of ${m.alarm + m.kept}  ` +
             `silent ${m.silent}  ${memberName(v, pub, roster)}`,
         );
+        const n = c.noted[pub];
+        if (n) {
+          console.log(
+            `  told beside a true note ${n.true.told} of ${n.true.of}, ` +
+              `beside a false one ${n.false.told} of ${n.false.of}`,
+          );
+        }
       }
       console.log(`# came back from budget 0: ${back.length}`);
       for (const r of back) {
@@ -653,7 +853,7 @@ export async function main(argv: string[]): Promise<void> {
       const k = loadKeys() ?? die("no keys: run `fed init` first");
       let rule;
       try {
-        rule = a.rule ? parseBudgetRule(a.rule) : undefined;
+        rule = parseNodeRule(a.rule, Object.hasOwn(a, "rule="));
       } catch (err) {
         die((err as Error).message);
       }

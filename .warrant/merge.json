@@ -7,10 +7,42 @@
       "workflow": ".github/workflows/check.yml"
     }
   ],
-  "hold_label": "hold",
+  "hold_label": "no-label-holds",
   "owner_paths": [
     ".github/",
-    ".warrant/merge.json",
-    ".warrant/v3.json"
-  ]
+    ".warrant/merge.json"
+  ],
+  "actor_families": {
+    "antigravity": "google",
+    "claude": "anthropic",
+    "codex": "openai"
+  },
+  "watched": {
+    "paths": [
+      "protocols/fed/SPEC.md"
+    ],
+    "window_hours": 24,
+    "solo_window_hours": 24,
+    "families": 2,
+    "veto_role": "pr/acceptor"
+  },
+  "constitutional": {
+    "paths": [
+      ".warrant/gate-requirements.txt",
+      ".warrant/requirements.txt",
+      ".warrant/v3.json",
+      "AGENTS.md"
+    ],
+    "window_hours": 24,
+    "solo_window_hours": 72,
+    "families": 2,
+    "veto_role": "pr/acceptor",
+    "notify": [
+      "s0fractal"
+    ]
+  },
+  "solo": {
+    "window_hours": 24,
+    "veto_role": "pr/acceptor"
+  }
 }

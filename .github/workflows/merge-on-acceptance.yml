@@ -2,7 +2,7 @@ name: merge-on-acceptance
 
 # Merges a pull request once another model has accepted it, with no owner act and no agent act: the merge is the bot's
 # (github-actions), so the history names who merged. The predicate is warrant's merge gate (warrant/gate.py of
-# warrant-graph, at the exact version and wheel hash .github/merge-gate-requirements.txt names; its module docstring
+# warrant-graph, at the exact version and wheel hash .warrant/gate-requirements.txt names; its module docstring
 # states the predicate), read against this repository's .warrant/merge.json and .warrant/v3.json at main's tip.
 # Only trusted code runs here: this file is main's (workflow_run and schedule always run the default branch's
 # workflow; a dispatch from another ref is refused below), the working tree is main at the exact commit GitHub
@@ -11,19 +11,21 @@ name: merge-on-acceptance
 #
 # What it merges: a pull request with a head version (a pr-head@1 lineage in its .warrant/records.jsonl), accepted by
 # a pr/acceptor of .warrant/v3.json other than its author, the required check (deno-check) green at the head, no
-# finding standing and no owner path changed (.warrant/merge.json). There is no solo merge: without an acceptance a
-# pull request waits.
+# finding standing and no owner path changed (.warrant/merge.json). When every reviewer is silent, work goes on
+# (`solo`): a pull request opened by a pr/acceptor and answered by nobody is merged 24 hours after its check turned
+# green at the head. Its head version stays without an acceptance, so a reviewer who comes back still finds it.
 #
 # At most one merge per run, with a merge commit, bound to the head assessed (GitHub refuses the merge when the
 # head moved). A merge made with GITHUB_TOKEN starts no push workflow, so the gate then dispatches the required
 # workflow (check.yml) on main: main CI still runs after every merge this gate makes.
 #
-# Holds, the owner's, with no code:
-#   - the label `hold` on a pull request: that pull request is not merged;
-#   - a challenge by the owner (pr/owner) on the head version;
-#   - the repository variable WARRANT_MERGE_GATE=hold (`gh variable set WARRANT_MERGE_GATE --body hold`): nothing is
-#     merged;
-#   - `gh workflow disable merge-on-acceptance.yml`: the gate does not run.
+# The owner is a witness (2026-12-24): their word is a hypothesis to test, not a veto. A challenge by a pr/acceptor on
+# the head version is what stops a merge.
+# A change to the rules (`constitutional`: the trust, the profile, AGENTS.md, this gate's version) or to the protocol's
+# text (`watched`) waits 24 hours with two model families behind it; with one, the rules wait 72.
+#
+# An emergency stop of the whole gate, by whoever holds the GitHub account: the repository variable
+# WARRANT_MERGE_GATE=hold, or `gh workflow disable merge-on-acceptance.yml`. No label holds one pull request.
 # Every refusal reason of every open pull request is written to the job summary.
 on:
   workflow_run:
@@ -47,6 +49,7 @@ jobs:
     permissions:
       contents: write          # the merge
       pull-requests: write     # the merge
+      issues: write            # the one comment when a constitutional window opens (warrant/gate.py notify)
       checks: read            # the required checks at a pull request's head
       actions: write           # the runs behind those checks; dispatching main CI after a merge
     steps:
@@ -77,7 +80,7 @@ jobs:
 
       - name: The gate (warrant-graph, exact version and hashes)
         if: steps.base.outputs.base != ''
-        run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r .github/merge-gate-requirements.txt
+        run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r .warrant/gate-requirements.txt
 
       - name: Assess the open pull requests; merge one that is eligible
         if: steps.base.outputs.base != ''

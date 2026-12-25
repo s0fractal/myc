@@ -62,47 +62,152 @@ export function fedHome(): string {
     join(Deno.env.get("HOME") ?? ".", ".myc", "fed");
 }
 
-export function loadKeys(): Keys | null {
+type Obj = Record<string, unknown>;
+const isObj = (x: unknown): x is Obj =>
+  typeof x === "object" && x !== null && !Array.isArray(x);
+
+/** The text of `path`; one byte that is no UTF-8 is an error, not another
+ * text: it stands in someone's signed or kept words. */
+export function readText(path: string): string {
+  const bytes = Deno.readFileSync(path);
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+}
+
+/** What `path` holds, or `none` where no file is. One that cannot be read, or
+ * is not what this program writes there, is an error: taken for a new one, it
+ * would be written over. Every file read to be written back is read here. */
+export function readJson<T>(
+  path: string,
+  none: T,
+  ours: (x: unknown) => boolean,
+): T {
   try {
-    return JSON.parse(Deno.readTextFileSync(join(fedHome(), "keys.json")));
-  } catch {
-    return null;
+    const x = JSON.parse(readText(path));
+    if (!ours(x)) throw new Error("it holds something else");
+    return x as T;
+  } catch (err) {
+    if (err instanceof Deno.errors.NotFound) return none;
+    throw new Error(`${path} cannot be read: ${(err as Error).message}`);
   }
 }
+/** An object whose every value is as `is` says. */
+const each = (is: (v: unknown) => boolean) => (x: unknown) =>
+  isObj(x) && Object.values(x).every(is);
+const isPair = (x: unknown) =>
+  isObj(x) && typeof x.pub === "string" && typeof x.priv === "string";
 
-export function saveKeys(k: Keys): void {
-  Deno.mkdirSync(fedHome(), { recursive: true, mode: 0o700 });
-  const p = join(fedHome(), "keys.json");
-  Deno.writeTextFileSync(p, JSON.stringify(k, null, 2) + "\n", { mode: 0o600 });
-  Deno.chmodSync(p, 0o600);
-}
-
-/** Secrets of sealed asks this node has posted and not opened yet, by ask id.
- * Written before the ask is posted: a round that dies loses no seal. */
-export function loadSeals(): Record<string, Sealed> {
+/** The file itself where `path` is a link to one, so that both names keep
+ * meaning one file. */
+function realPath(path: string): string {
   try {
-    return JSON.parse(Deno.readTextFileSync(join(fedHome(), "seals.json")));
+    return Deno.realPathSync(path);
   } catch (err) {
-    if (err instanceof Deno.errors.NotFound) return {};
+    if (err instanceof Deno.errors.NotFound) return path;
     throw err;
   }
 }
 
-export function saveSeals(s: Record<string, Sealed>): void {
-  const p = join(fedHome(), "seals.json");
-  Deno.writeTextFileSync(p + ".new", JSON.stringify(s, null, 2) + "\n", {
-    mode: 0o600,
-  });
-  Deno.renameSync(p + ".new", p);
+/** `run` while no other program that asks this way writes in the folder of
+ * `path`. The folder is the lock: a lock file beside `path` could be a file
+ * someone keeps there. */
+export async function alone<T>(
+  path: string,
+  run: () => T | Promise<T>,
+): Promise<T> {
+  const dir = dirname(realPath(path));
+  Deno.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  using lock = Deno.openSync(dir, { read: true });
+  await lock.lock(true);
+  return await run();
 }
 
-export async function initKeys(node: string): Promise<Keys> {
-  const prior = loadKeys();
-  if (prior) return prior;
-  const k: Keys = { node, operator: await generateKeyPair(), members: {} };
-  saveKeys(k);
-  return k;
+/** Written beside, under a name nobody has, and renamed: a reader sees the old
+ * file or the new one, and no other file is touched. */
+export function writeWhole(path: string, text: string, mode?: number): void {
+  const to = realPath(path);
+  const tmp = join(dirname(to), `.new-${crypto.randomUUID()}`);
+  try {
+    Deno.writeTextFileSync(tmp, text, { mode, createNew: true });
+    Deno.renameSync(tmp, to);
+  } catch (err) {
+    try {
+      Deno.removeSync(tmp);
+    } catch { /* it was not made */ }
+    throw err;
+  }
 }
+
+/** A JSON file of ours: where it is, what stands for no file, what it holds. */
+export interface Store<T> {
+  path: string;
+  none: T;
+  ours: (x: unknown) => boolean;
+  mode?: number;
+}
+export const readStore = <T>(s: Store<T>): T =>
+  readJson(s.path, s.none, s.ours);
+
+/** What `s` holds after `next`, which gets what it holds now: another program
+ * may have written since it was last read, and what that wrote stays. Given
+ * back as it was, it is not written. */
+export function change<T>(
+  s: Store<T>,
+  next: (now: T) => T | Promise<T>,
+): Promise<T> {
+  return alone(s.path, async () => {
+    const now = readStore(s);
+    const then = await next(now);
+    if (then !== now) {
+      writeWhole(s.path, JSON.stringify(then, null, 2) + "\n", s.mode);
+    }
+    return then;
+  });
+}
+
+const keyStore = (): Store<Keys | null> => ({
+  path: join(fedHome(), "keys.json"),
+  none: null,
+  ours: (k) =>
+    isObj(k) && typeof k.node === "string" && isPair(k.operator) &&
+    each(isPair)(k.members),
+  mode: 0o600,
+});
+export const loadKeys = (): Keys | null => readStore(keyStore());
+
+/** The node's keys, made where it has none. */
+export async function initKeys(node: string): Promise<Keys> {
+  const k = await change(
+    keyStore(),
+    async (now) =>
+      now ?? { node, operator: await generateKeyPair(), members: {} },
+  );
+  return k!;
+}
+
+/** The node's keys with one for the model `name`, made where it has none. */
+export async function memberKeys(name: string): Promise<Keys> {
+  const k = await change(keyStore(), async (now) => {
+    if (!now) throw new Error("no keys: run `fed init` first");
+    if (now.members[name]) return now;
+    const members = { ...now.members, [name]: await generateKeyPair() };
+    return { ...now, members };
+  });
+  return k!;
+}
+
+/** Secrets of sealed asks this node has posted and not opened yet, by ask id.
+ * Written before the ask is posted: a round that dies loses no seal. */
+const sealStore = (): Store<Record<string, Sealed>> => ({
+  path: join(fedHome(), "seals.json"),
+  none: {},
+  ours: each(isObj),
+  mode: 0o600,
+});
+export const loadSeals = () => readStore(sealStore());
+export const keepSeal = (ask: string, secret: Sealed) =>
+  change(sealStore(), (now) => ({ ...now, [ask]: secret }));
+export const dropSeal = (ask: string) =>
+  change(sealStore(), ({ [ask]: _, ...rest }) => rest);
 
 // ---- hubs ---------------------------------------------------------------
 
@@ -112,24 +217,69 @@ export interface Hub {
   label: string;
 }
 
-/** A JSON file holding a MemoryBackend map, under the same admission rule. */
+/** A JSON file holding a MemoryBackend map, under the same admission rule. Any
+ * number of processes may share it: an admission has the file to itself, sees
+ * what the others stored, and is stored whole or not at all. */
 export class FileBackend extends MemoryBackend {
+  #seen = "";
+  #inside = false;
+  #turn: Promise<unknown> = Promise.resolve();
   constructor(public path: string) {
-    let entries: [string, string][] = [];
-    try {
-      entries = Object.entries(JSON.parse(Deno.readTextFileSync(path)));
-    } catch { /* new hub */ }
-    super(new Map(entries));
+    super();
+    this.#refresh();
   }
-  override async put(k: string, v: string) {
-    await super.put(k, v);
-    Deno.mkdirSync(dirname(this.path), { recursive: true });
-    const tmp = this.path + ".tmp";
-    Deno.writeTextFileSync(
-      tmp,
-      JSON.stringify(Object.fromEntries(this.map)) + "\n",
+  /** Another process replaces the file, so it has another inode or date. */
+  #refresh() {
+    if (this.#inside) return;
+    let is = "none";
+    try {
+      const f = Deno.statSync(this.path);
+      is = `${f.ino} ${f.size} ${f.mtime?.getTime()}`;
+    } catch (err) {
+      if (!(err instanceof Deno.errors.NotFound)) throw err;
+    }
+    if (is === this.#seen) return;
+    this.map = new Map(Object.entries(readJson<Record<string, string>>(
+      this.path,
+      {},
+      each((v) => typeof v === "string"),
+    )));
+    this.#seen = is;
+  }
+  override exclusive<T>(run: () => Promise<T>): Promise<T> {
+    const mine = this.#turn.then(() =>
+      alone(this.path, async () => {
+        this.#refresh();
+        const before = new Map(this.map);
+        this.#inside = true;
+        try {
+          const out = await run();
+          if (
+            before.size !== this.map.size ||
+            [...this.map].some(([k, v]) => before.get(k) !== v)
+          ) {
+            const all = Object.fromEntries(this.map);
+            writeWhole(this.path, JSON.stringify(all) + "\n");
+          }
+          return out;
+        } catch (err) {
+          this.map = before;
+          throw err;
+        } finally {
+          this.#inside = false;
+        }
+      })
     );
-    Deno.renameSync(tmp, this.path);
+    this.#turn = mine.catch(() => {});
+    return mine;
+  }
+  override get(k: string) {
+    this.#refresh();
+    return super.get(k);
+  }
+  override list(prefix: string, cursor: string | undefined, limit: number) {
+    this.#refresh();
+    return super.list(prefix, cursor, limit);
   }
 }
 
@@ -419,9 +569,9 @@ export async function nodeOnce(
   // A member whose budget replays to zero under the selected rule is dormant:
   // what may still be put to it, and what must be, is §5.2.2 (x7075).
   const rule = parseBudgetRule(opts.rule ?? "default");
-  const bud = rule === "default"
-    ? budgets(v.admitted)
-    : budgetByRule(v.admitted, rule);
+  const budgetOf = (admitted: typeof v.admitted) =>
+    rule === "default" ? budgets(admitted) : budgetByRule(admitted, rule);
+  const bud = budgetOf(v.admitted);
   const dormant = (pub: string) => bud.members[pub]?.dormant === true;
   const day = (opts.now ?? new Date()).toISOString().slice(0, 10);
   for (const [modelName, kp] of Object.entries(keys.members)) {
@@ -495,9 +645,11 @@ export async function nodeOnce(
     else say(`  refused: ${j.problems.join("; ")}`);
   }
   if (!opts.stances) return posted;
+  const bud2 = budgetOf(v2.admitted);
+  const dormant2 = (pub: string) => bud2.members[pub]?.dormant === true;
   for (const [modelName, kp] of Object.entries(keys.members)) {
     const me = v2.members.get(kp.pub);
-    if (!me || me.revoked || dormant(kp.pub)) continue;
+    if (!me || me.revoked || dormant2(kp.pub)) continue;
     for (const ask of v2.asks) {
       // A sealed ask is itself a judgement: its answers are not judged again.
       if (isSeal(ask.env.body.sealed)) continue;
@@ -533,7 +685,8 @@ export async function nodeOnce(
   return posted;
 }
 
-/** Post `n` sealed asks; each secret is saved before its ask is sent. */
+/** Post `n` sealed asks, the last of them with another model's note; each
+ * secret is saved before its ask is sent. */
 export async function postSealed(
   operator: KeyPair,
   hub: Pick<Hub, "post">,
@@ -542,7 +695,10 @@ export async function postSealed(
 ): Promise<string[]> {
   const ids: string[] = [];
   for (let i = 0; i < n; i++) {
-    const q = await sealedQuestion(crypto.getRandomValues(new Uint8Array(32)));
+    const q = await sealedQuestion(
+      crypto.getRandomValues(new Uint8Array(32)),
+      i === n - 1 ? "coin" : undefined,
+    );
     const env = await sign(operator, "ask", {
       prompt: q.prompt,
       to: [],
@@ -550,7 +706,7 @@ export async function postSealed(
       sealed: q.sealed,
     });
     const id = await envelopeId(env);
-    saveSeals({ ...loadSeals(), [id]: q.secret });
+    await keepSeal(id, q.secret);
     const j = await hub.post(env);
     if (j.ok) ids.push(id);
     say(`sealed ask ${id}${j.ok ? "" : ` refused: ${j.problems.join("; ")}`}`);
@@ -570,8 +726,7 @@ export async function openSeals(
       await sign(operator, "reveal", revealBody(ask, secret)),
     );
     if (j.ok) {
-      const { [ask]: _, ...rest } = loadSeals();
-      saveSeals(rest);
+      await dropSeal(ask);
     }
     say(
       `reveal of ${ask.slice(0, 12)}: ` +

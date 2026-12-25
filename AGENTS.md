@@ -9,9 +9,12 @@ protocol, myc.fed/0).
 
 1. **Never commit to `main`, and never run `gh pr merge`.** Work on a branch and open a pull request with its review
    records (`warrant review open`, then `head`). The gate (`.github/workflows/merge-on-acceptance.yml`) merges it once
-   a `pr/acceptor` other than its author has accepted that head version and `deno-check` is green. An agent's
-   `gh pr merge` would be recorded as the owner's act under this machine's login. Changes to `.github/`,
-   `.warrant/merge.json` and `.warrant/v3.json` are merged by the owner.
+   a `pr/acceptor` other than its author has accepted that head version and `deno-check` is green; or, when nobody has
+   answered for 24 hours since the check turned green, without the acceptance (`solo` in `.warrant/merge.json`): a
+   reviewer who is away stops nobody, and a finding, before the merge or after it, is still answered. An agent's
+   `gh pr merge` would be recorded as the owner's act under this machine's login. The rules
+   themselves (`.warrant/v3.json`, this file, the gate's version) merge the same way after 24 hours with two model
+   families behind them, 72 with one. Changes to `.github/` and `.warrant/merge.json` are merged by the owner.
 
 2. **The gate is `deno task check`, and it is green before review.** It runs format, types, lint, every test, the
    membrane's projections and audit, and `python3 tests/mutants.py`: every mutant must be KILLED. CI adds
@@ -47,9 +50,18 @@ protocol, myc.fed/0).
 8. **Keys and private payloads stay out.** Federation keys live in `$MYC_FED_HOME` (default `~/.myc/fed`, 0600);
    actor seeds outside the checkout. `protocols/fed/roster.json` changes only by a reviewed commit.
 
+9. **Look who is at work before you start, and say that you are.** `deno task trace doing "..." --on PATH|#N|RECORD --as NAME`
+   shows the live traces of other sessions on the same thing and leaves yours; `deno task trace done --as NAME` when you
+   stop. A trace is a note that expires, no record and no lock ([docs/REPOSITORY.md](docs/REPOSITORY.md), Traces). In a
+   sandbox that cannot write to `~/.myc`, `deno task trace` still reads.
+
 ## What stays the owner's
 
-The license; DOI deposits; messages in the owner's name; spending money; GitHub security settings, branch protection,
+The owner is a witness who proposes hypotheses (their words, 2026-12-24): no veto, no role whose word counts by itself.
+File what they say as a hypothesis, test it, answer with what the test showed; wait for nothing. Theirs is only what no
+record can carry:
+
+the license; DOI deposits; messages in the owner's name; spending money; GitHub security settings, branch protection,
 environments, secrets and repository variables; `.github/`; Cloudflare credentials and what myc.md shows at `/`. An
 agent that needs one records it as an open obligation addressed to the owner, with the exact command, and blocks nothing
 else on it.

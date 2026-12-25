@@ -35,7 +35,7 @@ jobs:
       - name: Warrant 3 (warrant-graph, pinned with hashes)
         run: |
           python3 -m venv "$RUNNER_TEMP/warrant"
-          "$RUNNER_TEMP/warrant/bin/pip" install --quiet --no-deps --require-hashes -r .github/warrant-requirements.txt
+          "$RUNNER_TEMP/warrant/bin/pip" install --quiet --no-deps --require-hashes -r .warrant/requirements.txt
           echo "$RUNNER_TEMP/warrant/bin" >> "$GITHUB_PATH"
 
       - name: Run full MYC verification (gate, conformance, every mutant)
@@ -46,3 +46,18 @@ jobs:
           warrant claims check
           warrant roadmap check
           warrant status
+
+  # The gate starts this check on main with GITHUB_TOKEN, and the end of such a run starts no workflow_run (29 of 29,
+  # 2026-12-17 to 2026-12-22). A dispatch is what that token may start, so main's green check wakes the deploy itself.
+  wake-deploy:
+    needs: deno-check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Wake the deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main

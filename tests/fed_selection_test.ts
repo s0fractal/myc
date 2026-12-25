@@ -14,7 +14,11 @@ import {
 } from "../src/x7000_fed_envelope.ts";
 import { replay, type Roster } from "../src/x7010_fed_hub.ts";
 import { nodeOnce } from "../src/x7020_fed_node.ts";
-import { budgetJson, silenceMemberStatus } from "../src/x7030_fed_cli.ts";
+import {
+  budgetJson,
+  parseNodeRule,
+  silenceMemberStatus,
+} from "../src/x7030_fed_cli.ts";
 import { budgets } from "../src/x7060_fed_budget.ts";
 import { revealBody, type Sealed, sealOf } from "../src/x7055_fed_seal.ts";
 import {
@@ -881,6 +885,186 @@ async function cases(): Promise<void> {
         revStatus: silenceMemberStatus(mRev.pub, bud),
         actStatus: silenceMemberStatus(mAct.pub, bud),
       }),
+    );
+  }
+
+  // F6: a later card must not transfer an earlier witness hit to a different model.
+  {
+    const op = await seedKey("f6-op");
+    const m = await seedKey("f6-m");
+    const r: Roster = {
+      v: "myc.fed/0",
+      operators: [{ name: "op", key: op.pub, since: "2026-01-01" }],
+    };
+    const t = "2026-01-01T00:00:00Z";
+    const q = await sign(op, "ask", {
+      prompt: "How many r in strawberry?",
+      to: [],
+      seed: 1,
+    }, t);
+    const qId = await envelopeId(q);
+    const a = await ans(m, qId, "3", t);
+    const chk = await sign(op, "check", {
+      ask: qId,
+      check: { op: "count", needle: "r", text: "strawberry" },
+      expect: 3,
+    }, t);
+    const nextCard = await card(op, m, "new", "new", "2026-01-02T00:00:00Z");
+    const adm = (await replay(r, [
+      await card(op, m, "old", "old", t),
+      q,
+      a,
+      chk,
+      nextCard,
+    ])).admitted;
+    const c = witnesses(adm).classes.count;
+    check(
+      "WITNESS-LATER-CARD-MODEL",
+      c.status === "last_witness" && c.members[0]?.model === "old",
+      JSON.stringify(c.members),
+    );
+  }
+
+  // F7: an ineligible (pre-card) or out-of-window hit must not hide a current eligible test witness.
+  {
+    const op = await seedKey("f7-op");
+    const m = await seedKey("f7-m");
+    const b = await seedKey("f7-b");
+    const r: Roster = {
+      v: "myc.fed/0",
+      operators: [{ name: "op", key: op.pub, since: "2026-01-01" }],
+    };
+    const t = "2026-01-01T00:00:00Z";
+    const later = "2026-03-15T00:00:00Z";
+    const q = await sign(op, "ask", {
+      prompt: "Write f:\nf(3) == 6\nf(5) == 10",
+      to: [],
+      seed: 1,
+    }, t);
+    const qId = await envelopeId(q);
+    const code = "def f(n):\n    return n + 2";
+    const a = await ans(b, qId, code, t);
+    const target = await envelopeId(a);
+    const hit = (k: KeyPair, n: number, at = t) =>
+      sign(k, "challenge", {
+        target,
+        quote: code,
+        claimed: 2 * n,
+        check: { op: "test", text: `f(${n}) == ${2 * n}` },
+        expect: n + 2,
+      }, at);
+    const logPre = [
+      await card(op, b, "builder", "qwen3:8b", t),
+      q,
+      a,
+      await hit(m, 3, t),
+      await card(op, m, "member", "gemma3:27b", t),
+      await hit(m, 5, later),
+    ];
+    const logExp = [
+      await card(op, b, "builder", "qwen3:8b", t),
+      q,
+      a,
+      await card(op, m, "member", "gemma3:27b", t),
+      await hit(m, 3, t),
+      await hit(m, 5, later),
+    ];
+    const sPre =
+      witnesses((await replay(r, logPre)).admitted).classes.test.status;
+    const sExp =
+      witnesses((await replay(r, logExp)).admitted).classes.test.status;
+    check(
+      "WITNESS-ELIGIBLE-HIT",
+      sPre === "last_witness" && sExp === "last_witness",
+      JSON.stringify({ sPre, sExp }),
+    );
+  }
+
+  // F8: the stance pass must recompute dormant status from the refreshed log.
+  {
+    const op = await seedKey("f8-op");
+    const m = await seedKey("f8-m");
+    const b = await seedKey("f8-b");
+    const r: Roster = {
+      v: "myc.fed/0",
+      operators: [{ name: "op", key: op.pub, since: "2026-01-01" }],
+    };
+    const t = "2026-01-01T00:00:00Z";
+    const later = "2026-03-15T00:00:00Z";
+    const q = await sign(
+      op,
+      "ask",
+      { prompt: "What is 1+1?", to: [], seed: 1 },
+      t,
+    );
+    const qId = await envelopeId(q);
+    const log = [
+      await card(op, m, "judge", "judge", t),
+      await card(op, b, "peer", "peer", t),
+      q,
+      await ans(m, qId, "2", t),
+      await ans(b, qId, "3", t),
+    ];
+    const next = [
+      ...log,
+      await sign(op, "ask", { prompt: "Next", to: [], seed: 1 }, later),
+    ];
+    const run = async (second: Envelope[]) => {
+      const posted: string[] = [];
+      let calls = 0;
+      await nodeOnce(
+        { node: "n", operator: op, members: { judge: m } },
+        r,
+        {
+          label: "mem",
+          log: () => Promise.resolve(calls++ ? second : log),
+          post: (e) => {
+            posted.push(e.type);
+            return Promise.resolve({ ok: true, problems: [] });
+          },
+        },
+        {
+          rule: "equal-operator",
+          stances: true,
+          log: () => {},
+          chatFn: () =>
+            Promise.resolve({
+              text: "AGREE",
+              eval_ms: 0,
+              done_reason: "stop",
+              num_predict: 1,
+            }),
+        },
+      );
+      return posted;
+    };
+    const r1 = await run(log);
+    const r2 = await run(next);
+    check(
+      "NODE-STANCE-REFRESH",
+      r1.length === 1 && r1[0] === "stance" && r2.length === 0,
+      JSON.stringify({ r1, r2 }),
+    );
+  }
+
+  // F9: empty node --rule or --rule= must be refused instead of silently picking default.
+  {
+    let emptyThrew = false;
+    let eqThrew = false;
+    try {
+      parseNodeRule("");
+    } catch {
+      emptyThrew = true;
+    }
+    try {
+      parseNodeRule(undefined, true);
+    } catch {
+      eqThrew = true;
+    }
+    check(
+      "NODE-EMPTY-RULE",
+      parseNodeRule(undefined) === undefined && emptyThrew && eqThrew,
+      JSON.stringify({ emptyThrew, eqThrew }),
     );
   }
 }

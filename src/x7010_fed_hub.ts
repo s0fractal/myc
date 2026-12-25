@@ -312,6 +312,10 @@ export interface Backend {
   ): Promise<string | null>;
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
+  /** Runs one admission alone, where several may write the same store. */
+  exclusive?<T>(run: () => Promise<T>): Promise<T>;
+  /** The last key of the log, where the store can tell it without a delay. */
+  newest?(): string | null;
   list(
     prefix: string,
     cursor: string | undefined,
@@ -328,6 +332,21 @@ export class MemoryBackend implements Backend {
   put(k: string, v: string) {
     this.map.set(k, v);
     return Promise.resolve();
+  }
+  #turn: Promise<unknown> = Promise.resolve();
+  /** One process still interleaves: a revocation could pass between the
+   * judging of its member's answer and the place that answer gets. */
+  exclusive<T>(run: () => Promise<T>): Promise<T> {
+    const mine = this.#turn.then(run);
+    this.#turn = mine.catch(() => {});
+    return mine;
+  }
+  newest() {
+    let last: string | null = null;
+    for (const k of this.map.keys()) {
+      if (k.startsWith(LOG) && (last === null || k > last)) last = k;
+    }
+    return last;
   }
   async takeChallenge(from: string, day: string, look = false) {
     // No await between the read and the write, which `put` does first thing.
@@ -354,23 +373,52 @@ export class MemoryBackend implements Backend {
 const LOG = "fed:log:";
 const QUOTA = "fed:quota:challenge";
 
-function backendLookup(be: Backend): Lookup {
+/** A binding as stored: with the log key of the card or revocation that made
+ * it. Bindings stored before 2026-12-23 have none. */
+type Bound = MemberState & { log?: string };
+
+/** What an admission rested on: its log keys, and whether one had no place
+ * yet in what the store shows here. */
+interface Past {
+  saw: string[];
+  unplaced: boolean;
+}
+
+/** The past as `be` holds it; `past` takes the places of all it showed. */
+function backendLookup(
+  be: Backend,
+  past: Past = { saw: [], unplaced: false },
+): Lookup {
+  const keyOf = async (id: string) => {
+    const key = await be.get(`fed:id:${id}`);
+    if (key) past.saw.push(key);
+    return key;
+  };
   return {
-    has: async (id) => (await be.get(`fed:id:${id}`)) !== null,
+    has: async (id) => (await keyOf(id)) !== null,
     get: async (id) => {
-      const key = await be.get(`fed:id:${id}`);
+      const key = await keyOf(id);
       const raw = key ? await be.get(key) : null;
       return raw ? JSON.parse(raw) as Envelope : null;
     },
     member: async (p) => {
       const raw = await be.get(`fed:member:${p}`);
-      return raw ? JSON.parse(raw) as MemberState : null;
+      if (!raw) return null;
+      const { log, ...m } = JSON.parse(raw) as Bound;
+      if (log) past.saw.push(log);
+      else if (!await keyOf(m.revoked ?? m.card)) past.unplaced = true;
+      return m;
     },
   };
 }
 
 let seq = 0;
-export async function admit(
+function logKey(at: Date, id: string): string {
+  seq = (seq + 1) % 1000;
+  return `${LOG}${at.toISOString()}:${String(seq).padStart(3, "0")}:${id}`;
+}
+
+export function admit(
   be: Backend,
   roster: Roster,
   e: unknown,
@@ -378,19 +426,41 @@ export async function admit(
   /** The hub's last word before it stores an admissible one: a refusal. */
   last: () => Promise<string | null> = () => Promise.resolve(null),
 ): Promise<Judgement> {
-  const j = await judge(e, roster, backendLookup(be));
+  const run = () => admitOne(be, roster, e, received, last);
+  return be.exclusive ? be.exclusive(run) : run();
+}
+
+async function admitOne(
+  be: Backend,
+  roster: Roster,
+  e: unknown,
+  received: Date,
+  last: () => Promise<string | null>,
+): Promise<Judgement> {
+  const past: Past = { saw: [], unplaced: false };
+  const j = await judge(e, roster, backendLookup(be, past));
   if (!j.ok) return j;
+  if (past.unplaced) {
+    const why = "NOT_YET the binding has no place in the log here yet; " +
+      "send the same envelope again later";
+    return { ...j, ok: false, problems: [why] };
+  }
   const refused = await last();
   if (refused) return { ...j, ok: false, problems: [refused] };
   // Log keys sort by the hub's receive time; the client's `at` is a claim.
-  seq = (seq + 1) % 1000;
-  const key = `${LOG}${received.toISOString()}:${
-    String(seq).padStart(3, "0")
-  }:${j.id}`;
+  // Clocks step back and machines differ, so the time only proposes a place:
+  // an answer listed before its ask is one every reader would refuse.
+  let key = logKey(received, j.id!);
+  const after = [be.newest?.() ?? "", ...past.saw].sort().at(-1)!;
+  if (key <= after) {
+    const at = Date.parse(after.slice(LOG.length, LOG.length + 24));
+    key = logKey(new Date(at + 1), j.id!);
+  }
   await be.put(key, canonical(e));
   await be.put(`fed:id:${j.id}`, key);
   if (j.member) {
-    await be.put(`fed:member:${j.member.pub}`, JSON.stringify(j.member.state));
+    const bound: Bound = { ...j.member.state, log: key };
+    await be.put(`fed:member:${j.member.pub}`, JSON.stringify(bound));
   }
   return j;
 }
