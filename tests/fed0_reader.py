@@ -16,6 +16,7 @@ import hashlib
 import json
 import re
 import sys
+import threading
 import urllib.request
 
 # ---- Ed25519 (RFC 8032), without the cofactor, by keys that are canonical points and not of small order
@@ -104,20 +105,34 @@ def text(s):
 
 
 def canonical(v):
-    if v is None or isinstance(v, bool):
-        return {None: "null", True: "true", False: "false"}[v]
-    if isinstance(v, str):
-        return text(v)
-    if isinstance(v, int):
-        if not whole(v):
-            raise ValueError("a number that is not a safe integer")
-        return str(v)
-    if isinstance(v, list):
-        return "[" + ",".join(map(canonical, v)) + "]"
-    if isinstance(v, dict):
-        keys = sorted(v, key=lambda k: k.encode("utf-16-be", "surrogatepass"))
-        return "{" + ",".join(text(k) + ":" + canonical(v[k]) for k in keys) + "}"
-    raise ValueError("no such value")
+    """Written with a stack of its own, not by recursion: 65536 bytes hold thirty thousand nested arrays."""
+    out, todo = [], [(False, v)]            # what is still to be written, last first: text as it stands, or a value
+    while todo:
+        plain, v = todo.pop()
+        if plain:
+            out.append(v)
+        elif v is None or isinstance(v, bool):
+            out.append({None: "null", True: "true", False: "false"}[v])
+        elif isinstance(v, str):
+            out.append(text(v))
+        elif isinstance(v, int):
+            if not whole(v):
+                raise ValueError("a number that is not a safe integer")
+            out.append(str(v))
+        elif isinstance(v, list):
+            out.append("[")
+            todo.append((True, "]"))
+            for n in range(len(v) - 1, -1, -1):
+                todo += [(False, v[n]), (True, "," if n else "")]
+        elif isinstance(v, dict):
+            out.append("{")
+            todo.append((True, "}"))
+            keys = sorted(v, key=lambda k: k.encode("utf-16-be", "surrogatepass"))
+            for n in range(len(keys) - 1, -1, -1):
+                todo += [(False, v[keys[n]]), (True, ("," if n else "") + text(keys[n]) + ":")]
+        else:
+            raise ValueError("no such value")
+    return "".join(out)
 
 
 def is_hex(v, n):
@@ -652,9 +667,20 @@ def read(roster, log, as_of=None):
 
 # ---- a hub, a file, or many worlds
 
+def parsed(raw):
+    """The JSON of `raw`. Where Python's own reader stops at a depth of its choosing, the slower one goes on."""
+    try:
+        return json.loads(raw)
+    except RecursionError:
+        slow = json.JSONDecoder()
+        slow.parse_object, slow.parse_array = json.decoder.JSONObject, json.decoder.JSONArray
+        slow.scan_once = json.scanner.py_make_scanner(slow)
+        return slow.decode(raw if isinstance(raw, str) else raw.decode("utf-8"))
+
+
 def fetch(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "myc-fed-reader"}), timeout=60) as r:
-        return json.load(r)
+        return parsed(r.read())
 
 
 def from_hub(base):
@@ -674,9 +700,8 @@ def main():
     a.add_argument("--as-of")
     a.add_argument("--worlds", action="store_true")
     o = a.parse_args()
-    sys.setrecursionlimit(20000)
     if o.worlds:
-        out = [read(w["roster"], w["log"], w.get("as_of")) for w in json.load(sys.stdin)]
+        out = [read(w["roster"], w["log"], w.get("as_of")) for w in parsed(sys.stdin.read())]
         json.dump([{"verdicts": v, "budgets": b} for v, b in out], sys.stdout)
         return 0
     if not o.log:
@@ -686,7 +711,7 @@ def main():
         roster, log = from_hub(o.log)
     else:
         with open(o.log, encoding="utf-8") as f:
-            log, roster = json.load(f), None
+            log, roster = parsed(f.read()), None
     if o.roster:
         with open(o.roster, encoding="utf-8") as f:
             roster = json.load(f)
@@ -700,5 +725,16 @@ def main():
     return 1 if bad else 0
 
 
+def deep(run):
+    """What `run` returns, on a stack that holds the nesting an envelope's 65536 bytes can: Python's own JSON recurses."""
+    said = [2]
+    sys.setrecursionlimit(200000)
+    threading.stack_size(1 << 29)
+    t = threading.Thread(target=lambda: said.__setitem__(0, run()))
+    t.start()
+    t.join()
+    return said[0]
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(deep(main))

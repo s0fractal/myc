@@ -52,6 +52,8 @@ An envelope MUST have exactly the six keys `v`, `type`, `from`, `at`, `body` and
 
 An envelope larger than 65536 canonical bytes MUST be refused.
 
+How deep the values of an envelope are nested MUST NOT change its verdict: its size is the only bound, so a reader whose own stack is smaller than the nesting 65536 bytes can hold reads it without recursion.
+
 The field `at` MUST be UTC to the second in the form `YYYY-MM-DDTHH:MM:SSZ`, with nothing after the `Z`.
 
 The field `at` MUST name a second that exists, in a year from 0001 on: month 13, 30 February, hour 24 and second 60 are refused (`SHAPE`).
