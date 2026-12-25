@@ -653,8 +653,14 @@ export async function main(argv: string[]): Promise<void> {
       const k = loadKeys() ?? die("no keys: run `fed init` first");
       const interval = Number(a.interval ?? 30) * 1000;
       while (true) {
-        const n = await nodeOnce(k, roster, hub(), { stances: a.stances });
-        console.error(`posted ${n}`);
+        try {
+          const n = await nodeOnce(k, roster, hub(), { stances: a.stances });
+          console.error(`posted ${n}`);
+        } catch (err) {
+          // A hub out of reach for a moment does not end the node.
+          if (a.once) throw err;
+          console.error(`round failed: ${(err as Error).message}`);
+        }
         if (a.once) return;
         await new Promise((r) => setTimeout(r, interval));
       }

@@ -301,7 +301,9 @@ export function remoteHub(base: string): Hub {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(env),
       });
-      const body = await r.json();
+      // What stands before a hub answers for it when it is down, not in JSON.
+      const body = await r.json().catch(() => null) ??
+        { error: `HTTP ${r.status}, no JSON` };
       return {
         ok: !!body.ok,
         id: body.id,
@@ -318,7 +320,12 @@ export function remoteHub(base: string): Hub {
         if (!r.ok) throw new Error(`hub log: HTTP ${r.status}`);
         const page = await r.json();
         out.push(...page.envelopes);
-        if (page.complete || !page.cursor) return out;
+        if (page.complete) return out;
+        // Half a log is not a log: a member would answer again what it has
+        // answered, and a revocation not read would not hold.
+        if (!page.cursor || page.cursor === cursor) {
+          throw new Error("hub log: not complete, and no next page");
+        }
         cursor = page.cursor;
       }
     },

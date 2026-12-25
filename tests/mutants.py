@@ -38,8 +38,68 @@ CLI = "src/x7030_fed_cli.ts"
 NEED_T = "tests/fed_need_test.ts"
 FILE_T = "tests/fed_file_hub_test.ts"
 NOTE_T = "tests/fed_note_test.ts"
+NODE_T = "tests/fed_node_test.ts"
 SHAPE_T, RD = "tests/fed_shape_test.ts", "tests/fed0_reader.py"
 MUTANTS = [
+    # a node's round, its hub over HTTP, its models, its files
+    ("NR01", NODE, 'if (now.members[name])',
+     'if (now.members[name] === null)', NODE_T, ["KEYS-STAY"]),
+    ("NR02", NODE, 'before.get(k) !== v)',
+     'false)', NODE_T, ["FILE-HUB-WRITES-CHANGE"]),
+    ("NR03", NODE, 'if (page.complete) return out;\n        // Half',
+     'if (page.complete || !page.cursor) return out;\n        // Half', NODE_T, ["HUB-LOG-WHOLE"]),
+    ("NR04", NODE, ' || page.cursor === cursor',
+     '', NODE_T, ["HUB-LOG-WHOLE"]),
+    ("NR05", NODE, 'if (!r.ok) throw new Error(`hub log',
+     'if (false) throw new Error(`hub log', NODE_T, ["HUB-LOG-WHOLE"]),
+    ("NR06", NODE, '.catch(() => null) ??',
+     '??', NODE_T, ["HUB-POST-TOLD"]),
+    ("NR07", NODE, 'if (s === "local")',
+     'if (false && (s === "local"))', NODE_T, ["HUB-BY-NAME"]),
+    ("NR08", NODE, 'if (think !== undefined)',
+     'if (false && (think !== undefined))', NODE_T, ["CHAT-CALLS"]),
+    ("NR09", NODE, 'if (r.status === 400)',
+     'if (false && (r.status === 400))', NODE_T, ["CHAT-CALLS"]),
+    ("NR10", NODE, 'got.text === "" && ',
+     '', NODE_T, ["CHAT-CALLS"]),
+    ("NR11", NODE, 'got.done_reason === "length" && ',
+     '', NODE_T, ["CHAT-CALLS"]),
+    ("NR12", NODE, ' && limit < THINKING_PREDICT',
+     '', NODE_T, ["CHAT-CALLS"]),
+    ("NR13", NODE, 'if (env.type === "stance")',
+     'if (false && (env.type === "stance"))', NODE_T, ["NODE-JUDGES"]),
+    ("NR14", NODE, ' && !v.checks.has(b.ask)',
+     '', NODE_T, ["VIEW-BY-TYPE"]),
+    ("NR15", NODE, ' && !v.reveals.has(b.ask)',
+     '', NODE_T, ["SEALS-KEPT"]),
+    ("NR16", NODE, 'if (env.type === "challenge")',
+     'if (false && (env.type === "challenge"))', NODE_T, ["VIEW-BY-TYPE"]),
+    ("NR17", NODE, 'if (broken.has(m))',
+     'if (false && (broken.has(m)))', NODE_T, ["NODE-GOES-ON"]),
+    ("NR19", NODE, 'if (!me || me.revoked)',
+     'if (!me)', NODE_T, ["NODE-ASKS"]),
+    ("NR20", NODE, 'if (b.to.length && !b.to.includes(kp.pub))',
+     'if (false && (b.to.length && !b.to.includes(kp.pub)))', NODE_T, ["NODE-ASKS"]),
+    ("NR21", NODE, '(v.answers.get(ask.id) ?? []).some((a) => a.env.from === kp.pub)',
+     'false', NODE_T, ["NODE-ASKS"]),
+    ("NR22", NODE, 'if (!opts.stances)',
+     'if (false && (!opts.stances))', NODE_T, ["NODE-JUDGES"]),
+    ("NR23", NODE, 'if (!me || me.revoked || dormant',
+     'if (!me || dormant', NODE_T, ["NODE-JUDGES"]),
+    ("NR24", NODE, 'if (!answers.some((a) => a.env.from === kp.pub))',
+     'if (false && (!answers.some((a) => a.env.from === kp.pub)))', NODE_T, ["NODE-JUDGES"]),
+    ("NR25", NODE, 'if (a.env.from === kp.pub)',
+     'if (false && (a.env.from === kp.pub))', NODE_T, ["NODE-JUDGES"]),
+    ("NR26", NODE, 'if (done)',
+     'if (false && (done))', NODE_T, ["NODE-JUDGES"]),
+    ("NR27", NODE, 'if (j.ok) ids.push(id)',
+     'ids.push(id)', NODE_T, ["SEALS-KEPT"]),
+    ("NR28", NODE, 'if (j.ok) {\n      await dropSeal(ask);',
+     'if (true) {\n      await dropSeal(ask);', NODE_T, ["SEALS-KEPT"]),
+    ("NR29", CLI, '          if (a.once) throw err;\n          console',
+     '          throw err;\n          console', NODE_T, ["NODE-STAYS-UP"]),
+    ("NR30", CLI, 'if (a.once) throw err;\n',
+     '', NODE_T, ["NODE-STAYS-UP"]),
     # an envelope's shape, its depth, and a hub's address
     ("SH01", ENV, '    else out.push(opened(next.value, todo));',
      '    else if (todo.length > 6000) throw new Error("too deep");\n    else out.push(opened(next.value, todo));', SHAPE_T, ["NEST-ONE-READING"]),
@@ -440,7 +500,8 @@ def run(test, copy):
     tmp = tempfile.gettempdir()
     # WORLDS starts python3 under a runner's LD_LIBRARY_PATH, which Deno allows only to a test that may run anything
     may = {FILE_T: ["--allow-write"], NEED_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"],
-           NOTE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"], WORLDS: ["--allow-run"]}.get(test, [])
+           NOTE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"], WORLDS: ["--allow-run"],
+           NODE_T: ["--allow-write", "--allow-run"]}.get(test, [])
     r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *may, test], cwd=copy, capture_output=True, text=True,
                        timeout=300, env={**os.environ, "NO_COLOR": "1"})
     return r.stdout + r.stderr
