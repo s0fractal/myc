@@ -842,6 +842,7 @@ export async function main(argv: string[]): Promise<void> {
         die((err as Error).message);
       }
       const interval = Number(a.interval ?? 30) * 1000;
+      if (!(interval > 0)) die("--interval needs a number of seconds");
       while (true) {
         try {
           const n = await nodeOnce(k, roster, hub(), {

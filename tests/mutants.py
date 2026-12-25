@@ -43,6 +43,11 @@ NOTE_T = "tests/fed_note_test.ts"
 NODE_T = "tests/fed_node_test.ts"
 SHAPE_T, RD = "tests/fed_shape_test.ts", "tests/fed0_reader.py"
 MUTANTS = [
+    ("NR33", CLI, 'if (!(interval > 0)) die("--interval', 'if (false) die("--interval', NODE_T, ["NODE-INTERVAL"]),
+    # the round's program: from its day, one day in three, its number not shown
+    ("RR01", CK, "day >= ROUND_RUN_FROM && ", "", T, ["ROUND-RUN"]),
+    ("RR02", CK, "h[15] % 3 === 0", "h[15] % 1 === 0", T, ["ROUND-RUN"]),
+    ("RR03", CK, "!integerTokens(text).includes(gives) && ", "", T, ["ROUND-RUN"]),
     # a node's round, its hub over HTTP, its models, its files
     ("NR01", NODE, 'if (now.members[name])',
      'if (now.members[name] === null)', NODE_T, ["KEYS-STAY"]),

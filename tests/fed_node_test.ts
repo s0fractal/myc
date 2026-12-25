@@ -478,6 +478,9 @@ async function staysUp(): Promise<void> {
     p.kill();
   } catch { /* it has ended */ }
   await p.status;
+  // No number of seconds would be no pause at all.
+  const odd = await start("--once", "--interval", "soon").output();
+  check("NODE-INTERVAL", odd.code !== 0, `${odd.code}`);
   check(
     "NODE-STAYS-UP",
     failed >= 2 && said.includes("posted 0") && once.code !== 0,
