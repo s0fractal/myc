@@ -20,20 +20,29 @@ import {
   reproduceCheck,
   stanceScore,
 } from "./x7050_fed_check.ts";
-import { budgets } from "./x7060_fed_budget.ts";
+import { budgets, dayGiven } from "./x7060_fed_budget.ts";
 import {
   BUDGET_RULES,
   budgetByRule,
   type BudgetRule,
   parseBudgetRule,
+  returns,
   silenceByRule,
   WITNESS_WINDOW_DAYS,
   witnesses,
 } from "./x7070_fed_selection.ts";
+import {
+  diversity,
+  DIVERSITY_MIN_SHARED,
+  DIVERSITY_THRESHOLD_BPS,
+  type DiversityOptions,
+} from "./x7085_fed_diversity.ts";
 import { catches, outcomeOf, type Sealed } from "./x7055_fed_seal.ts";
 import {
+  answerRound,
   change,
   chat,
+  doorFile,
   initKeys,
   loadKeys,
   loadRoster,
@@ -98,7 +107,7 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 --read reads the kept answers again
   fed node [--once] [--stances] [--rule NAME] [--interval S]
                                 answer asks addressed to local members
-                                (--rule NAME drives the node by that rule's budget; dormant members stay skipped per §5.2)
+                                (--rule NAME drives the node by that rule's budget; a dormant member is put only what §5.2.3 says)
   fed show ASK_ID               ask, answers, stances, challenges side by side
   fed challenge ANSWER_ID --quote TEXT --claimed N (--count NEEDLE --in TEXT | --arith EXPR | --run)
   fed challenge ANSWER_ID --test "f(10) == 55"
@@ -127,6 +136,9 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 dormant members and asks admitted while each was dormant
   fed witnesses [--as-of YYYY-MM-DD] [--window ${WITNESS_WINDOW_DAYS}] [--rule NAME] [--json]
                                 witnesses per checkable class over the last N days
+  fed diversity [--as-of YYYY-MM-DD] [--threshold-bps ${DIVERSITY_THRESHOLD_BPS}] [--min-shared ${DIVERSITY_MIN_SHARED}] [--json]
+                                which members miss the same asks in the same way
+                                (clusters such pairs regardless of labels)
   fed verify                    replay the hub log under the roster rule
   fed replay ANSWER_ID          rerun the model locally, compare text hash
   fed serve [--port 8790]       serve the local hub over HTTP (127.0.0.1)
@@ -165,6 +177,21 @@ function fmtCheck(c: { op: string; text: string; needle?: string }): string {
 function die(msg: string): never {
   console.error(msg);
   Deno.exit(1);
+}
+
+/** The whole number an option gives, NaN for any other text: Number reads
+ * 0.99999999999999999 as 1, and a bound or a claim would be another's. */
+function whole(given: string | undefined): number {
+  return /^-?\d+$/.test(given ?? "") ? Number(given) : NaN;
+}
+
+/** An ask's seed as it was given, 42 where none was. */
+function seedOf(given: string | undefined): number {
+  const n = given === undefined ? 42 : whole(given);
+  if (!Number.isSafeInteger(n)) {
+    die(`INVALID_SEED ${given} (expected a whole number)`);
+  }
+  return n;
 }
 
 function resolveId(ids: Iterable<string>, prefix: string): string {
@@ -208,6 +235,14 @@ export function silenceMemberStatus(
   return Object.hasOwn(budAtAsOf, pub) ? "active  " : "revoked ";
 }
 
+/** Canonical JSON output of `fed diversity --json`. */
+export function diversityJson(
+  admitted: { id: string; env: Envelope }[],
+  opts: DiversityOptions = {},
+): string {
+  return canonical(diversity(admitted, opts) as unknown as Json);
+}
+
 export function positionals(argv: string[]): string[] {
   return parseArgs(argv, { string: ["_"] })._.map(String);
 }
@@ -240,6 +275,8 @@ export async function main(argv: string[]): Promise<void> {
       "dir",
       "rule",
       "window",
+      "threshold-bps",
+      "min-shared",
     ],
     boolean: [
       "once",
@@ -256,6 +293,15 @@ export async function main(argv: string[]): Promise<void> {
   });
   const [cmd, ...rest] = a._.map(String);
   if (!cmd || a.help) return console.log(HELP);
+  // The parser reads `--name=` as an option called "name=", which no command
+  // looks at; `--rule=` has its own refusal.
+  const bare = Object.keys(a).find((k) => k.endsWith("=") && k !== "rule=");
+  if (bare) die(`INVALID_OPTION --${bare} (a value is missing)`);
+  try {
+    if (a["as-of"] !== undefined) dayGiven(a["as-of"]);
+  } catch (err) {
+    die((err as Error).message);
+  }
   const roster = loadRoster(a.roster);
   const hub = () => openHub(a.hub, roster);
 
@@ -374,10 +420,14 @@ export async function main(argv: string[]): Promise<void> {
     case "ask": {
       const k = loadKeys() ?? die("no keys: run `fed init` first");
       const prompt = rest.join(" ").trim() || die("ask needs a prompt");
+      const seed = seedOf(a.seed);
+      const names = a.to?.split(",").filter(Boolean);
+      // No name is not every name: an ask to nobody would go to all.
+      if (names && !names.length) die("--to names no member");
       const h = hub();
       const v = await view(roster, await h.log());
       const to: string[] = [];
-      for (const name of (a.to ?? "").split(",").filter(Boolean)) {
+      for (const name of names ?? []) {
         const hit = [...v.members].find(([, m]) =>
           m.name === name || m.model === name || m.name.startsWith(name)
         );
@@ -387,7 +437,7 @@ export async function main(argv: string[]): Promise<void> {
       const env = await sign(k.operator, "ask", {
         prompt,
         to,
-        seed: Number(a.seed ?? 42) | 0,
+        seed,
       });
       const j = await h.post(env);
       if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
@@ -396,6 +446,7 @@ export async function main(argv: string[]): Promise<void> {
     }
     case "need": {
       const k = loadKeys() ?? die("no keys: run `fed init` first");
+      const seed = seedOf(a.seed);
       const { digest, q, why } = await readQuestion(
         await Deno.readFile(rest[0] ?? die("need which FILE?")),
       );
@@ -408,7 +459,7 @@ export async function main(argv: string[]): Promise<void> {
       const env = await sign(k.operator, "ask", {
         prompt: needPrompt(q, rec.words),
         to: [],
-        seed: Number(a.seed ?? 42) | 0,
+        seed,
         need: {
           repository: q.repository,
           record: q.record,
@@ -557,7 +608,7 @@ export async function main(argv: string[]): Promise<void> {
       const check = checkOf(a, prompt);
       // A test quotes the answer's program and claims the number it names.
       const quote = a.test ? programOf(String(ans.text ?? "")) : a.quote;
-      const claimed = a.test ? testClaims(a.test) : Number(a.claimed);
+      const claimed = a.test ? testClaims(a.test) : whole(a.claimed);
       if (!quote || !Number.isSafeInteger(claimed) || !check) {
         die(
           "challenge needs --quote, --claimed N and --count NEEDLE --in TEXT, --arith EXPR or --run; " +
@@ -622,23 +673,12 @@ export async function main(argv: string[]): Promise<void> {
       console.log(`ask ${ask}\n${q.prompt}`);
       if (!a["no-node"]) {
         const say = (l: string) => console.log(l);
-        const asked = [
-          ask,
-          ...await postSealed(k.operator, h, SEALED_PER_ROUND, say),
-        ];
-        // A hub's listing can lag a fresh ask (SPEC §9): pass until the
-        // local members have answered it, at most five times.
-        const mine = Object.values(k.members).map((m) => m.pub);
-        for (let pass = 0; pass < 5; pass++) {
-          await nodeOnce(k, roster, h, { stances: false });
-          const v = await view(roster, await h.log());
-          const done = asked.every((id) => {
-            const heard = (v.answers.get(id) ?? []).map((x) => x.env.from);
-            return mine.every((p) => heard.includes(p) || !v.members.get(p));
-          });
-          if (done) break;
-          await new Promise((r) => setTimeout(r, 40_000));
-        }
+        const sealed = await postSealed(k.operator, h, SEALED_PER_ROUND, say);
+        await answerRound(k, roster, h, ask, sealed, {
+          stances: false,
+          door: doorFile(),
+          wait: () => new Promise((r) => setTimeout(r, 40_000)),
+        });
       }
       const body = { ask, check: q.check, expect: runCheck(q.check) };
       const c = await h.post(await sign(k.operator, "check", body));
@@ -753,7 +793,7 @@ export async function main(argv: string[]): Promise<void> {
         die((err as Error).message);
       }
       const windowDays = a.window !== undefined
-        ? Number(a.window)
+        ? whole(a.window)
         : WITNESS_WINDOW_DAYS;
       if (!Number.isSafeInteger(windowDays) || windowDays < 1) {
         die(`INVALID_WINDOW ${a.window} (expected positive integer)`);
@@ -802,10 +842,53 @@ export async function main(argv: string[]): Promise<void> {
       }
       return;
     }
+    case "diversity": {
+      const thresholdBps = a["threshold-bps"] !== undefined
+        ? whole(a["threshold-bps"])
+        : DIVERSITY_THRESHOLD_BPS;
+      const minShared = a["min-shared"] !== undefined
+        ? whole(a["min-shared"])
+        : DIVERSITY_MIN_SHARED;
+      const v = await view(roster, await hub().log());
+      let rep;
+      try {
+        rep = diversity(v.admitted, {
+          asOf: a["as-of"],
+          thresholdBps,
+          minShared,
+        });
+      } catch (err) {
+        die((err as Error).message);
+      }
+      const bytes = canonical(rep as unknown as Json);
+      if (a.json) return console.log(bytes);
+      console.log(
+        `# diversity as of ${rep.as_of} (threshold_bps ${rep.threshold_bps}, min_shared ${rep.min_shared})  sha256 ${await sha256Hex(
+          bytes,
+        )}`,
+      );
+      console.log(
+        `raw_members ${rep.raw_members}  raw_operators ${rep.raw_operators}  ` +
+          `effective_families ${rep.effective_families}  ratio_bps ${rep.effective_ratio_bps}  ` +
+          `settled_asks ${rep.settled_asks}  monoculture_pairs ${rep.monoculture_pairs.length}  ` +
+          `unmeasured_pairs ${rep.unmeasured_pairs}`,
+      );
+      for (const c of rep.clusters) {
+        console.log(
+          `cluster size=${c.size}  models=${c.models.join(",")}  operators=${
+            c.operators.map((op) => memberName(v, op, roster)).join(",")
+          }`,
+        );
+      }
+      return;
+    }
     case "catches": {
       const v = await view(roster, await hub().log());
       const c = catches(v.admitted);
-      if (a.json) return console.log(canonical(c as unknown as Json));
+      const back = returns(v.admitted);
+      if (a.json) {
+        return console.log(canonical({ ...c, back } as unknown as Json));
+      }
       console.log(
         `# sealed asks opened: ${c.wrong} wrong statements, ${c.right} right`,
       );
@@ -831,6 +914,13 @@ export async function main(argv: string[]): Promise<void> {
           );
         }
       }
+      console.log(`# came back from budget 0: ${back.length}`);
+      for (const r of back) {
+        console.log(
+          `back ${r.at.slice(0, 10)} by a ${r.via}  ` +
+            `false alarms ${r.alarm} of ${r.right}  ${r.name}`,
+        );
+      }
       return;
     }
     case "node": {
@@ -842,12 +932,21 @@ export async function main(argv: string[]): Promise<void> {
         die((err as Error).message);
       }
       const interval = Number(a.interval ?? 30) * 1000;
+      if (!(interval > 0)) die("--interval needs a number of seconds");
+      const door = doorFile();
       while (true) {
-        const n = await nodeOnce(k, roster, hub(), {
-          stances: a.stances,
-          rule,
-        });
-        console.error(`posted ${n}`);
+        try {
+          const n = await nodeOnce(k, roster, hub(), {
+            stances: a.stances,
+            door,
+            rule,
+          });
+          console.error(`posted ${n}`);
+        } catch (err) {
+          // A hub out of reach for a moment does not end the node.
+          if (a.once) throw err;
+          console.error(`round failed: ${(err as Error).message}`);
+        }
         if (a.once) return;
         await new Promise((r) => setTimeout(r, interval));
       }
@@ -858,7 +957,9 @@ export async function main(argv: string[]): Promise<void> {
       const ask = v.byId.get(askId)!;
       const ab = ask.body as { prompt: string; to: string[] };
       if (a.json) {
-        return console.log(JSON.stringify(
+        // As a hub serves it: what senders wrote may be nested past what the
+        // engine's own writer holds, and indented it would be megabytes.
+        return console.log(canonical(
           {
             ask: { id: askId, ...ask },
             check: v.checks.has(askId)
@@ -879,9 +980,7 @@ export async function main(argv: string[]): Promise<void> {
                 ...y.env,
               })),
             })),
-          },
-          null,
-          2,
+          } as unknown as Json,
         ));
       }
       console.log(
@@ -915,7 +1014,7 @@ export async function main(argv: string[]): Promise<void> {
         );
       }
       for (const ans of v.answers.get(askId) ?? []) {
-        const b = ans.env.body as { text: string; eval_ms: number };
+        const b = ans.env.body as { text: string; eval_ms?: number };
         const st = v.stances.get(ans.id) ?? [];
         const tally = (s: string) =>
           st.filter((x) => (x.env.body as { stance: string }).stance === s)
@@ -923,9 +1022,9 @@ export async function main(argv: string[]): Promise<void> {
         console.log(
           `## ${memberName(v, ans.env.from, roster)}  [${
             ans.id.slice(0, 12)
-          }]  ${b.eval_ms} ms  agree ${tally("agree")} / disagree ${
-            tally("disagree")
-          } / unsure ${tally("unsure")}`,
+          }]  ${b.eval_ms === undefined ? "" : `${b.eval_ms} ms  `}agree ${
+            tally("agree")
+          } / disagree ${tally("disagree")} / unsure ${tally("unsure")}`,
         );
         const verdict = cb ? answerVerdict(b.text, cb.expect, ab.prompt) : null;
         if (verdict) console.log(`check: ${verdict}`);

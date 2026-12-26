@@ -267,8 +267,13 @@ export async function replay(roster: Roster, log: unknown[]): Promise<{
  * does not apply it, and another hub may choose other numbers. */
 export const CHALLENGE_QUOTA = { perKeyPerDay: 10, allPerDay: 100 } as const;
 
-/** The challenges one hub admitted on one UTC day: in all and by key. At most
- * `allPerDay` keys, so it is kept as one value. */
+/** How far ahead of a hub's clock an envelope may be dated. Budgets read days
+ * from `at`, so one date years ahead would put every member to sleep. */
+export const AHEAD_MS = 600_000;
+
+/** The challenges one hub admitted on one UTC day: by key, and in `all` those
+ * of keys that are no party. At most `allPerDay` keys and the parties, so it
+ * is kept as one value. */
 export interface DayCount {
   day: string;
   all: number;
@@ -276,11 +281,13 @@ export interface DayCount {
 }
 
 /** One challenge of `from` on `day`: the refusal, or the count with it added.
- * A day that began clears the count; a clock that stepped back does not. */
+ * The limit in all is for keys nobody vouches for: a `party` (an operator or an
+ * active member) neither waits for it nor uses it up. A day that began clears the count; a clock that stepped back does not. */
 export function countOne(
   had: DayCount | null,
   from: string,
   day: string,
+  party = false,
 ): { refused: string } | { next: DayCount } {
   const c = had && had.day >= day ? had : { day, all: 0, by: {} };
   const mine = Object.hasOwn(c.by, from) ? c.by[from] : 0;
@@ -290,14 +297,18 @@ export function countOne(
         `RATE_LIMITED ${CHALLENGE_QUOTA.perKeyPerDay} challenges a day per key`,
     };
   }
-  if (c.all >= CHALLENGE_QUOTA.allPerDay) {
+  if (!party && c.all >= CHALLENGE_QUOTA.allPerDay) {
     return {
       refused:
-        `RATE_LIMITED ${CHALLENGE_QUOTA.allPerDay} challenges a day on this hub`,
+        `RATE_LIMITED ${CHALLENGE_QUOTA.allPerDay} challenges a day by keys of no party`,
     };
   }
   return {
-    next: { day: c.day, all: c.all + 1, by: { ...c.by, [from]: mine + 1 } },
+    next: {
+      day: c.day,
+      all: c.all + (party ? 0 : 1),
+      by: { ...c.by, [from]: mine + 1 },
+    },
   };
 }
 
@@ -309,6 +320,7 @@ export interface Backend {
     from: string,
     day: string,
     look?: boolean,
+    party?: boolean,
   ): Promise<string | null>;
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
@@ -348,10 +360,16 @@ export class MemoryBackend implements Backend {
     }
     return last;
   }
-  async takeChallenge(from: string, day: string, look = false) {
+  async takeChallenge(
+    from: string,
+    day: string,
+    look = false,
+    party = false,
+  ) {
     // No await between the read and the write, which `put` does first thing.
     const raw = this.map.get(QUOTA);
-    const r = countOne(raw ? JSON.parse(raw) as DayCount : null, from, day);
+    const had = raw ? JSON.parse(raw) as DayCount : null;
+    const r = countOne(had, from, day, party);
     if ("refused" in r) return r.refused;
     if (!look) await this.put(QUOTA, JSON.stringify(r.next));
     return null;
@@ -425,8 +443,16 @@ export function admit(
   received = new Date(),
   /** The hub's last word before it stores an admissible one: a refusal. */
   last: () => Promise<string | null> = () => Promise.resolve(null),
+  /** Its first word, before the replayer's work. Both are asked in the turn this
+   * envelope has the store to itself: what stood before it, a card posted at the
+   * same moment too, has been stored by then. */
+  first: () => Promise<string | null> = () => Promise.resolve(null),
 ): Promise<Judgement> {
-  const run = () => admitOne(be, roster, e, received, last);
+  const run = async () => {
+    const refused = await first();
+    if (refused) return { ok: false, problems: [refused] };
+    return admitOne(be, roster, e, received, last);
+  };
   return be.exclusive ? be.exclusive(run) : run();
 }
 
@@ -471,7 +497,34 @@ const CORS = {
   "access-control-allow-headers": "content-type",
 };
 function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body, null, 2) + "\n", {
+  return written(JSON.stringify(body, null, 2), status);
+}
+/** The largest request body read: an envelope of 65536 canonical bytes may be
+ * sent with some space around its members, or its letters escaped. */
+const MAX_BODY_BYTES = 210_000;
+/** The body of `request`, or null once it is longer than `max` bytes: a sender
+ * decides how much it sends, the hub how much it holds. */
+async function bounded(request: Request, max: number): Promise<string | null> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  const reader = request.body?.getReader();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    parts.push(value);
+  }
+  return await new Blob(parts as BlobPart[]).text();
+}
+/** A response of JSON already written. What senders wrote goes out this way, in
+ * the bytes stored: indented, an envelope of 4 kB nested two thousand deep made
+ * a page of 8 MB, and anyone may have a challenge stored. */
+function written(text: string, status = 200): Response {
+  return new Response(text + "\n", {
     status,
     headers: { "content-type": "application/json; charset=utf-8", ...CORS },
   });
@@ -531,22 +584,24 @@ export async function handleFed(
     );
     const cursor = url.searchParams.get("cursor") || undefined;
     const page = await be.list(LOG, cursor, limit);
-    const envelopes = [];
+    const envelopes: string[] = [];
     for (const name of page.names) {
       const raw = await be.get(name);
-      if (raw) envelopes.push(JSON.parse(raw));
+      if (raw) envelopes.push(raw);
     }
-    return json({
-      envelopes,
-      cursor: page.cursor ?? null,
+    const rest = canonical({
       complete: page.complete,
+      cursor: page.cursor ?? null,
     });
+    return written(
+      `{"envelopes":[\n${envelopes.join(",\n")}\n],${rest.slice(1)}`,
+    );
   }
   if (path.startsWith("/envelope/") && request.method === "GET") {
     const id = path.slice("/envelope/".length);
     const key = /^[0-9a-f]{64}$/.test(id) ? await be.get(`fed:id:${id}`) : null;
     const raw = key ? await be.get(key) : null;
-    return raw ? json(JSON.parse(raw)) : json({ error: "not found" }, 404);
+    return raw ? written(raw) : json({ error: "not found" }, 404);
   }
   if (path === "/member" && request.method === "GET") {
     const p = url.searchParams.get("key") ?? "";
@@ -554,8 +609,8 @@ export async function handleFed(
     return m ? json(m) : json({ error: "not a member" }, 404);
   }
   if (path === "/envelopes" && request.method === "POST") {
-    const text = await request.text();
-    if (text.length > 70000) {
+    const text = await bounded(request, MAX_BODY_BYTES);
+    if (text === null) {
       return json({ ok: false, problems: ["TOO_LARGE request body"] }, 413);
     }
     let parsed: unknown;
@@ -570,17 +625,29 @@ export async function handleFed(
     const now = new Date();
     const day = now.toISOString().slice(0, 10);
     const challenge = env.type === "challenge";
-    if (challenge) { // before the replayer's work, though others may be ahead
-      const limited = await be.takeChallenge(env.from, day, true);
-      if (limited) return json({ ok: false, problems: [limited] }, 429);
-    }
-    const j = await admit(
-      be,
-      roster,
-      parsed,
-      now,
-      challenge ? () => be.takeChallenge(env.from, day) : undefined,
-    );
+    // Whether the hub's limit in all holds the sender: read when it is asked, a
+    // card may have been admitted since the request came.
+    const party = async () => {
+      const m = await backendLookup(be).member(env.from);
+      return roster.operators.some((o) => o.key === env.from) ||
+        (m !== null && !m.revoked);
+    };
+    const ahead = Date.parse(env.at) > now.getTime() + AHEAD_MS
+      ? `AHEAD dated ${env.at}, and it is ${now.toISOString()} here`
+      : null;
+    const take = async (look: boolean) =>
+      challenge
+        ? await be.takeChallenge(env.from, day, look, await party())
+        : null;
+    // The look spares the replayer's work. An envelope dated ahead is refused
+    // for that whatever the count: sent again once the clock is there, it may
+    // find room, and a sender told of the limit alone would not know to wait.
+    const first = async () => {
+      const limited = await take(true);
+      return limited ? ahead ?? limited : null;
+    };
+    const last = async () => ahead ?? await take(false);
+    const j = await admit(be, roster, parsed, now, last, first);
     const status = isCode(j.problems[0], "DUPLICATE")
       ? 409
       : isCode(j.problems[0], "RATE_LIMITED")

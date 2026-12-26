@@ -442,6 +442,100 @@ async function cases() {
       (await named(one.text, claim))!.words === "It MUST.",
   );
 
+  // A finding is open while it stands, as Warrant says of a challenge.
+  const against = (target: string, more = {}) => ({
+    kind: "challenge",
+    schema: "finding@1",
+    actor: "c",
+    body: { target, statement: "P2 It MUST not", ...more },
+  });
+  const guard = (quorum: number) => ({ quorum });
+  const bases = await store(
+    { body: { state: "open", statement: "a head" }, guard: guard(1) },
+    against("f".repeat(64)),
+  );
+  const [base, astray] = bases.ids;
+  const then = await store(
+    against(base),
+    { ...against(base), schema: null },
+    { lineage: base, body: { statement: "second" }, guard: guard(1) },
+    { lineage: base, body: { statement: "no guard" } },
+  );
+  const [finding, bare, newer, unguarded] = then.ids;
+  // Two are asked for: one, or one twice, does not settle it.
+  const pair = { quorum: 2, match: { verdict: "accept", scope: "all" } };
+  const two = await store(
+    { lineage: base, body: { statement: "by two" }, guard: pair },
+    { schema: "claim@1", body: { text: "It MUST." }, guard: guard(2) },
+    { schema: "claim@1", body: { text: "It MUST." }, guard: guard(0) },
+    {
+      lineage: base,
+      body: { statement: "of no scope" },
+      guard: { quorum: 1, match: { verdict: "accept", scope: null } },
+    },
+  );
+  const [byTwo, claim2, claim0, noScope] = two.ids;
+  const last = await store(
+    { lineage: newer, body: { statement: "third" }, guard: guard(1) },
+    against(newer),
+  );
+  const verdictOn = (target: string, actor: string, verdict = "accept") => ({
+    kind: "attest",
+    schema: null,
+    actor,
+    body: { target, verdict },
+  });
+  const openAt = async (id: string, ...more: Record<string, unknown>[]) =>
+    await is(
+      bases.text + then.text + last.text + two.text +
+        (await store(...more)).text,
+      id,
+    );
+  const sworn = (actor: string, more = {}) => ({
+    ...verdictOn(byTwo, actor),
+    body: { target: byTwo, verdict: "accept", scope: "all" },
+    ...more,
+  });
+  const unscoped = verdictOn(noScope, "b"); // says nothing of a scope
+  const stands = [
+    await openAt(finding),
+    await openAt(finding, unscoped),
+    await openAt(bare),
+    await openAt(finding, verdictOn(newer, "a")), // its own author
+    await openAt(finding, verdictOn(newer, "b", "declined")),
+    await openAt(finding, verdictOn(base, "b")), // the version it is against
+    await openAt(finding, verdictOn(unguarded, "b")),
+    await openAt(last.ids[1], verdictOn(newer, "b")),
+    await openAt(finding, sworn("b")),
+    await openAt(finding, sworn("b"), sworn("b", { at: 9 }), sworn("a")),
+    await openAt(finding, sworn("b"), verdictOn(byTwo, "c")), // not all of it
+    await openAt(claim2, verdictOn(claim2, "b")),
+    await openAt(claim0),
+  ];
+  const settled = [
+    await openAt(finding, verdictOn(newer, "b")),
+    await openAt(finding, {
+      ...unscoped,
+      body: { ...unscoped.body, scope: null },
+    }),
+    await openAt(finding, verdictOn(last.ids[0], "b")),
+    await openAt(finding, sworn("b"), sworn("c")),
+    await openAt(claim2, verdictOn(claim2, "b"), verdictOn(claim2, "c")),
+    await openAt(finding, {
+      lineage: base,
+      body: { text: "n" },
+      guard: guard(0),
+    }),
+    await openAt(astray), // against what the store does not hold
+  ];
+  check(
+    "NEED-FINDING",
+    stands.every((x) => x === true) && settled.every((x) => x === false) &&
+      (await named(bases.text + then.text, finding))!.words ===
+        "P2 It MUST not",
+    [stands, settled],
+  );
+
   const asked: [string, RequestInit | undefined][] = [];
   const answer = (status: number) =>
     ((u: string, i?: RequestInit) => {

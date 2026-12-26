@@ -9,11 +9,12 @@
 
 import type { Envelope } from "./x7000_fed_envelope.ts";
 import { answerVerdict, isSeal } from "./x7050_fed_check.ts";
-import { outcomeOf, SealReader } from "./x7055_fed_seal.ts";
+import { catches, outcomeOf, SealReader } from "./x7055_fed_seal.ts";
 import {
   BUDGET,
   type Budgets,
   budgets,
+  dayGiven,
   type MemberBudget,
 } from "./x7060_fed_budget.ts";
 
@@ -283,7 +284,7 @@ function simulateRule(
     waiting.delete(ask);
   };
 
-  const stop = asOf !== undefined ? dayOf(`${asOf}T00:00:00Z`) : null;
+  const stop = asOf !== undefined ? dayGiven(asOf) : null;
   for (const { id, env } of admitted) {
     if (env.type === "challenge" && !state.has(env.from)) {
       challenge(id, env);
@@ -440,6 +441,24 @@ export function budgetByRule(
   return { rule: checked, as_of: sim.asOf, members, wakes: sim.wakes };
 }
 
+/** A member that was at 0 and is not any more. */
+export interface Return extends WakeEvent {
+  /** Right statements it called wrong, of all right ones it judged: a member
+   * that calls everything wrong also comes back, and is seen here. */
+  alarm: number;
+  right: number;
+}
+
+/** Every return from dormancy under the §5.2 budget, in log order, with what
+ * the member's calls on sealed asks have been so far. */
+export function returns(admitted: { id: string; env: Envelope }[]): Return[] {
+  const calls = catches(admitted).members;
+  return budgetByRule(admitted).wakes.map((w) => {
+    const { alarm, kept } = calls[w.member] ?? { alarm: 0, kept: 0 };
+    return { ...w, alarm, right: alarm + kept };
+  });
+}
+
 /** Report dormant members and every ask admitted while they were dormant
  * under the named selection rule. */
 export function silenceByRule(
@@ -523,9 +542,7 @@ export function witnesses(
       knownMembers.delete(pub);
     }
   }
-  const endDay = opts.asOf !== undefined
-    ? dayOf(`${opts.asOf}T00:00:00Z`)
-    : lastDay;
+  const endDay = opts.asOf !== undefined ? dayGiven(opts.asOf) : lastDay;
   const asOfName = endDay === null ? "" : dayName(endDay);
   const windowStartDay = endDay === null ? null : endDay - (windowDays - 1);
   const windowStartName = windowStartDay === null

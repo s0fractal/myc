@@ -127,10 +127,10 @@ outside the Basic Multilingual Plane, count by UTF-16 code units.)
 | status | meaning |
 | --- | --- |
 | 201 | stored: `{"ok": true, "id": ...}` |
-| 403 | refused, with a code: `UNKNOWN_REF`, `NOT_ANSWER`, `QUOTE_ABSENT`, `CLAIM_NOT_QUOTED`, `CHECK_NOT_IN_ASK`, `NOT_REPRODUCED`, `NO_CONTRADICTION`, `BAD_SIGNATURE` |
+| 403 | refused, with a code: `UNKNOWN_REF`, `NOT_ANSWER`, `QUOTE_ABSENT`, `CLAIM_NOT_QUOTED`, `CHECK_NOT_IN_ASK`, `NOT_REPRODUCED`, `NO_CONTRADICTION`, `BAD_SIGNATURE`; or `AHEAD`: `at` is more than ten minutes ahead of the hub's clock |
 | 409 | this exact envelope is already stored |
 | 422 | wrong shape (`SHAPE ...`), e.g. an unknown `check.op` |
-| 429 | `RATE_LIMITED`: 10 challenges a day per key, 100 a day for all keys |
+| 429 | `RATE_LIMITED`: 10 challenges a day per key, 100 a day for all keys that are no operator's or member's |
 
 Nothing you send grants you any other right: a challenge cannot ask, answer,
 bind a model or take a stance. Everything on the hub is public.

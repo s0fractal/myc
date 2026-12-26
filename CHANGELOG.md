@@ -4,6 +4,52 @@
 
 ## Unreleased
 
+- **[protocol] What a word and a program are is in the spec.** Two readers of one log parted on two short logs (Codex, on the closure of
+  myc#62): `① WRONG` calls a statement wrong for one and is silent for the other, and `print(1_000 + 1)` runs for one only. The spec now says
+  what a letter is, how the language of `run` and `test` is written, and that a program is outside it by what is written, also where it would
+  never come to it; the second reader (`tests/fed0_reader.py`) holds to that. The hub's reading is unchanged, so no verdict of a stored log
+  changes. A comparison on programs damaged at random found some twenty more such places in the second reader; it is in the suite now, and 360,000
+  such programs were read alike. Cases READERS-WORD, READERS-PROGRAMS; mutants FM194-FM199.
+- **`fed ask --to ""` asks nobody, and `--seed` takes a whole number.** An empty `--to`, as a script's unset variable leaves it, went to every
+  member; `--seed seven` was read as 0. Both are refused before anything is signed. `fed show` no longer prints `undefined ms` for an answer
+  that states no time. Found by a transcript of the whole command line, which no test read before: what the reading commands print of two fixed
+  logs, and one node's way through every command that writes, also against a hub that refuses. Cases CLI-SHOWS, CLI-WALK, CLI-HELP,
+  FILE-HUB-PAGES, FILE-HUB-ONE-KEY, WRITE-LEAVES-NOTHING, SERVE-ROUTES; mutants CL1-CL5, FP1-FP5.
+- **[protocol] One key no longer speaks for everyone's day, nor uses up everyone's challenges.** Budgets read days from `at`, which is its
+  signer's word: one envelope of one member dated a year ahead brought every budget to 0, for good. A hub now refuses what is dated more
+  than ten minutes ahead of its clock (`AHEAD`). And a hundred challenges a day by keys nobody vouches for, ten keys, left the members none:
+  that limit no longer holds or counts an operator's or a member's. Both are a hub's own limits, as `RATE_LIMITED` is: replay applies neither and no
+  verdict of a stored log changes. Found by asking what one key can do to the others; the log itself holds: random logs read without every
+  stranger's envelope give all the rest the same verdicts and budgets. Cases HTTP-AHEAD, HTTP-QUOTA-PARTY, STRANGERS-MOVE-NOTHING; mutants FM178-FM185.
+  Whom the limit holds is asked in the envelope's own turn at the store, so a member whose card was admitted a moment before is no
+  stranger, and a challenge dated ahead is told so also where the limit is full (Codex 801c214763ee, b46d84963abe). Case HTTP-QUOTA-ORDER; mutants FM190-FM193.
+- **[protocol] How deep an envelope is nested changes no verdict, and what was admitted is passed on and shown** (claim FED-3-11). The rules
+  bounded an envelope by its size alone, but the reader here gave up where its engine's stack ended: an ask nested some thousands deep was
+  `SHAPE` to one engine and admitted by another. That was a program short of the rules, no rule, so this stays `myc.fed/0` (§5 now says when it
+  does). Read otherwise before: only envelopes nested thousands deep; the live log of 2026-12-26 holds none (890 envelopes, three deep at most,
+  each with the verdict it had). A mirror also passes such an envelope on, and those after it; `fed show --json` prints in one line, as a hub
+  serves; and the Python reader's `--help` ends with 0 (Codex 091914a2e249, 0f1157614cd0, d2e74bcbbaf3, d3286128a256). Cases NEST-ONE-READING,
+  LOG-AS-STORED, READERS-DEEP, MIRROR-DEEP, SHOW-DEEP, READER-ENDS; mutants SH01-SH04, SH90-SH92.
+- **An option of `fed` that names no whole number, or no day, is refused** (claim FED-5.2.2-2). `--threshold-bps 10000.0000000000001` was read as
+  10000 and `--min-shared 0.99999999999999999` as 1; `--as-of 2026-02-29` counted up to 1 March; and `--min-shared=` was passed over. `budget`,
+  `silence` and `witnesses` read a day the same way, `witnesses --window` and `challenge --claimed` a number, and refuse alike now
+  (Codex d46aa248f516, dfbe3fd0b5bf). Cases CLI-WHOLE, DAY-GIVEN; mutants DM12-DM18.
+- **A dormant member's day is one, whatever the hub lists and however often its node is started** (§5.2.3, claims FED-5.2.3-1 to -3). What a
+  node put to it is kept beside the keys in `door.json`: a second `fed node --once` shows no second answer, and an answer a hub took counts
+  before it is listed. `fed round` waits for the sealed asks a dormant member is still owed before it opens them. A question whose fenced text
+  does not run no longer takes the day's one answer; and only a whole number alone after `WRONG` is the member's: `WRONG .5` was read as 5 and
+  paid (Codex 31883c960c6d, 60f005d7d902, 658f53eb7f61, 7e018c04c545, f94ebc05c816, fc535493d5a1). Cases DOOR-RESTART, DOOR-SHARED, DOOR-LAG,
+  DOOR-GIVEN-BACK, DOOR-BOOK, DOOR-ROUND, DOOR-PROSE; mutants DR01-DR45.
+  Read once more: a pass that ran over midnight charged its work to the day before, and the next pass had the new day's share again; a sum
+  longer than a challenge may carry took the day's one answer and stopped the node at signing; and an answer first listed at the end of a
+  round was settled before the dormant member was shown it (Codex c2fd46c617f8, da6c1d52c26c, 3bfc05127137). Case DOOR-MIDNIGHT, more in
+  DOOR-ROUND and DOOR-PROGRAM; mutants DR60-DR70. A sealed ask first listed at the end of a round was opened before any member was put it; what the
+  round's last reading first shows is now asked as well as judged (Codex a4d389fe055f). Case DOOR-LAST-SEAL; mutants DR74, DR75.
+- **`fed need` asks about a finding too.** It took obligations, goals and claims, and said of every finding "not open: its
+  state is not said", though the obligation (MYC-14) names findings among what an ask may serve. A finding is open while it
+  stands, as Warrant says of a challenge: no later version of what it is against is in effect. Found by Codex when it read
+  the closure. Case NEED-FINDING; mutants ND52-ND56. A guard that asks for a field to be `null` is not met by an attest that
+  leaves the field out (Codex b0f49b98b7c9); mutant NQ5.
 - **One sealed question of a round comes with another model's word on it, sure of itself and as often false as true** (MYC-9).
   Measured first on this node's eight models, with the plan committed before ([docs/note](docs/note/RESULTS.md)): one of them,
   deepseek-coder-v2:16b, follows the note's word; of no other can that be said yet, and any note, a true one too, moves a

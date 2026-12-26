@@ -16,6 +16,7 @@ import {
   type KeyPair,
   keyPairFromSeed,
   sha256Hex,
+  sign,
   toHex,
 } from "../src/x7000_fed_envelope.ts";
 import {
@@ -26,6 +27,7 @@ import {
 } from "../src/x7010_fed_hub.ts";
 import { budgets } from "../src/x7060_fed_budget.ts";
 import { sealOf } from "../src/x7055_fed_seal.ts";
+import { runProgram } from "../src/x7040_fed_replayer.ts";
 
 type Body = Record<string, unknown>;
 export interface World {
@@ -86,14 +88,18 @@ const SIGNERS = new Map(
   ),
 );
 
-export async function world(seed: number): Promise<World> {
+function random(seed: number): (n: number) => number { // mulberry32
   let state = seed + 1;
-  const rnd = (n: number) => { // mulberry32
+  return (n) => {
     state = (state + 0x6d2b79f5) | 0;
     let t = Math.imul(state ^ (state >>> 15), 1 | state);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) % n;
   };
+}
+
+export async function world(seed: number): Promise<World> {
+  const rnd = random(seed);
   const pick = <T>(xs: readonly T[]): T => xs[rnd(xs.length)];
   const odd = (n: number) => rnd(n) === 0;
 
@@ -606,22 +612,78 @@ export async function ours(w: World): Promise<string> {
   return canonical({ verdicts, budgets: b } as unknown as Json);
 }
 
-export async function theirs(ws: World[]): Promise<string[]> {
+export async function theirs(
+  ws: World[],
+  written: (ws: unknown) => string = JSON.stringify,
+): Promise<string[]> {
+  return (await reader("--worlds", written(ws))).map(canonical);
+}
+
+async function reader(mode: string, given: string): Promise<Json[]> {
   const p = new Deno.Command("python3", {
     args: [
       new URL("./fed0_reader.py", import.meta.url).pathname,
-      "--worlds",
+      mode,
     ],
     stdin: "piped",
     stdout: "piped",
     stderr: "inherit",
   }).spawn();
   const w = p.stdin.getWriter();
-  await w.write(new TextEncoder().encode(JSON.stringify(ws)));
+  await w.write(new TextEncoder().encode(given));
   await w.close();
   const out = await p.output();
-  return (JSON.parse(new TextDecoder().decode(out.stdout)) as Json[])
-    .map(canonical);
+  return JSON.parse(new TextDecoder().decode(out.stdout));
+}
+
+/** What a program is damaged with: what Python has and the language has not,
+ * and what stands where it may not. */
+const BITS =
+  ('( ) , = : \n 1 0 _ None return x range print int + - * ** // / ; \\ \t "" ' +
+    '\'a\' """ if else not and True x:int . 1_0 0x1 00 é ① break continue pass ' +
+    "def in is for ~ < == += # [ ] @ := -> 1234567890123456789 \r while (None) (a) " +
+    ",) f(1) bool str global *a a=1").split(" ");
+
+/** Programs of the corpus, each damaged in one to three places. */
+export async function programs(seed: number, count: number): Promise<string[]> {
+  const file = new URL("./vectors/run.json", import.meta.url);
+  const whole = (JSON.parse(await Deno.readTextFile(file)).programs as {
+    program: string;
+  }[]).map((p) => p.program);
+  const rnd = random(seed);
+  return Array.from({ length: count }, () => {
+    const parts = whole[rnd(whole.length)].match(
+      /[A-Za-z_]+|\d+| +|\n|[^\sA-Za-z_\d]+/g,
+    )!;
+    for (let n = 1 + rnd(3); n > 0; n--) {
+      const at = rnd(parts.length), bit = BITS[rnd(BITS.length)];
+      const way = rnd(4);
+      if (way === 0) parts[at] = "";
+      else if (way === 1) parts[at] = `(${parts[at]})`;
+      else parts[at] = way === 2 ? bit : `${bit} ${parts[at]}`;
+    }
+    return parts.join("");
+  });
+}
+
+const printed = (p: string): number | null => {
+  try {
+    return runProgram(p);
+  } catch {
+    return null;
+  }
+};
+
+/** The programs that one reader runs and the other does not, or otherwise. */
+export async function apartOn(ps: string[]) {
+  const mine = ps.map(printed);
+  const other = await reader("--programs", JSON.stringify(ps));
+  return {
+    ran: mine.filter((x) => x !== null).length,
+    apart: ps.flatMap((p, i) =>
+      mine[i] === other[i] ? [] : [`${mine[i]}, theirs ${other[i]}: ${p}`]
+    ),
+  };
 }
 
 /** The worlds whose two readings differ, and the verdicts met. */
@@ -649,6 +711,48 @@ export async function compare(seeds: number[]) {
   return { apart, met };
 }
 
+/** What the keys no operator is and no card names said, taken out of a log with
+ * all that speaks of it: the readings of the rest that change by it. A member's
+ * challenge may count once no stranger was the first to refute the same answer. */
+export async function without(seeds: number[]) {
+  const moved: string[] = [];
+  let taken = 0;
+  for (const seed of seeds) {
+    const w = await world(seed);
+    const log = w.log as (Envelope | null)[];
+    const known = new Set([
+      ...w.roster.operators.map((o) => o.key),
+      ...log.filter((e) => e?.type === "card").map((e) => e!.body?.member),
+    ]);
+    const stranger = (e: Envelope | null) =>
+      typeof e?.from === "string" && !known.has(e.from);
+    const gone = new Set<unknown>();
+    for (const e of log) {
+      if (stranger(e)) gone.add(await envelopeId(e!).catch(() => ""));
+    }
+    const rest = [...log.keys()].filter((i) =>
+      !stranger(log[i]) && !gone.has(log[i]?.body?.target) &&
+      !gone.has(log[i]?.body?.ask)
+    );
+    taken += log.length - rest.length;
+    const all = JSON.parse(await ours(w));
+    const few = JSON.parse(await ours({ ...w, log: rest.map((i) => log[i]) }));
+    if (`${rest.map((i) => all.verdicts[i])}` !== `${few.verdicts}`) {
+      moved.push(`${seed}: a verdict`);
+    }
+    if (all.budgets.as_of !== few.budgets.as_of) moved.push(`${seed}: the day`);
+    for (const [k, now] of Object.entries(few.budgets.members)) {
+      const m = now as { challenges: number };
+      const was = all.budgets.members[k];
+      if (was?.challenges < m.challenges) continue;
+      if (canonical(was ?? null) !== canonical(now as Json)) {
+        moved.push(`${seed}: the budget of ${k.slice(0, 8)}`);
+      }
+    }
+  }
+  return { moved, taken };
+}
+
 const upFrom = (first: number, count: number) =>
   Array.from({ length: count }, (_, i) => first + i);
 /** Worlds that hold what few do: a challenge by another number than the
@@ -667,9 +771,105 @@ Deno.test("two readers of one log agree (worlds)", async () => {
     apart.length === 0,
     `${apart.length}, the first is ${apart[0]?.seed}: ${apart[0]?.what}`,
   );
+  // One ask as deep as its size allows: the reading is not the engine's stack's.
+  let x: Json = 1;
+  for (let i = 0; i < 4000; i++) x = i % 2 ? [x] : { a: x };
+  const deep: World = {
+    roster: { v: "", operators: [{ key: OP.pub, name: "o", since: "" }] },
+    log: [await sign(OP, "ask", { prompt: "q", to: [], seed: 1, x })],
+  };
+  const mine = await ours(deep).catch((e) => `${e}`);
+  // JSON.stringify recurses as well: the world is written as an envelope is.
+  const [other] = await theirs([deep], canonical).catch((e) => [`${e}`]);
+  check(
+    "READERS-DEEP",
+    mine === other && JSON.parse(mine).verdicts[0] === "ADMITTED",
+    `ours ${mine.slice(0, 200)}, theirs ${other?.slice(0, 200)}`,
+  );
+  // An answer's first word is of letters: ① is none (Codex, G1 on #62).
+  const v = JSON.parse(
+    await Deno.readTextFile(new URL("./vectors/fed0.json", import.meta.url)),
+  );
+  const env = (i: number): Envelope => v.log[i].envelope;
+  const judge2 = await keyPairFromSeed(v.keys.m2.seed);
+  const words = await Promise.all(
+    ["1 WRONG", "① WRONG", "Ⅳ. wrong", "ªWRONG"].map(async (text) => {
+      const body = {
+        ask: env(40).body.ask,
+        text,
+        text_sha256: await sha256Hex(text),
+      };
+      const said = await sign(judge2, "answer", body, env(40).at);
+      return { roster: v.roster, log: [env(15), env(39), said, env(46)] };
+    }),
+  );
+  const heard = await Promise.all(words.map(ours));
+  const earned = heard.map((h) =>
+    JSON.parse(h).budgets.members[judge2.pub].budget
+  );
+  check(
+    "READERS-WORD",
+    `${heard}` === `${await theirs(words)}` && earned[0] > earned[3] &&
+      earned[1] === earned[0] && earned[2] === earned[0],
+    `ours ${earned}`,
+  );
+  // What Python reads and the language has not, and the other way round.
+  const fixed: [string, number | null][] = [
+    ["print(1000 + 1)", 1001],
+    ["print(1_000 + 1)", null],
+    ["print(0x10)", null],
+    ["print(1234567890123456789 // 10 ** 9)", null],
+    ["def f(a):\n    if a: return a\n    return b.c\nprint(f(1))", null],
+    ["def f(a):\n    (a) = 2\n    return a\nprint(f(1))", null],
+    ["def f(a):\n    a, b = (a, 2)\n    return b\nprint(f(1))", null],
+    ["def f(a):\n    a, b = (a), (2)\n    return b\nprint(f(1))", 2],
+    ["def f(a: (int)):\n    return a\nprint(f(1))", null],
+    ["def f(a, a):\n    return a\nprint(f(1, 2))", null],
+    ["def f(a):\n    a: int\n    return a\nprint(f(1))", null],
+    ["def f(a):\n    if a > 1: break\n    return a\nprint(f(1))", null],
+    [
+      "def range(a):\n    return a\ndef f():\n    for i in range(2): pass\n    return i\nprint(f())",
+      null,
+    ],
+    [
+      "def f(a,):\n    'a \u00e9 text'\n    return a  # \\ ; \u00e9\nprint(f(1,))",
+      1,
+    ],
+    ["print(1,)", null],
+    ["def f(a):\n    return a\n    *b = 1\nprint(f(1))", null],
+    ["def f(a):\n    return a\n    b, = 1, 2\nprint(f(1))", null],
+    ["def f(a):\n    return a\n    b = (1, 2)\nprint(f(1))", null],
+    ["(print(1))", null],
+  ];
+  const told = await apartOn(fixed.map(([p]) => p));
+  const misread = fixed.filter(([p, n]) => printed(p) !== n);
+  const many = await apartOn(await programs(1, 6000));
+  const wrongly = [...told.apart, ...misread.map(([p]) => p), ...many.apart];
+  check(
+    "READERS-PROGRAMS",
+    wrongly.length === 0 && many.ran > 300,
+    `${wrongly.length} apart, ${many.ran} ran, the first is ${wrongly[0]}`,
+  );
+  // The reader works in a thread, which keeps what argparse ends the program
+  // with: help that was given is no failure, and a wrong call is one.
+  const ends = await Promise.all([["--help"], []].map(async (args) => {
+    const r = await new Deno.Command("python3", {
+      args: ["tests/fed0_reader.py", ...args],
+      stdout: "null",
+      stderr: "null",
+    }).output();
+    return r.code;
+  }));
+  check("READER-ENDS", `${ends}` === "0,2", `${ends}`);
   // Worlds that reached no refusal would agree about nothing.
   const never = CODES.filter((c) => !met.has(c));
   check("READERS-MEET", never.length === 0, `never met: ${never}`);
+  const { moved, taken } = await without(upFrom(0, 150));
+  check(
+    "STRANGERS-MOVE-NOTHING",
+    moved.length === 0 && taken > 500,
+    `${moved.slice(0, 5)}; ${taken} taken`,
+  );
   if (failures.length) throw new Error(failures.join(" "));
 });
 
