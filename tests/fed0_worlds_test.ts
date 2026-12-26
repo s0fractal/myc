@@ -666,6 +666,91 @@ export async function programs(seed: number, count: number): Promise<string[]> {
   });
 }
 
+/** Programs made up by the grammar of SPEC §5.4 itself, most of them within the
+ * language: blocks on the line of their `:` or below it, expressions of every
+ * kind, about the twenty levels that may stand inside one another. */
+export function written(seed: number, count: number): string[] {
+  const rnd = random(seed);
+  const one = (from: string) => {
+    const all = from.split(" ");
+    return all[rnd(all.length)];
+  };
+  const exp = (d: number): string => {
+    const e = () => exp(d - 1);
+    if (d <= 0) return one("a b n 0 1 2 7 True False");
+    return [
+      () => `${e()} ${one("+ - * // % & | ^ << >> **")} ${e()}`,
+      () => `${e()} ${one("== != < <= > >=")} ${e()}`,
+      () => `${e()} ${one("and or")} ${e()}`,
+      () => `${one("- + ~ not")} ${e()}`,
+      () => `(${e()})`,
+      () => `(${e()} if ${e()} else ${e()})`,
+      () => `${one("abs int")}(${e()}${one("- - - ,").replace("-", "")})`,
+      () => `${one("min max")}(${e()}, ${e()})`,
+      () => `${e()} + ${e()} - ${e()}`,
+      () => exp(0),
+    ][rnd(10)]();
+  };
+  // One kind of thing, inside itself so many times.
+  const deep = (n: number): string => {
+    const [head, tail] = [
+      ["(", ")"],
+      ["+", ""],
+      ["-", ""],
+      ["not ", ""],
+      [
+        "abs(",
+        ")",
+      ],
+      ["2 ** ", ""],
+      ["1 if a else ", ""],
+      ["~(", ")"],
+    ][rnd(8)];
+    return head.repeat(n) + "a" + tail.repeat(n);
+  };
+  const block = (d: number, pad: string, loop: boolean): string => {
+    const line = () => {
+      const v = one("a b n");
+      return [
+        () => `${v} = ${exp(2)}`,
+        () => `${v} ${one("+= -= *= //= %= &= |= ^= <<= >>= **=")} ${exp(1)}`,
+        () => `a, b = ${exp(1)}, ${exp(1)}`,
+        () => `a = b = ${exp(1)}`,
+        () => `${v}: ${one("int bool")} = ${exp(1)}`,
+        () => `return ${exp(2)}`,
+        () => loop ? one("break continue") : "pass",
+        () => rnd(6) ? exp(1) : `${v} = ${deep(17 + rnd(5))}`,
+      ][rnd(8)]();
+    };
+    const body = (inLoop: boolean) =>
+      rnd(3) === 0
+        ? ` ${line().replace(/^(break|continue)$/, inLoop ? "$1" : "pass")}\n`
+        : `\n${block(d - 1, pad + " ".repeat(1 + rnd(4)), inLoop)}`;
+    let out = "";
+    for (let n = 1 + rnd(3); n > 0; n--) {
+      const way = d > 0 ? rnd(6) : 5;
+      if (way === 0) {
+        out += `${pad}if ${exp(2)}:${body(loop)}`;
+        if (rnd(2)) out += `${pad}elif ${exp(1)}:${body(loop)}`;
+        if (rnd(2)) out += `${pad}else:${body(loop)}`;
+      } else if (way === 1) out += `${pad}while ${exp(1)}:${body(true)}`;
+      else if (way === 2) {
+        const range = ["range(3)", "range(a, 5)", "range(9, b, -2)"][rnd(3)];
+        const it = rnd(9) ? range : `(${range})`;
+        out += `${pad}for ${one("a n")} in ${it}:${body(true)}`;
+      } else out += `${pad}${line()}\n`;
+    }
+    return out;
+  };
+  return Array.from(
+    { length: count },
+    () =>
+      `def f(a, b):\n  n = 3\n${block(2, "  ", false)}  return a + b\nprint(f(${
+        rnd(9)
+      }, ${rnd(4)}) + 0)`,
+  );
+}
+
 const printed = (p: string): number | null => {
   try {
     return runProgram(p);
@@ -840,10 +925,65 @@ Deno.test("two readers of one log agree (worlds)", async () => {
     ["def f(a):\n    return a\n    b, = 1, 2\nprint(f(1))", null],
     ["def f(a):\n    return a\n    b = (1, 2)\nprint(f(1))", null],
     ["(print(1))", null],
+    // Codex on #69: a suite on its header's line, parentheses round a range.
+    [
+      "def f(n):\n    for i in range(n): y = i + 2\n    return y\nprint(f(4))",
+      5,
+    ],
+    ["def f(x):\n    if abs(x): y = x + 2\n    return y\nprint(f(3))", 5],
+    [
+      "def f(n):\n    for i in (range(n)): pass\n    return i\nprint(f(4))",
+      null,
+    ],
+    ["def f(a):\n    a ** 2\n    return a\nprint(f(3))", 3],
+    // Twenty levels stand inside one another, and no twenty-first: print's own
+    // expression is the first of them.
+    ...([
+      ["(", ")", 0],
+      ["+", "", 0],
+      ["-", "", 0],
+      ["not ", "", null],
+      ["abs(", ")", 0],
+      ["1 ** ", "", 1],
+      ["1 if 0 else ", "", 0],
+    ] as [string, string, number | null][]).flatMap(([head, tail, gives]) => {
+      const p = (n: number) => `print(${head.repeat(n)}0${tail.repeat(n)})`;
+      return [[p(19), gives], [p(20), null]] as [string, number | null][];
+    }),
+    ...[[18, 1], [19, null]].map(([n, gives]) =>
+      [
+        `def f():\n${
+          Array.from({ length: n! }, (_, i) => " ".repeat(i + 1) + "if 1:\n")
+            .join("")
+        }${" ".repeat(n! + 1)}return 1\nprint(f())`,
+        gives,
+      ] as [string, number | null]
+    ),
+    // The bounds of a run: 1500 evaluations inside one another, 50000 in all.
+    ...([["f(499)", 0], ["+f(499)", null]] as const).map(([last, gives]) =>
+      [
+        `def f(n):\n    if n: return f(n - 1)\n    return 0\nprint(${last})`,
+        gives,
+      ] as [string, number | null]
+    ),
+    ...[[49994, 49994], [49995, null]].map(([n, gives]) =>
+      [
+        `def f(n):\n    for i in range(n): pass\n    return n\nprint(f(${n}))`,
+        gives,
+      ] as [string, number | null]
+    ),
   ];
   const told = await apartOn(fixed.map(([p]) => p));
   const misread = fixed.filter(([p, n]) => printed(p) !== n);
   const many = await apartOn(await programs(1, 6000));
+  const made = await apartOn(written(1, 6000));
+  check(
+    "READERS-GRAMMAR",
+    made.apart.length === 0 && made.ran > 1500,
+    `${made.apart.length} apart, ${made.ran} ran, the first is ${
+      made.apart[0]
+    }`,
+  );
   const wrongly = [...told.apart, ...misread.map(([p]) => p), ...many.apart];
   check(
     "READERS-PROGRAMS",

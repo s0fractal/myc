@@ -10,7 +10,6 @@ neither this repository's code nor the hub can run it.
 
 Prints JSON: how many were admitted, what was refused and why, and the budgets. Exit 1 when an envelope was refused.
 What it does not show: that the hub showed everything (SPEC section 8), or that an answer is true."""
-import ast
 import argparse
 import datetime
 import hashlib
@@ -243,212 +242,348 @@ def program_of(t):
     return inside[1] if before and (parts[2] == "" or parts[2].startswith("\n")) else None
 
 
-BINARY = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b,
-          ast.FloorDiv: lambda a, b: a // b, ast.Mod: lambda a, b: a % b, ast.BitAnd: lambda a, b: a & b,
-          ast.BitOr: lambda a, b: a | b, ast.BitXor: lambda a, b: a ^ b, ast.RShift: lambda a, b: a >> b,
-          ast.LShift: lambda a, b: a << b if not a or b <= 256 else big(),
-          ast.Pow: lambda a, b: a**b if b >= 0 and (b <= 256 or a in (-1, 0, 1)) else big()}
-COMPARE = {ast.Eq: lambda a, b: a == b, ast.NotEq: lambda a, b: a != b, ast.Lt: lambda a, b: a < b,
-           ast.LtE: lambda a, b: a <= b, ast.Gt: lambda a, b: a > b, ast.GtE: lambda a, b: a >= b}
-UNARY = {ast.USub: lambda a: -a, ast.UAdd: lambda a: +a, ast.Invert: lambda a: ~int(a), ast.Not: lambda a: not a}
-
-
 def big():
     raise Unfit("no number of the language")
 
 
+BINARY = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b, "//": lambda a, b: a // b,
+          "%": lambda a, b: a % b, "&": lambda a, b: a & b, "|": lambda a, b: a | b, "^": lambda a, b: a ^ b,
+          ">>": lambda a, b: a >> b, "<<": lambda a, b: a << b if not a or b <= 256 else big(),
+          "**": lambda a, b: a**b if b >= 0 and (b <= 256 or a in (-1, 0, 1)) else big()}
+COMPARE = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a, b: a < b,
+           "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b}
+SIGN = {"-": lambda a: -a, "+": lambda a: +a, "~": lambda a: ~int(a)}
+BINDS = (("|",), ("^",), ("&",), ("<<", ">>"), ("+", "-"), ("*", "//", "%"))       # those that bind least first
+MOST_NESTED = 20
+KEYWORDS = frozenset("""False None True and as assert async await break class continue def del elif else except finally for from global if
+    import in is lambda nonlocal not or pass raise return try while with yield""".split())
 WORD = re.compile(r"""(?P<space>\ +)|(?P<line>\n)|(?P<note>\#[^\n]*)|(?P<name>(?!__)[A-Za-z_][A-Za-z0-9_]*)
     |(?P<int>(?:0|[1-9][0-9]{0,17})(?![A-Za-z0-9_.]))
     |(?P<text>\"{3}[^\\]*?\"{3}|'{3}[^\\]*?'{3}|"(?!"")[^"\\\n]*"|'(?!'')[^'\\\n]*')
     |(?P<op>(?:\*\*|//|<<|>>|[-+*%&|^])=|\*\*|//|<<|>>|==|!=|<=|>=|->|[-+*%&|^~<>()=:,])""", re.X)
+MARGIN = re.compile(r"( *)((?:\#[^\n]*)?(?:\n|\Z))?")
 
 
-def lines_of(source):
-    """The words of each line of a program as section 5.4 writes them, a line running on inside parentheses. Python
-    reads more than the language has (1_000, a tab, `;`), and its tree no longer tells how a thing was written."""
+def words_of(source):
+    """The words of a program as section 5.4 writes them, [(kind, word)]: a line ends with `line`, unless parentheses are
+    open, and a block stands between `in` and `out`."""
     if re.search(r"[\x00-\x09\x0b-\x1f\x7f]", source):
         raise Unfit("a control character")
-    out, depth, at = [[]], 0, 0
+    out, margins, depth, at, fresh = [], [0], 0, 0, True
     while at < len(source):
+        if fresh:
+            m = MARGIN.match(source, at)
+            at = m.end()
+            if m[2] is not None:                                # nothing on the line but a comment
+                continue
+            if len(m[1]) > margins[-1]:
+                margins.append(len(m[1]))
+                out.append(("in", ""))
+            while len(m[1]) < margins[-1]:
+                margins.pop()
+                out.append(("out", ""))
+            if len(m[1]) != margins[-1]:
+                raise Unfit("a margin of no block")
+            fresh = False
         m = WORD.match(source, at)
         if m is None:
             raise Unfit(f"{source[at]!r} is not in the language")
         at, kind = m.end(), m.lastgroup
-        if kind == "line" and depth == 0:
-            out.append([])
-        elif kind not in ("space", "line", "note"):
-            depth += {"(": 1, ")": -1}.get(m[0], 0)
-            if kind == "text" and depth:
-                raise Unfit("a text in parentheses")
-            out[-1].append("" if kind == "text" else m[0])
-    return [words for words in out if words]
+        if kind == "line":
+            fresh = depth == 0
+            if fresh:
+                out.append(("line", ""))
+        elif kind not in ("space", "note"):
+            out.append(("word" if m[0] in KEYWORDS else kind, m[0]))
+            depth += {"(": 1, ")": -1}.get(m[0], 0) if kind == "op" else 0
+            if depth < 0:
+                raise Unfit("a ) too many")
+    if depth:
+        raise Unfit("a ( that is not closed")
+    return out + ([] if fresh else [("line", "")]) + [("out", "")] * (len(margins) - 1) + [("end", "")]
 
 
-def written_plainly(words):
-    """Refuses, in one line, what the tree of the line does not show: parentheses round what is no value, a comma too many."""
-    depth, parts, commas = 0, [[]], [0]
-    for i, w in enumerate(words):
-        before, after = words[i - 1] if i else ":", words[i + 1] if i + 1 < len(words) else None
-        if w == "" and not (before == ":" and after is None) or w == "None" and not (before == "return" and after is None) \
-                or before == ")" and (w == "(" or re.fullmatch(r"(?!==)[^\w<>!=].?=|<<=|>>=", w)) or w == "(" and (before in ("for", "->") or before == ":" and depth) or w == ")" and before == "," and words[0] == "print" and after is None:
-            raise Unfit(f"{before} {w} {after}")
-        depth += {"(": 1, ")": -1}.get(w, 0)
-        if w == "=" and depth == 0:
-            parts.append([])
-            commas.append(0)
-            continue
-        commas[-1] += w == "," and depth == 0
-        parts[-1].append(w)
-    if words[-1] == ",":
-        raise Unfit("a comma at the end")
-    *names, value = parts
-    if any("(" in n or n[-1:] == [","] for n in names) or names and commas[-1] != (commas[0] if len(names) == 1 else 0) \
-            or len(names) > 1 and any(commas):
-        raise Unfit("names and values differ in number")
-
-
-def plain(n):
-    """Refuses an expression the language does not have, also where the program would never come to it."""
-    if isinstance(n, ast.Call):
-        ok = isinstance(n.func, ast.Name) and not n.keywords
-        inside = n.args
-    else:
-        ok = isinstance(n, ast.Constant) and type(n.value) in (int, bool) or isinstance(n, (ast.Name, ast.UnaryOp, ast.BoolOp, ast.IfExp)) \
-            or isinstance(n, ast.BinOp) and type(n.op) in BINARY or isinstance(n, ast.Compare) and all(type(o) in COMPARE for o in n.ops)
-        inside = [x for x in ast.iter_child_nodes(n) if isinstance(x, ast.expr)]
-    if not ok:
-        raise Unfit(type(n).__name__)
-    for x in inside:
-        plain(x)
-
-
-def hint(n):
-    if n is not None and not (isinstance(n, ast.Name) and n.id in ("int", "bool")):
-        raise Unfit("a type that is neither int nor bool")
-
-
-def plain_block(body, looped):
-    for s in body:
-        if isinstance(s, (ast.If, ast.While)):
-            plain(s.test)
-            plain_block(s.body, looped or isinstance(s, ast.While))
-            plain_block(s.orelse, looped)
-        elif isinstance(s, ast.For):
-            c = s.iter
-            if not isinstance(s.target, ast.Name) or not isinstance(c, ast.Call) or not isinstance(c.func, ast.Name) or c.func.id != "range":
-                raise Unfit("no range")
-            plain(c)
-            plain_block(s.body, True)
-        elif isinstance(s, (ast.Break, ast.Continue)):
-            if not looped:
-                raise Unfit("outside a loop")
-        elif isinstance(s, ast.AnnAssign):
-            if s.value is None:
-                raise Unfit("a name without a value")
-            hint(s.annotation)
-            plain(s.value)
-        elif isinstance(s, ast.Assign):
-            names, values = ([x.elts if isinstance(x, ast.Tuple) else [x] for x in xs] for xs in (s.targets, [s.value]))
-            if not all(isinstance(x, ast.Name) for xs in names for x in xs) or {len(xs) for xs in names} != {len(values[0])}:
-                raise Unfit("names and values differ in number")
-            for x in values[0]:
-                plain(x)
-        elif isinstance(s, ast.AugAssign):
-            plain(s.target)
-            plain(s.value)
-        elif isinstance(s, (ast.Return, ast.Expr)):
-            if s.value is not None and not (isinstance(s.value, ast.Constant) and (s.value.value is None or isinstance(s.value.value, str))):
-                plain(s.value)
-        elif not isinstance(s, ast.Pass):
-            raise Unfit(type(s).__name__)
-        if isinstance(s, (ast.While, ast.For)) and s.orelse:
-            raise Unfit("an else after a loop")
-
-
-class Machine:
-    """Runs a program of section 5.4 over Python's own reading of it. It counts evaluations as it makes them, so at
-    the very bounds of a run it and another reader may part; both refuse a program far beyond them."""
+class Reading:
+    """A program's own grammar, section 5.4 rule by rule. Python's parser is not asked: it reads more than the language
+    has, and its tree no longer tells how a thing was written or how deep it stood."""
 
     def __init__(self, source, prints):
-        lines = lines_of(source)
-        for words in lines:
-            written_plainly(words)
-        if prints and (not lines or lines[-1][0] != "print"):
-            raise Unfit("no print at the end")
-        try:
-            tree = ast.parse(source).body
-        except (SyntaxError, ValueError, RecursionError, MemoryError) as why:
-            raise Unfit(str(why)) from why
-        last = tree.pop() if prints and tree else None
-        self.fns, self.steps, self.last = {}, 0, None
-        for f in tree:
-            a = f.args if isinstance(f, ast.FunctionDef) else None
-            if a is None or f.decorator_list or a.vararg or a.kwarg or a.defaults or a.kwonlyargs or a.posonlyargs \
-                    or f.name in self.fns or f.name == "print":
-                raise Unfit("not a plain function")
-            if len({x.arg for x in a.args}) < len(a.args):
-                raise Unfit("two parameters of one name")
-            for h in [f.returns, *(x.annotation for x in a.args)]:
-                hint(h)
-            plain_block(f.body, False)
-            self.fns[f.name] = f
+        self.words, self.at, self.nested, self.looped, self.stored = words_of(source), 0, 0, False, set()
+        self.fns, self.last = {}, None                          # name: (parameters, names that are its own, statements)
+        while self.took("def"):
+            name = self.name()
+            if name in self.fns or name == "print":
+                raise Unfit(f"a second {name}")
+            self.fns[name] = self.function()
         if prints:
-            call = last.value if isinstance(last, ast.Expr) else None
-            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id != "print" \
-                    or len(call.args) != 1 or call.keywords:
-                raise Unfit("no print at the end")
-            self.last = call.args[0]
-            plain(self.last)
+            self.need("print")
+            self.need("(")
+            self.last = self.value()
+            self.need(")")
+            self.ends("line")
+        self.ends("end")
 
-    def step(self):
+    def sees(self, *these):
+        kind, word = self.words[self.at]
+        return kind in ("name", "word", "op") and word in these
+
+    def took(self, *these):
+        if not self.sees(*these):
+            return None
+        self.at += 1
+        return self.words[self.at - 1][1]
+
+    def need(self, word):
+        if not self.took(word):
+            raise Unfit(f"{word} is wanted, not {self.words[self.at]}")
+
+    def ends(self, kind):
+        if self.words[self.at][0] != kind:
+            raise Unfit(f"{kind} is wanted, not {self.words[self.at]}")
+        self.at += 1
+
+    def name(self):
+        self.ends("name")
+        return self.words[self.at - 1][1]
+
+    def inside(self, part):
+        self.nested += 1
+        if self.nested > MOST_NESTED:
+            raise Unfit("nested too deep")
+        got = part()
+        self.nested -= 1
+        return got
+
+    def listed(self, part):
+        """`(`, parts with commas between them and perhaps one after the last, `)`."""
+        self.need("(")
+        out = []
+        while not self.sees(")"):
+            out.append(part())
+            if not self.took(","):
+                break
+        self.need(")")
+        return out
+
+    # ---- statements
+
+    def hint(self):
+        if self.name() not in ("int", "bool"):
+            raise Unfit("a type that is neither int nor bool")
+
+    def parameter(self):
+        name = self.name()
+        if self.took(":"):
+            self.hint()
+        return name
+
+    def function(self):
+        params = self.listed(self.parameter)
+        if len(set(params)) < len(params):
+            raise Unfit("two parameters of one name")
+        self.stored = set(params)
+        if self.took("->"):
+            self.hint()
+        return params, self.stored, self.body()
+
+    def body(self, looped=None):
+        """What stands after a `:`, one simple statement on the line or a block. `looped`: it is a loop's."""
+        was, self.looped = self.looped, self.looped or bool(looped)
+        self.need(":")
+        if self.words[self.at][0] == "line":
+            self.at += 1
+            self.ends("in")
+            out = self.inside(self.block)
+        else:
+            out = [self.simple()]
+        self.looped = was
+        return out
+
+    def block(self):
+        out = []
+        while self.words[self.at][0] != "out":
+            out.append(self.statement())
+        self.at += 1
+        return out
+
+    def statement(self):
+        if self.took("if"):
+            arms = [(self.value(), self.body())]
+            while self.took("elif"):
+                arms.append((self.value(), self.body()))
+            return "if", arms, self.body() if self.took("else") else []
+        if self.took("while"):
+            return "while", self.value(), self.body(True)
+        if self.took("for"):
+            name = self.name()
+            self.stored.add(name)
+            self.need("in")
+            self.need("range")
+            return "for", name, self.listed(self.value), self.body(True)
+        return self.simple()
+
+    def simple(self):
+        if self.words[self.at][0] == "text":                    # a docstring
+            self.at += 1
+            out = ("pass",)
+        elif self.took("pass"):
+            out = ("pass",)
+        elif self.sees("break", "continue"):
+            if not self.looped:
+                raise Unfit("outside a loop")
+            out = (self.took("break", "continue"),)
+        elif self.took("return"):
+            out = "return", None if self.took("None") or self.words[self.at][0] == "line" else self.value()
+        else:
+            out = self.assigned() if self.words[self.at][0] == "name" else None
+            out = out or ("do", self.value())
+        self.ends("line")
+        return out
+
+    def assigned(self):
+        """`x = v`, `x = y = v`, `x, y = v, w`, `x: int = v` or `x += v`; None when the line is none of them."""
+        op = self.words[self.at + 1][1]
+        changes = op.endswith("=") and op[:-1] in BINARY
+        if not changes and op not in ("=", ",", ":"):
+            return None
+        names = [self.name()]
+        self.stored.add(names[0])
+        if changes:
+            self.at += 1
+            return "change", names[0], op[:-1], self.value()
+        if self.took(":"):
+            self.hint()
+            self.need("=")
+            return "set", names, [self.value()]
+        while self.took(","):
+            names.append(self.name())
+        self.need("=")
+        many = len(names)
+        while many == 1 and self.words[self.at + 1] == ("op", "="):
+            names.append(self.name())
+            self.at += 1
+        values = [self.value()]
+        while self.took(","):
+            values.append(self.value())
+        if len(values) != many:
+            raise Unfit("names and values differ in number")
+        self.stored.update(names)
+        return "set", names, values
+
+    # ---- values
+
+    def value(self):
+        return self.inside(self.choice)
+
+    def choice(self):
+        yes = self.either()
+        if not self.took("if"):
+            return yes
+        test = self.either()
+        self.need("else")
+        return "choice", test, yes, self.value()
+
+    def joined(self, tag, ops, part):
+        """`part`, or (tag, first, [(operator, part)…]) of parts with one of `ops` between them."""
+        first, rest = part(), []
+        while op := self.took(*ops):
+            rest.append((op, part()))
+        return (tag, first, rest) if rest else first
+
+    def either(self):
+        return self.joined("logic", ("or",), lambda: self.joined("logic", ("and",), self.negated))
+
+    def negated(self):
+        if self.took("not"):
+            return "not", self.inside(self.negated)
+        return self.joined("compare", COMPARE, self.binary)
+
+    def binary(self, level=0):
+        if level == len(BINDS):
+            return self.signed()
+        return self.joined("binary", BINDS[level], lambda: self.binary(level + 1))
+
+    def signed(self):
+        if op := self.took(*SIGN):
+            return "sign", op, self.inside(self.signed)
+        base = self.single()
+        return ("binary", base, [("**", self.inside(self.signed))]) if self.took("**") else base
+
+    def single(self):
+        if self.took("("):
+            out = self.value()
+            self.need(")")
+            return out
+        if self.sees("True", "False"):
+            return "number", self.took("True", "False") == "True"
+        if self.words[self.at][0] == "int":
+            self.at += 1
+            return "number", int(self.words[self.at - 1][1])
+        name = self.name()
+        return ("call", name, self.listed(self.value)) if self.sees("(") else ("name", name)
+
+
+class Machine(Reading):
+    """Runs a program of section 5.4."""
+
+    def __init__(self, source, prints):
+        super().__init__(source, prints)
+        self.steps, self.deep, self.names = 0, 0, frozenset()   # names: those of the function that runs now
+
+    def evaluation(self, of, n, v):
         self.steps += 1
-        if self.steps > 50000:
-            raise Unfit("too many steps")
+        self.deep += 1
+        if self.steps > 50000 or self.deep > 1500:
+            raise Unfit("too many evaluations")
+        got = of(n, v)
+        self.deep -= 1
+        return got
 
     def exp(self, n, v):
-        self.step()
-        if isinstance(n, ast.Constant) and type(n.value) in (int, bool):
-            return n.value
-        if isinstance(n, ast.Name):
-            return v[n.id]
-        if isinstance(n, ast.BinOp) and type(n.op) in BINARY:
-            return self.sized(BINARY[type(n.op)](self.exp(n.left, v), self.exp(n.right, v)))
-        if isinstance(n, ast.UnaryOp):
-            return self.sized(UNARY[type(n.op)](self.exp(n.operand, v)))
-        if isinstance(n, ast.BoolOp):
-            for part in n.values:
-                got = self.exp(part, v)
-                if bool(got) is isinstance(n.op, ast.Or):
+        got = self.evaluation(self.maybe, n, v)
+        if got is None:
+            raise Unfit("no value")
+        return got
+
+    def maybe(self, n, v):
+        """The value of `n` under the names `v`; None of a call that returns none."""
+        tag = n[0]
+        if tag == "number":
+            return n[1]
+        if tag == "name":
+            return v[n[1]]
+        if tag == "call":
+            return self.call(n[1], n[2], v)
+        if tag == "sign":
+            return self.sized(SIGN[n[1]](self.exp(n[2], v)))
+        if tag == "not":
+            return not self.exp(n[1], v)
+        if tag == "choice":
+            return self.exp(n[2] if self.exp(n[1], v) else n[3], v)
+        got = self.exp(n[1], v)
+        for op, part in n[2]:
+            if tag == "logic":
+                if bool(got) is (op == "or"):
                     break
-            return got
-        if isinstance(n, ast.IfExp):
-            return self.exp(n.body if self.exp(n.test, v) else n.orelse, v)
-        if isinstance(n, ast.Compare):
-            left = self.exp(n.left, v)
-            for op, right in zip(n.ops, n.comparators):
-                right = self.exp(right, v)
-                if not COMPARE[type(op)](left, right):
-                    return False
-                left = right
-            return True
-        if isinstance(n, ast.Call):
-            got = self.call(n, v)
-            if got is None:
-                raise Unfit("no value")
-            return got
-        raise Unfit(type(n).__name__)
+                got = self.exp(part, v)
+                continue
+            right = self.exp(part, v)
+            if tag == "binary":
+                got = self.sized(BINARY[op](got, right))
+            elif COMPARE[op](got, right):
+                got = right
+            else:
+                return False
+        return True if tag == "compare" else got
 
     @staticmethod
     def sized(x):
         return x if abs(x) < 2**256 else big()
 
-    def call(self, n, v):
-        if not isinstance(n.func, ast.Name) or n.keywords:
-            raise Unfit("not a plain call")
-        name = n.func.id
+    def call(self, name, given, v):
         if name in self.names:
             raise Unfit("no function")
-        args = [self.exp(a, v) for a in n.args]
+        args = [self.exp(a, v) for a in given]
         if name in self.fns:
             return self.run(name, args)
         if name in ("abs", "int") and len(args) == 1:
@@ -457,91 +592,57 @@ class Machine:
             return (min if name == "min" else max)(args)
         raise Unfit(f"no function {name}")
 
-    names = frozenset()
-
     def run(self, name, args):
-        f = self.fns[name]
-        params = [a.arg for a in f.args.args]
+        params, own, body = self.fns[name]
         if len(params) != len(args):
             raise Unfit("wrong number of arguments")
-        stored = {n.id for n in ast.walk(f) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
-        was, self.names = self.names, frozenset(stored | set(params))
-        out = self.block(f.body, dict(zip(params, args)))
+        was, self.names = self.names, own
+        out = self.through(body, dict(zip(params, args)))
         self.names = was
-        return out[0] if isinstance(out, tuple) else None
+        return out[1] if out and out[0] == "return" else None
 
-    def block(self, body, v):
+    def through(self, body, v):
+        """Runs the statements in order: None at their end, or what left them, ("break",), ("continue",) or ("return", value)."""
         for s in body:
-            out = self.statement(s, v)
+            out = self.evaluation(self.does, s, v)
             if out is not None:
                 return out
         return None
 
-    def statement(self, s, v):
-        self.step()
-        if isinstance(s, ast.Return):
-            none = s.value is None or isinstance(s.value, ast.Constant) and s.value.value is None
-            return (None if none else self.exp(s.value, v),)
-        if isinstance(s, ast.Expr):
-            if isinstance(s.value, ast.Call):
-                self.call(s.value, v)
-            elif not (isinstance(s.value, ast.Constant) and isinstance(s.value.value, str)):
-                self.exp(s.value, v)
-        elif isinstance(s, ast.Assign):
-            got = [self.exp(x, v) for x in s.value.elts] if isinstance(s.value, ast.Tuple) else self.exp(s.value, v)
-            for t in s.targets:
-                self.store(t, got, v)
-        elif isinstance(s, ast.AnnAssign):
-            if s.value is not None:
-                self.store(s.target, self.exp(s.value, v), v)
-        elif isinstance(s, ast.AugAssign):
-            old = v[s.target.id]
-            v[s.target.id] = self.sized(BINARY[type(s.op)](old, self.exp(s.value, v)))
-        elif isinstance(s, ast.If):
-            return self.block(s.body if self.exp(s.test, v) else s.orelse, v)
-        elif isinstance(s, (ast.While, ast.For)) and not s.orelse:
-            return self.loop(s, v)
-        elif isinstance(s, (ast.Break, ast.Continue)):
+    def does(self, s, v):
+        tag = s[0]
+        if tag in ("break", "continue"):
             return s
-        elif not isinstance(s, ast.Pass):
-            raise Unfit(type(s).__name__)
-        return None
-
-    @staticmethod
-    def store(t, got, v):
-        if isinstance(t, ast.Tuple):
-            if not isinstance(got, list) or len(got) != len(t.elts):
-                raise Unfit("names and values differ in number")
-            for name, x in zip(t.elts, got):
-                v[name.id] = x
-        elif isinstance(got, list):
-            raise Unfit("a tuple in one name")
-        else:
-            v[t.id] = got
-
-    def loop(self, s, v):
-        turns = None
-        if isinstance(s, ast.For):
-            c = s.iter
-            if not isinstance(c, ast.Call) or not isinstance(c.func, ast.Name) or c.func.id != "range" or c.keywords:
-                raise Unfit("no range")
+        if tag == "return":
+            return "return", None if s[1] is None else self.exp(s[1], v)
+        if tag == "do":
+            self.evaluation(self.maybe, s[1], v)
+        elif tag == "set":
+            got = [self.exp(x, v) for x in s[2]]
+            v.update(zip(s[1], got if len(got) > 1 else got * len(s[1])))
+        elif tag == "change":
+            old = v[s[1]]
+            v[s[1]] = self.sized(BINARY[s[2]](old, self.exp(s[3], v)))
+        elif tag == "if":
+            return self.through(next((body for test, body in s[1] if self.exp(test, v)), s[2]), v)
+        elif tag == "while":
+            return self.loop(iter(lambda: bool(self.exp(s[1], v)), False), None, s[2], v)
+        elif tag == "for":
             if "range" in self.names or "range" in self.fns:
                 raise Unfit("another range")
-            turns = iter(range(*[self.exp(a, v) for a in c.args]))
-        while True:
-            if turns is None:
-                if not self.exp(s.test, v):
-                    return None
-            else:
-                got = next(turns, None)
-                if got is None:
-                    return None
-                v[s.target.id] = got
-            out = self.block(s.body, v)
-            if isinstance(out, ast.Break):
+            return self.loop(iter(range(*[self.exp(a, v) for a in s[2]])), s[1], s[3], v)
+        return None
+
+    def loop(self, turns, name, body, v):
+        for turn in turns:
+            if name is not None:
+                v[name] = turn
+            out = self.through(body, v)
+            if out == ("break",):
                 return None
-            if isinstance(out, tuple):
+            if out and out[0] == "return":
                 return out
+        return None
 
 
 def gives(c, program=None):
