@@ -26,6 +26,7 @@ import {
   type Roster,
 } from "../src/x7010_fed_hub.ts";
 import { budgets } from "../src/x7060_fed_budget.ts";
+import { earnsAlike } from "./earns_alike.ts";
 import { sealOf } from "../src/x7055_fed_seal.ts";
 
 type Body = Record<string, unknown>;
@@ -695,6 +696,21 @@ export async function without(seeds: number[]) {
   return { moved, taken };
 }
 
+export async function byRule(seeds: number[]) {
+  const apart: string[] = [];
+  let earned = 0;
+  for (const seed of seeds) {
+    const w = await world(seed);
+    const { admitted } = await replay(w.roster, w.log as Envelope[]);
+    const why = earnsAlike(admitted, w.as_of);
+    if (why) apart.push(`${seed}: ${why}`);
+    for (const m of Object.values(budgets(admitted, w.as_of).members)) {
+      earned += m.confirmed + m.challenges;
+    }
+  }
+  return { apart, earned };
+}
+
 const upFrom = (first: number, count: number) =>
   Array.from({ length: count }, (_, i) => first + i);
 /** Worlds that hold what few do: a challenge by another number than the
@@ -747,6 +763,12 @@ Deno.test("two readers of one log agree (worlds)", async () => {
     "STRANGERS-MOVE-NOTHING",
     moved.length === 0 && taken > 500,
     `${moved.slice(0, 5)}; ${taken} taken`,
+  );
+  const rules = await byRule([...upFrom(0, 150), ...RARE]);
+  check(
+    "RULES-EARN-WORLDS",
+    rules.apart.length === 0 && rules.earned > 15,
+    `${rules.apart.length}, ${rules.earned} earned: ${rules.apart[0]}`,
   );
   if (failures.length) throw new Error(failures.join(" "));
 });
