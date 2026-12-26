@@ -496,6 +496,41 @@ MUTANTS = [
     ("ND19", NEED, 'return is(/\\S/, q.words) ? shapeProblem(q)', 'return is(/\\S/, q.words) ? null', NEED_T, ["NEED-DRAFT"]),
 ]
 
+# behavioral diversity (MYC-17)
+DIV = "src/x7085_fed_diversity.ts"
+DIV_T = "tests/fed_diversity_test.ts"
+MUTANTS += [
+    ("DM01", DIV, '    if (env.type === "challenge" && !known.has(env.from)) continue;',
+     "    if (false) continue;", DIV_T, ["DIV-BOUNDS-CLOCK"]),
+    ("DM02", DIV, "    thresholdBps > 10000",
+     "    false", DIV_T, ["DIV-BOUNDS-CLOCK"]),
+    ("DM03", DIV, "  if (!Number.isSafeInteger(minShared) || minShared < 1) {",
+     "  if (false) {", DIV_T, ["DIV-BOUNDS-CLOCK"]),
+    ("DM04", DIV, "      if (shared < minShared) {",
+     "      if (false) {", DIV_T, ["DIV-BOUNDS-CLOCK"]),
+    ("DM05", DIV, "      const correlated = agree * 10000 >= thresholdBps * shared;",
+     "      const correlated = false;", DIV_T, ["DIV-CLONE-COLLAPSE"]),
+    ("DM06", DIV, "        if (ra !== rb) parent.set(rb, ra);",
+     "        void ra; void rb;", DIV_T, ["DIV-CLONE-COLLAPSE"]),
+    ("DM07", DIV, "        if (!revoked.has(pub)) {",
+     "        if (!members.has(pub) && !revoked.has(pub)) {", DIV_T, ["DIV-REVOKED-RECARD"]),
+    ("DM08", DIV, "        members.delete(pub);",
+     "        void pub;", DIV_T, ["DIV-REVOKED-RECARD"]),
+    ("DM09", DIV, "        if (vb === undefined || (RIGHT.has(va) && RIGHT.has(vb))) continue;",
+     "        if (vb === undefined) continue;", DIV_T, ["DIV-RIGHT-ALIKE"]),
+    ("DM10", DIV, "              ? `refuted ${statedInteger(text, ask.prompt)}`",
+     '              ? "refuted"', DIV_T, ["DIV-WRONG-APART"]),
+    ("DM11", DIV, '          if (verdict === "silent") continue;',
+     "", DIV_T, ["DIV-WRONG-APART"]),
+    ("DM12", CLI, '/^-?\\d+$/.test(given ?? "") ? Number(given) : NaN', "Number(given)", DIV_T, ["CLI-WHOLE"]),
+    ("DM18", CLI, "  if (bare) die(", "  if (false) die(", DIV_T, ["CLI-WHOLE"]),
+    ("DM13", BG, "  if (!isMoment(at)) {", "  if (false) {", DIV_T, ["DAY-GIVEN"]),
+    ("DM14", CLI, 'if (a["as-of"] !== undefined) dayGiven(a["as-of"]);', "", DIV_T, ["DAY-GIVEN"]),
+    ("DM15", SEL, "const stop = asOf !== undefined ? dayGiven(asOf)", "const stop = asOf !== undefined ? dayOf(`${asOf}T00:00:00Z`)", DIV_T, ["DAY-GIVEN"]),
+    ("DM16", SEL, "dayGiven(opts.asOf)", "dayOf(`${opts.asOf}T00:00:00Z`)", DIV_T, ["DAY-GIVEN"]),
+    ("DM17", DIV, "dayGiven(opts.asOf)", "dayOf(`${opts.asOf}T00:00:00Z`)", DIV_T, ["DAY-GIVEN"]),
+]
+
 
 def table():
     return {m[0]: [m[1], m[4], m[5]] for m in MUTANTS}

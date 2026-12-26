@@ -20,7 +20,7 @@ import {
   reproduceCheck,
   stanceScore,
 } from "./x7050_fed_check.ts";
-import { budgets } from "./x7060_fed_budget.ts";
+import { budgets, dayGiven } from "./x7060_fed_budget.ts";
 import {
   BUDGET_RULES,
   budgetByRule,
@@ -30,6 +30,12 @@ import {
   WITNESS_WINDOW_DAYS,
   witnesses,
 } from "./x7070_fed_selection.ts";
+import {
+  diversity,
+  DIVERSITY_MIN_SHARED,
+  DIVERSITY_THRESHOLD_BPS,
+  type DiversityOptions,
+} from "./x7085_fed_diversity.ts";
 import { catches, outcomeOf, type Sealed } from "./x7055_fed_seal.ts";
 import {
   change,
@@ -127,6 +133,9 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 dormant members and asks admitted while each was dormant
   fed witnesses [--as-of YYYY-MM-DD] [--window ${WITNESS_WINDOW_DAYS}] [--rule NAME] [--json]
                                 witnesses per checkable class over the last N days
+  fed diversity [--as-of YYYY-MM-DD] [--threshold-bps ${DIVERSITY_THRESHOLD_BPS}] [--min-shared ${DIVERSITY_MIN_SHARED}] [--json]
+                                which members miss the same asks in the same way
+                                (clusters such pairs regardless of labels)
   fed verify                    replay the hub log under the roster rule
   fed replay ANSWER_ID          rerun the model locally, compare text hash
   fed serve [--port 8790]       serve the local hub over HTTP (127.0.0.1)
@@ -165,6 +174,12 @@ function fmtCheck(c: { op: string; text: string; needle?: string }): string {
 function die(msg: string): never {
   console.error(msg);
   Deno.exit(1);
+}
+
+/** The whole number an option gives, NaN for any other text: Number reads
+ * 0.99999999999999999 as 1, and a bound or a claim would be another's. */
+function whole(given: string | undefined): number {
+  return /^-?\d+$/.test(given ?? "") ? Number(given) : NaN;
 }
 
 function resolveId(ids: Iterable<string>, prefix: string): string {
@@ -208,6 +223,14 @@ export function silenceMemberStatus(
   return Object.hasOwn(budAtAsOf, pub) ? "active  " : "revoked ";
 }
 
+/** Canonical JSON output of `fed diversity --json`. */
+export function diversityJson(
+  admitted: { id: string; env: Envelope }[],
+  opts: DiversityOptions = {},
+): string {
+  return canonical(diversity(admitted, opts) as unknown as Json);
+}
+
 export function positionals(argv: string[]): string[] {
   return parseArgs(argv, { string: ["_"] })._.map(String);
 }
@@ -240,6 +263,8 @@ export async function main(argv: string[]): Promise<void> {
       "dir",
       "rule",
       "window",
+      "threshold-bps",
+      "min-shared",
     ],
     boolean: [
       "once",
@@ -256,6 +281,15 @@ export async function main(argv: string[]): Promise<void> {
   });
   const [cmd, ...rest] = a._.map(String);
   if (!cmd || a.help) return console.log(HELP);
+  // The parser reads `--name=` as an option called "name=", which no command
+  // looks at; `--rule=` has its own refusal.
+  const bare = Object.keys(a).find((k) => k.endsWith("=") && k !== "rule=");
+  if (bare) die(`INVALID_OPTION --${bare} (a value is missing)`);
+  try {
+    if (a["as-of"] !== undefined) dayGiven(a["as-of"]);
+  } catch (err) {
+    die((err as Error).message);
+  }
   const roster = loadRoster(a.roster);
   const hub = () => openHub(a.hub, roster);
 
@@ -557,7 +591,7 @@ export async function main(argv: string[]): Promise<void> {
       const check = checkOf(a, prompt);
       // A test quotes the answer's program and claims the number it names.
       const quote = a.test ? programOf(String(ans.text ?? "")) : a.quote;
-      const claimed = a.test ? testClaims(a.test) : Number(a.claimed);
+      const claimed = a.test ? testClaims(a.test) : whole(a.claimed);
       if (!quote || !Number.isSafeInteger(claimed) || !check) {
         die(
           "challenge needs --quote, --claimed N and --count NEEDLE --in TEXT, --arith EXPR or --run; " +
@@ -753,7 +787,7 @@ export async function main(argv: string[]): Promise<void> {
         die((err as Error).message);
       }
       const windowDays = a.window !== undefined
-        ? Number(a.window)
+        ? whole(a.window)
         : WITNESS_WINDOW_DAYS;
       if (!Number.isSafeInteger(windowDays) || windowDays < 1) {
         die(`INVALID_WINDOW ${a.window} (expected positive integer)`);
@@ -799,6 +833,46 @@ export async function main(argv: string[]): Promise<void> {
             }  hits ${m.count}  last ${m.last_day}`,
           );
         }
+      }
+      return;
+    }
+    case "diversity": {
+      const thresholdBps = a["threshold-bps"] !== undefined
+        ? whole(a["threshold-bps"])
+        : DIVERSITY_THRESHOLD_BPS;
+      const minShared = a["min-shared"] !== undefined
+        ? whole(a["min-shared"])
+        : DIVERSITY_MIN_SHARED;
+      const v = await view(roster, await hub().log());
+      let rep;
+      try {
+        rep = diversity(v.admitted, {
+          asOf: a["as-of"],
+          thresholdBps,
+          minShared,
+        });
+      } catch (err) {
+        die((err as Error).message);
+      }
+      const bytes = canonical(rep as unknown as Json);
+      if (a.json) return console.log(bytes);
+      console.log(
+        `# diversity as of ${rep.as_of} (threshold_bps ${rep.threshold_bps}, min_shared ${rep.min_shared})  sha256 ${await sha256Hex(
+          bytes,
+        )}`,
+      );
+      console.log(
+        `raw_members ${rep.raw_members}  raw_operators ${rep.raw_operators}  ` +
+          `effective_families ${rep.effective_families}  ratio_bps ${rep.effective_ratio_bps}  ` +
+          `settled_asks ${rep.settled_asks}  monoculture_pairs ${rep.monoculture_pairs.length}  ` +
+          `unmeasured_pairs ${rep.unmeasured_pairs}`,
+      );
+      for (const c of rep.clusters) {
+        console.log(
+          `cluster size=${c.size}  models=${c.models.join(",")}  operators=${
+            c.operators.map((op) => memberName(v, op, roster)).join(",")
+          }`,
+        );
       }
       return;
     }

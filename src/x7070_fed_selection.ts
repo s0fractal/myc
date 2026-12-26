@@ -14,6 +14,7 @@ import {
   BUDGET,
   type Budgets,
   budgets,
+  dayGiven,
   type MemberBudget,
 } from "./x7060_fed_budget.ts";
 
@@ -283,7 +284,7 @@ function simulateRule(
     waiting.delete(ask);
   };
 
-  const stop = asOf !== undefined ? dayOf(`${asOf}T00:00:00Z`) : null;
+  const stop = asOf !== undefined ? dayGiven(asOf) : null;
   for (const { id, env } of admitted) {
     if (env.type === "challenge" && !state.has(env.from)) {
       challenge(id, env);
@@ -523,9 +524,7 @@ export function witnesses(
       knownMembers.delete(pub);
     }
   }
-  const endDay = opts.asOf !== undefined
-    ? dayOf(`${opts.asOf}T00:00:00Z`)
-    : lastDay;
+  const endDay = opts.asOf !== undefined ? dayGiven(opts.asOf) : lastDay;
   const asOfName = endDay === null ? "" : dayName(endDay);
   const windowStartDay = endDay === null ? null : endDay - (windowDays - 1);
   const windowStartName = windowStartDay === null
