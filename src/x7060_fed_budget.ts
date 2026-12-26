@@ -127,6 +127,8 @@ export interface Told {
 }
 
 export interface Replay {
+  /** How many entries of the log were read before one is past the day asked. */
+  read: number;
   asOf: string;
   /** The day of `asOf` as a number, or null where nothing dates the log. */
   end: number | null;
@@ -295,7 +297,8 @@ export function replayBudgets(
   };
 
   const stop = asOf !== undefined ? dayGiven(asOf) : null;
-  for (const { id, env } of admitted) {
+  let read = admitted.length;
+  for (const [i, { id, env }] of admitted.entries()) {
     // `at` is the signer's word, and any key may challenge: a challenge by a
     // key that is no member earns nothing and moves nobody's days. Every other
     // type was admitted from an operator or a member.
@@ -303,7 +306,10 @@ export function replayBudgets(
       challenge(id, env);
       continue;
     }
-    if (stop !== null && dayOf(env.at) > stop) break;
+    if (stop !== null && dayOf(env.at) > stop) {
+      read = i;
+      break;
+    }
     advance(dayOf(env.at));
     const b = env.body as Record<string, unknown>;
     for (const { from, outcome } of seals.next(id, env)) {
@@ -441,6 +447,7 @@ export function replayBudgets(
   const end = stop ?? day;
   if (end !== null) advance(end);
   return {
+    read,
     asOf: end === null ? "" : dayName(end),
     end,
     state,

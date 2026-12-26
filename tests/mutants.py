@@ -45,6 +45,7 @@ NOTE_T = "tests/fed_note_test.ts"
 NODE_T = "tests/fed_node_test.ts"
 SHAPE_T, RD = "tests/fed_shape_test.ts", "tests/fed0_reader.py"
 CLI_T = "tests/fed_cli_test.ts"
+TRC, TRC_T = "src/x7080_fed_trace.ts", "tests/fed_trace_test.ts"
 MUTANTS = [
     # the command line: what it prints, and what it refuses before it signs
     ("CL1", CLI, 'if (names && !names.length) die("--to names no member");', "", CLI_T, ["CLI-WALK"]),
@@ -514,6 +515,29 @@ MUTANTS = [
     ("DL17", SEL, "          cur.model = h.model;\n", "", TS, ["WITNESS-NEWEST-MODEL"]),
     ("DL18", SEL, "if (!Number.isSafeInteger(windowDays) || windowDays < 1) {", "if (false) {", TS, ["WITNESS-WINDOW"]),
     ("DL19", BG, "          if (to.length > 0 && !to.includes(pub)) continue;\n", "", TS, ["SILENCE-NAMED"]),
+    ("DL20", HUB, "  seq = (seq + 1) % 1000;\n", "", NODE_T, ["LOG-ONE-INSTANT"]),
+    ("DL21", NODE, "    if (this.#inside) return;\n", "", NODE_T, ["FILE-HUB-ALONE"]),
+    ("DL22", NODE, "      if (!(err instanceof Deno.errors.NotFound)) throw err;\n", "", NODE_T, ["FILE-HUB-ALONE"]),
+    ("DL23", NODE, "    this.#seen = is;\n", "", NODE_T, ["FILE-HUB-ALONE"]),
+    ("DL24", NODE, "    this.#turn = mine.catch(() => {});\n", "", NODE_T, ["FILE-HUB-ALONE"]),
+    ("DL25", NODE, "failed, skipped this pass: ${", "failed: ${", NODE_T, ["NODE-GOES-ON"]),
+    ("DL26", NODE, "    if (j.ok) posted++;\n    else say(`  refused: ${j.problems.join(\"; \")}`);\n  }\n  return posted;", "    void j;\n  }\n  return posted;",
+     NODE_T, ["NODE-SAYS"]),
+    ("DL27", NODE, "  if (!opts.stances && !asleep.length) return posted;\n", "", NODE_T, ["NODE-SAYS"]),
+    ("DL28", NODE, "    say(`${me.name}: judges ${got.answer.id.slice(0, 12)}`);\n", "", NODE_T, ["NODE-SAYS"]),
+    ("DL31", NEED, "  if (!is(NAME, q.name)) return \"name is a function's name\";\n", "", NEED_T, ["NEED-WHY"]),
+    ("DL32", NEED, "if (!is(TEST, t) || TEST.exec(t)![1] !== q.name) {", "if (false) {", NEED_T, ["NEED-WHY"]),
+    ("DL33", DOOR, "    if (!isSeal(ask.env.body.sealed)) continue;\n    const said", "    const said", TD, ["DOOR-PUT"]),
+    ("DL34", DOOR, "      if (mine) continue;\n", "", TD, ["DOOR-NOT-AGAIN"]),
+    ("DL35", TRC, "    if (text === null) continue; // deleted by another reader meanwhile\n", "    if (text === null) out.left_out.push({ file, why: \"\" });\n    if (text === null) continue;\n", TRC_T, ["TRACE-ORDER"]),
+    ("DL36", TRC, "  out.live.sort((a, b) =>\n    a.trace.at < b.trace.at ? -1 : a.trace.at > b.trace.at ? 1 : 0\n  );\n", "", TRC_T, ["TRACE-ORDER"]),
+    ("DL37", TRC, "  if (!WHO.test(body.who)) {", "  if (false) {", TRC_T, ["TRACE-NO-KEY"]),
+    ("DL38", TRC, "  if (!(hours > 0 && hours <= MAX_HOURS)) {", "  if (false) {", TRC_T, ["TRACE-NO-KEY"]),
+    ("DL39", TRC, "  if (!KINDS.includes(b.kind)) return `kind is one of ${KINDS.join(\", \")}`;\n", "", TRC_T, ["TRACE-WHY"]),
+    ("DL40", TRC, "  if (v !== TRACE_VERSION) return `v is not ${TRACE_VERSION}`;\n", "", TRC_T, ["TRACE-WHY"]),
+    ("DL41", TRC, "s.length > 300 || ", "", TRC_T, ["TRACE-WHY"]),
+    ("DL42", TRC, "JSON.stringify({ live: shown, left_out })", "JSON.stringify({ live: [], left_out })", TRC_T, ["TRACE-SAYS"]),
+    ("DL43", TRC, '    if (!who) throw new Error("say who you are: --as NAME or $MYC_AGENT");\n', '    if (!who) return 1;\n', TRC_T, ["TRACE-SAYS"]),
     ("FM111", WAR, 'salt: String(b.salt ?? ""),', 'salt: "",', T, ["EXPORT-TYPES"]),
     ("FM114", RP, "return a % b !== 0n && (a < 0n) !== (b < 0n) ? q - 1n : q;", "return q;", T, ["RUN-LANGUAGE", "RUN-CPYTHON"]),
     ("FM115", RP, "return r !== 0n && (r < 0n) !== (b < 0n) ? r + b : r;", "return r;", T, ["RUN-LANGUAGE", "RUN-CPYTHON"]),
@@ -642,8 +666,8 @@ MUTANTS = [
 DIV = "src/x7085_fed_diversity.ts"
 DIV_T = "tests/fed_diversity_test.ts"
 MUTANTS += [
-    ("DM01", DIV, '    if (env.type === "challenge" && !known.has(env.from)) continue;',
-     "    if (false) continue;", DIV_T, ["DIV-BOUNDS-CLOCK"]),
+    ("DM01", BG, '    if (env.type === "challenge" && !state.has(env.from)) {',
+     "    if (false) {", DIV_T, ["DIV-BOUNDS-CLOCK"]),
     ("DM02", DIV, "    thresholdBps > 10000",
      "    false", DIV_T, ["DIV-BOUNDS-CLOCK"]),
     ("DM03", DIV, "  if (!Number.isSafeInteger(minShared) || minShared < 1) {",
@@ -654,10 +678,10 @@ MUTANTS += [
      "      const correlated = false;", DIV_T, ["DIV-CLONE-COLLAPSE"]),
     ("DM06", DIV, "        if (ra !== rb) parent.set(rb, ra);",
      "        void ra; void rb;", DIV_T, ["DIV-CLONE-COLLAPSE"]),
-    ("DM07", DIV, "        if (!revoked.has(pub)) {",
-     "        if (!members.has(pub) && !revoked.has(pub)) {", DIV_T, ["DIV-REVOKED-RECARD"]),
-    ("DM08", DIV, "        members.delete(pub);",
-     "        void pub;", DIV_T, ["DIV-REVOKED-RECARD"]),
+    ("DM07", BG, "if (cur) Object.assign(cur, { name, model });",
+     "if (cur) void 0;", DIV_T, ["DIV-REVOKED-RECARD"]),
+    ("DM08", BG, "        state.delete(String(b.member));\n",
+     "", DIV_T, ["DIV-REVOKED-RECARD"]),
     ("DM09", DIV, "        if (vb === undefined || (RIGHT.has(va) && RIGHT.has(vb))) continue;",
      "        if (vb === undefined) continue;", DIV_T, ["DIV-RIGHT-ALIKE"]),
     ("DM10", DIV, "              ? `refuted ${statedInteger(text, ask.prompt)}`",
@@ -669,7 +693,8 @@ MUTANTS += [
     ("DM13", BG, "  if (!isMoment(at)) {", "  if (false) {", DIV_T, ["DAY-GIVEN"]),
     ("DM14", CLI, 'if (a["as-of"] !== undefined) dayGiven(a["as-of"]);', "", DIV_T, ["DAY-GIVEN"]),
     ("DM15", BG, 'const stop = asOf !== undefined ? dayGiven(asOf)', 'const stop = asOf !== undefined ? dayOf(`${asOf}T00:00:00Z`)', DIV_T, ["DAY-GIVEN"]),
-    ("DM17", DIV, "dayGiven(opts.asOf)", "dayOf(`${opts.asOf}T00:00:00Z`)", DIV_T, ["DAY-GIVEN"]),
+    ("DL29", DIV, "admitted.slice(0, read)", "admitted", DIV_T, ["DIV-AS-OF"]),
+    ("DL30", DIV, "        open.delete(askId);\n", "", DIV_T, ["DIV-SETTLED-ONCE"]),
 ]
 
 

@@ -274,9 +274,7 @@ export async function wordsIn(
     try {
       const found = await named(await store(), record);
       if (found) return found.words;
-    } catch {
-      continue;
-    }
+    } catch { /* passed over */ }
   }
   return null;
 }

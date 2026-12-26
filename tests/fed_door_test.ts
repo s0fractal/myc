@@ -17,6 +17,7 @@ import {
   answerRound,
   nodeOnce,
   type NodeOptions,
+  view,
 } from "../src/x7020_fed_node.ts";
 import { budgets } from "../src/x7060_fed_budget.ts";
 import { revealBody, type Sealed, sealOf } from "../src/x7055_fed_seal.ts";
@@ -25,9 +26,11 @@ import {
   bookInMemory,
   challengeFrom,
   checkIn,
+  doorAnswer,
   type DoorBook,
   type DoorDays,
   isDoorDays,
+  putOn,
 } from "../src/x7075_fed_door.ts";
 
 const failures: string[] = [];
@@ -201,6 +204,54 @@ async function cases(): Promise<void> {
       r,
     );
     check("DOOR-ALARMS", r[0]?.alarm === 1 && r[0]?.right === 1, r);
+  }
+
+  // --- what counts as put ------------------------------------------------
+  {
+    // Of a day's answers only those to sealed asks are of the door's share.
+    const open = await ask("An open question?");
+    const v = await view(roster, [
+      ...cards,
+      a1,
+      open,
+      await answer(sleeper, a1, "RIGHT"),
+      await answer(sleeper, open, "yes"),
+    ]);
+    const put = [...putOn(v, {}, sleeper.pub, T.slice(0, 10))];
+    check("DOOR-PUT", put.join() === await envelopeId(a1), put);
+  }
+  {
+    // An answer it has challenged is not shown to it again: the other one is.
+    const q = await ask(Q);
+    const says = await Promise.all([
+      answer(awake, q, "It is 14134."),
+      answer(other, q, "It is 14135."),
+    ]);
+    const log = [...cards, q, ...says];
+    const shown: (string | undefined)[] = [];
+    for (let i = 0; i < 3; i++) {
+      const a = (await doorAnswer(await view(roster, log), sleeper.pub))
+        ?.answer;
+      shown.push(a?.id);
+      if (!a) break;
+      const text = String(a.env.body.text);
+      log.push(
+        await sign(sleeper, "challenge", {
+          target: a.id,
+          quote: text,
+          claimed: Number(text.match(/\d+/)![0]),
+          check: { op: "arith", text: "439 * 31 + 425" },
+          expect: 14034,
+        }, T),
+      );
+    }
+    const ids = await Promise.all(says.map(envelopeId));
+    check(
+      "DOOR-NOT-AGAIN",
+      shown.length === 3 && shown[2] === undefined &&
+        shown.slice(0, 2).sort().join() === ids.sort().join(),
+      shown,
+    );
   }
 
   // --- another member's answer -------------------------------------------

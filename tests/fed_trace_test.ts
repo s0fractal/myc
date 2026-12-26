@@ -265,6 +265,126 @@ async function cases() {
     wrong,
   );
 
+  {
+    // Left out for what is wrong with it: the reason is what a person reads.
+    const p = memory();
+    const { trace: t } = await leaveTrace(p, note("codex", ["o/r:"]), 1, now);
+    const wrong: [Record<string, unknown>, string][] = [
+      [{ extra: 1 }, "not a trace"],
+      [{ v: "myc.trace/9" }, "v is not"],
+      [{ body: { ...t.body, more: 1 } }, "body is"],
+      [{ body: null }, "body is"],
+      [{ from: 7 }, "from"],
+      [{ from: "AB".repeat(32) }, "from"],
+      [{ sig: "00" }, "sig"],
+      [{ body: { ...t.body, who: "../x" } }, "who is"],
+      [{ body: { ...t.body, kind: "done" } }, "kind is"],
+      [{ body: { ...t.body, about: [] } }, "about is"],
+      [{ body: { ...t.body, about: ["o/r:" + "x".repeat(300)] } }, "about is"],
+      [{ body: { ...t.body, text: "" } }, "text is"],
+      [{ at: "2026-12-22" }, "at and until"],
+      [{ body: { ...t.body, until: "soon" } }, "at and until"],
+      [{ body: { ...t.body, until: t.at } }, "a trace lives"],
+    ];
+    const bad: string[] = [];
+    for (const [x, says] of wrong) {
+      p.files.clear();
+      p.files.set("x.json", JSON.stringify({ ...t, ...x }));
+      const r = await readTraces(p, Date.parse(t.at) - 1000);
+      const got = r.left_out[0]?.why ?? "shown";
+      if (!got.startsWith(says)) bad.push(`${says}: ${got}`);
+    }
+    check("TRACE-WHY", !bad.length, bad);
+
+    // A bad name or a bad span leaves no key behind either.
+    const q = memory();
+    const said: string[] = [];
+    for (
+      const [who, hours] of [["../x", 1], ["codex", 0], ["codex", NaN]] as const
+    ) {
+      await leaveTrace(q, note(who, ["o/r:"]), hours, now)
+        .catch((e) => said.push(e.message.slice(0, 7)));
+    }
+    check(
+      "TRACE-NO-KEY",
+      said.join() === "who is ,--hours,--hours" && !q.key("../x") &&
+        !q.key("codex"),
+      said,
+    );
+
+    // Oldest first, whatever the files are called; one that goes away between
+    // the listing and the reading is no trace, and no complaint.
+    const many = memory();
+    for (let i = 0; i < 12; i++) {
+      await leaveTrace(
+        many,
+        note("codex", ["o/r:"], `${i}`),
+        1,
+        now + i * 1000,
+      );
+    }
+    const names = many.names;
+    many.names = () => [...names(), "gone.json"];
+    const r = await readTraces(many, now + 20_000);
+    check(
+      "TRACE-ORDER",
+      r.live.map((x) => x.trace.body.text).join() ===
+          [...Array(12).keys()].join() && !r.left_out.length,
+      r,
+    );
+
+    // What the command prints, one line at a time.
+    const shown = memory();
+    const lines: string[] = [], errors: string[] = [];
+    const real = console.error;
+    console.error = (x: string) => void errors.push(x);
+    const say = async (...argv: string[]) => {
+      lines.length = errors.length = 0;
+      const code = await main(argv, shown, (s) => lines.push(s), "/");
+      return `${code} ${[...lines, ...errors].join("|")}`
+        .replaceAll(/\b[0-9a-f]{8}\b/g, "ID")
+        .replaceAll(/\d{4}-\d\d-\d\dT[0-9:]+Z/g, "NOW");
+    };
+    const got = [
+      await say("list"),
+      await say("--on", "o/r:"),
+      await say("doing", "x", "--on", "o/r:"),
+      await say("donig", "x", "--on", "o/r:", "--as", "a"),
+      await say("doing", "x", "--on", "o/r:", "--as", "a"),
+      await say("done", "--as", "b"),
+    ];
+    const json = JSON.parse((await say("--json")).slice(2));
+    const left = JSON.parse(
+      (await say("saw", "y", "--on", "o/r:", "--as", "b", "--json")).slice(2),
+    );
+    shown.files.set("junk.json", "{");
+    got.push(
+      await say("--as", "a"),
+      await say("done", "--as", "a"),
+    );
+    const help = await say("--help");
+    console.error = real;
+    const want = [
+      "0 no live trace",
+      "0 no live trace on it",
+      "1 trace: say who you are: --as NAME or $MYC_AGENT",
+      "1 trace: unknown command donig: trace --help",
+      "0 left ID until NOW",
+      "0 0 ended",
+      '0 ID  b saw o/r:: "y"  (NOW to NOW)|1 left out: not a trace',
+      "0 1 ended",
+    ];
+    check(
+      "TRACE-SAYS",
+      got.join("\n") === want.join("\n") &&
+        json.live.length === 1 && json.live[0].trace.body.who === "a" &&
+        json.left_out.length === 0 && left.others.length === 1 &&
+        left.left.trace.body.kind === "saw" && help.startsWith("0 trace — ") &&
+        lines.length === 1,
+      { got, json, left },
+    );
+  }
+
   // No hub takes a trace: it stays on the machine it was written on.
   const be = new MemoryBackend();
   const roster = {

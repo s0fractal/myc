@@ -1,9 +1,15 @@
 // tests/fed_trace_files_test.ts — `deno task trace` over real files: sessions
 // that write at once, and one address for a path from every worktree.
 
-import { assert, assertEquals } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1";
 import { fromFileUrl, join } from "jsr:@std/path@1.1.4";
-import { addressOf, localPlace, readTraces } from "../src/x7080_fed_trace.ts";
+import {
+  addressOf,
+  endTraces,
+  leaveTrace,
+  localPlace,
+  readTraces,
+} from "../src/x7080_fed_trace.ts";
 
 const CLI = fromFileUrl(new URL("../src/x7080_fed_trace.ts", import.meta.url));
 
@@ -56,6 +62,28 @@ Deno.test("traces: eight sessions at once, two of one name, lose nothing", async
   }
 });
 
+Deno.test("traces: what is ended is off the disk, what cannot be written is said", async () => {
+  const home = await Deno.makeTempDir();
+  try {
+    const place = localPlace(home);
+    const body = {
+      who: "a",
+      kind: "doing" as const,
+      about: ["o/r:"],
+      text: "x",
+    };
+    await leaveTrace(place, body, 1);
+    assertEquals((await endTraces(place, "a", [])).length, 1);
+    assertEquals(place.names(), []);
+    // A folder has the name: the trace is not there, and nobody is told it is.
+    await Deno.mkdir(join(home, "traces", "x.json", "in"), { recursive: true });
+    assertThrows(() => place.write("x.json", "{}"));
+    assertEquals([...Deno.readDirSync(join(home, "traces"))].length, 1);
+  } finally {
+    await Deno.remove(home, { recursive: true });
+  }
+});
+
 Deno.test("traces: a path has one address from every worktree", async () => {
   const dir = await Deno.makeTempDir();
   try {
@@ -91,6 +119,7 @@ Deno.test("traces: a path has one address from every worktree", async () => {
       why = (e as Error).message;
     }
     assert(why.includes("OWNER/REPO:PATH"), why);
+    assertThrows(() => addressOf("a\nb", repo), Error, "not a path");
   } finally {
     await Deno.remove(dir, { recursive: true });
   }

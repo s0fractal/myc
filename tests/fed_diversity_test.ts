@@ -194,6 +194,37 @@ async function cases(): Promise<void> {
     JSON.stringify({ clusters: rep.clusters }),
   );
 
+  // --- DIV-SETTLED-ONCE & DIV-AS-OF ------------------------------------
+  // An answer given after the number is public is no outcome, though the asker
+  // checks the ask again; and a report of a day reads nothing of the days after,
+  // a member's later card least of all.
+  const again = (await replay(r, [
+    ...log.filter((e) => e.from !== mC.pub),
+    await ans(mC, qOpenId, "2", t2),
+    await sign(op1, "check", {
+      ask: qOpenId,
+      check: { op: "count", text: "strawberry", needle: "r" },
+      expect: 3,
+    }, t2),
+    await card(op3, mC, "late", "model-late", t2),
+  ])).admitted;
+  const twice = diversity(again, { minShared: 1 });
+  check(
+    "DIV-SETTLED-ONCE",
+    again.length === log.length + 1 && twice.raw_members === 2 &&
+      twice.settled_asks === 2,
+    JSON.stringify([again.length, log.length, twice]),
+  );
+  const early = diversity(adm, { asOf: "2026-12-01", minShared: 1 });
+  const then = diversity(adm, { asOf: "2026-12-02", minShared: 1 });
+  check(
+    "DIV-AS-OF",
+    early.as_of === "2026-12-01" && early.settled_asks === 0 &&
+      early.raw_members === 0 && then.raw_members === 4 &&
+      rep.raw_members === 3,
+    JSON.stringify([early, then]),
+  );
+
   // --- DIV-RIGHT-ALIKE & DIV-WRONG-APART --------------------------------
   // mA and mB are right together and mC and mD wrong together, on two asks;
   // mC and mD state different numbers, and mE states none.

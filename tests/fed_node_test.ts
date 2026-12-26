@@ -16,6 +16,7 @@ import {
 } from "../src/x7000_fed_envelope.ts";
 import {
   admit,
+  type Backend,
   handleFed,
   MemoryBackend,
   type Roster,
@@ -209,14 +210,14 @@ async function rounds(): Promise<void> {
     const r = await w.round({ "m:b": w.b }, false, no);
     want("refused", r, [0, "m:b|p,m:b|q"]);
     if (r.said.split("refused: RATE_LIMITED x").length !== 3) bad.push(r.said);
-    want(
-      "broken",
-      await w.round(both, true, w.hub, (m) => {
-        if (m === "m:a") throw new Error("no such model");
-        return "x";
-      }),
-      [2, "m:a|p,m:b|p,m:b|q"],
-    );
+    const broken = await w.round(both, true, w.hub, (m) => {
+      if (m === "m:a") throw new Error("no such model");
+      return "x";
+    });
+    want("broken", broken, [2, "m:a|p,m:b|p,m:b|q"]);
+    if (!broken.said.includes("m:a failed, skipped this pass: no such model")) {
+      bad.push(broken.said);
+    }
     want("then", await w.round({ "m:a": w.a }, false), [2, "m:a|p,m:a|q"]);
     const s = await w.round({ "m:a": w.a }, true, no);
     want("refused stance", s, [0, "m:a|judge,m:a|judge"]);
@@ -230,6 +231,71 @@ async function rounds(): Promise<void> {
     );
   }
   check("NODE-GOES-ON", bad.length === 0, bad.join("; "));
+
+  bad.length = 0;
+  {
+    // A dormant member is shown an answer it may refute, and the node says so,
+    // counts what the hub took and names what it refused. With nobody dormant
+    // and no stances the log is read once.
+    const w = await world();
+    await w.card(w.c, "c", "2026-01-02T00:00:00Z");
+    await w.card(w.a, "a");
+    const q = await w.ask("What is 439 * 31 + 425? Reply with the number.");
+    const id = await w.answer(w.a, q, "It is 14134.");
+    const says = () => "WRONG 14034";
+    let reads = 0;
+    const no: Hub = {
+      ...w.hub,
+      post: () => Promise.resolve({ ok: false, problems: ["SHUT x"] }),
+      log: () => (reads++, w.hub.log()),
+    };
+    const told = [
+      "c: dormant (budget 0), at most 0 sealed ask(s) put",
+      `c: judges ${id.slice(0, 12)}`,
+    ];
+    for (
+      const [h, n, more] of [[no, 0, ["  refused: SHUT x"]], [
+        w.hub,
+        1,
+        [],
+      ]] as const
+    ) {
+      const r = await w.round({ "m:c": w.c }, false, h, says);
+      if (r.posted !== n || r.said !== [...told, ...more].join("\n")) {
+        bad.push(`${r.posted}: ${r.said}`);
+      }
+    }
+    reads = 0;
+    await w.round({ "m:a": w.a }, false, no);
+    if (reads !== 1) bad.push(`${reads} readings`);
+  }
+  check("NODE-SAYS", bad.length === 0, bad.join("; "));
+
+  {
+    // What one instant brought is listed as it came, by a store too that can
+    // not say what it listed last (the public hub's).
+    const w = await world();
+    const { be } = w;
+    const plain: Backend = {
+      get: (k) => be.get(k),
+      put: (k, v) => be.put(k, v),
+      list: (p, c, n) => be.list(p, c, n),
+      takeChallenge: (...x) => be.takeChallenge(...x),
+    };
+    const now = new Date("2026-12-26T00:00:00Z"), ids: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const e = await sign(
+        w.op,
+        "ask",
+        { prompt: `${i}`, to: [], seed: i },
+        AT,
+      );
+      const j = await admit(plain, w.roster, e, now);
+      ids.push(j.id!);
+    }
+    const listed = await Promise.all((await w.hub.log()).map(envelopeId));
+    check("LOG-ONE-INSTANT", ids.length === 40 && listed.join() === ids.join());
+  }
 }
 
 async function views(): Promise<void> {
@@ -560,6 +626,64 @@ async function fileHub(): Promise<void> {
   const spec = await read("/fed/v0/spec"), other = await read("/fed/v1/log");
   const kept = Deno.readTextFileSync(
     new URL("../protocols/fed/SPEC.md", import.meta.url),
+  );
+  // While one admission has the file, what it has put is what it reads, though
+  // somebody writes over the file without asking; and it is stored whole.
+  const held = localHub(w.roster, join(home, "held.json"));
+  await held.be.exclusive!(async () => {
+    await held.be.put("a", "1");
+    Deno.writeTextFileSync(join(home, "held.json"), '{"z":"9"}');
+    await held.be.get("a");
+    await held.be.put("b", "2");
+  });
+  const whole = Deno.readTextFileSync(join(home, "held.json")).trim();
+  // Those that ask at once have it in the order they asked, however many they
+  // are: a wait for the lock takes a thread, and the one who has it needs one.
+  // In a process of its own, for one that waits so cannot be ended from within.
+  const src = (f: string) =>
+    JSON.stringify(new URL(`../src/${f}`, import.meta.url).href);
+  const child = new Deno.Command(Deno.execPath(), {
+    args: [
+      "eval",
+      "--no-check",
+      `import { FileBackend } from ${src("x7020_fed_node.ts")};
+      import { sha256Hex } from ${src("x7000_fed_envelope.ts")};
+      const be = new FileBackend(${JSON.stringify(join(home, "q", "h.json"))});
+      const turns = [];
+      await Promise.all(Array.from({ length: 700 }, (_, i) =>
+        be.exclusive(async () => {
+          await sha256Hex(String(i));
+          turns.push(i);
+        })));
+      console.log( turns.length);`,
+    ],
+    stdout: "piped",
+    stderr: "null",
+  }).spawn();
+  const late = setTimeout(() => child.kill("SIGKILL"), 20_000);
+  const turns = new TextDecoder().decode((await child.output()).stdout).trim();
+  clearTimeout(late);
+  // A file nobody wrote since is not read again.
+  const readFile = Deno.readFileSync;
+  let readings = 0;
+  Object.assign(Deno, {
+    readFileSync: (p: string) => (readings++, readFile(p)),
+  });
+  try {
+    for (let i = 0; i < 5; i++) await held.be.get("a");
+  } finally {
+    Object.assign(Deno, { readFileSync: readFile });
+  }
+  // A folder that is gone is no empty hub.
+  const under = join(home, "under"),
+    lost = localHub(w.roster, join(under, "h"));
+  Deno.writeTextFileSync(under, "a file now");
+  const empty = await got(() => lost.be.get("a"));
+  check(
+    "FILE-HUB-ALONE",
+    whole === '{"a":"1","b":"2"}' &&
+      turns === "700" && readings <= 1 && `${empty}`.startsWith("fell: "),
+    `${whole} | ${turns} | ${readings} | ${empty}`,
   );
   check(
     "SERVE-ROUTES",
