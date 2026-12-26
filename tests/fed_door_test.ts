@@ -13,11 +13,21 @@ import {
   sign,
 } from "../src/x7000_fed_envelope.ts";
 import { replay, type Roster } from "../src/x7010_fed_hub.ts";
-import { nodeOnce, type NodeOptions } from "../src/x7020_fed_node.ts";
+import {
+  answerRound,
+  nodeOnce,
+  type NodeOptions,
+} from "../src/x7020_fed_node.ts";
 import { budgets } from "../src/x7060_fed_budget.ts";
 import { revealBody, type Sealed, sealOf } from "../src/x7055_fed_seal.ts";
 import { returns } from "../src/x7070_fed_selection.ts";
-import { challengeFrom, checkIn } from "../src/x7075_fed_door.ts";
+import {
+  bookInMemory,
+  challengeFrom,
+  checkIn,
+  type DoorDays,
+  isDoorDays,
+} from "../src/x7075_fed_door.ts";
 
 const failures: string[] = [];
 function check(id: string, ok: boolean, detail: unknown = ""): void {
@@ -82,22 +92,26 @@ async function cases(): Promise<void> {
     await card(other, "other", T),
   ];
 
-  /** Run the node over a growing log; `reply` is the model. */
+  /** Run the node over a growing log; `reply` is the model, and `listing`
+   * what the hub shows of its log at the nth reading. */
   const run = async (
     start: Envelope[],
     reply: string | ((prompt: string) => string),
     opts: Partial<NodeOptions> = {},
     who: KeyPair = sleeper,
+    listing: (log: Envelope[], nth: number) => Envelope[] = (log) => log,
+    pass: (...a: Parameters<typeof nodeOnce>) => Promise<unknown> = nodeOnce,
   ) => {
+    let nth = 0;
     const log = [...start];
     const asked: string[] = [];
     const posted: Envelope[] = [];
-    await nodeOnce(
+    await pass(
       { node: "n", operator: op, members: { m: who } },
       roster,
       {
         label: "mem",
-        log: () => Promise.resolve([...log]),
+        log: () => Promise.resolve([...listing(log, nth++)]),
         post: async (env: Envelope) => {
           // The node signs with the clock; the log's day is the test's.
           const e = await sign(who, env.type, env.body, T);
@@ -232,15 +246,26 @@ async function cases(): Promise<void> {
         "I think it is WRONG 14034",
         "The answer is wrong.\n14034",
         "WRONG 14034\nNo: it is right.",
+        "WRONG .14034",
+        "WRONG 0.14034",
+        "WRONG 14034 or 14035",
+        "WRONG 1/14034",
+        "WRONG 14034%",
+        "WRONG x14034",
+        "WRONG - 14034",
+        "WRONG, not 14034",
+        "WRONG minus 14034",
+        "WRONG 14,034",
+        "WRONG 14 034",
       ]
     ) quiet.push((await run(start, reply)).posted.length);
     check("DOOR-OWN-WORK", quiet.every((n) => n === 0), quiet);
 
-    const shown = new Map<string, number>();
+    const door = bookInMemory();
     const passes = [
-      (await run(start, "RIGHT", { shown })).asked.length,
-      (await run(start, "RIGHT", { shown })).asked.length,
-      (await run(start, "RIGHT", { shown, now: new Date(NEXT) })).asked.length,
+      (await run(start, "RIGHT", { door })).asked.length,
+      (await run(start, "RIGHT", { door })).asked.length,
+      (await run(start, "RIGHT", { door, now: new Date(NEXT) })).asked.length,
       (await run([...got.log, good], "RIGHT")).asked.length,
     ];
     check("DOOR-ANSWER-DAY", passes.join() === "1,0,1,0", passes);
@@ -339,10 +364,175 @@ async function cases(): Promise<void> {
       got,
     );
     const t = "0".repeat(64);
+    const marked = [
+      "**WRONG: 14034**",
+      "WRONG 14034.",
+      "Wrong, `14034`",
+      "> **WRONG** (14034)",
+      "WRONG — 14034",
+    ].filter((x) => challengeFrom(t, Q, "14134", x) === null);
     check(
       "DOOR-MARKS",
-      challengeFrom(t, Q, "14134", "**WRONG: 14034**") !== null &&
+      marked.length === 0 &&
         challengeFrom(t, Q, "14034", "WRONG 14034") === null,
+      marked,
+    );
+  }
+
+  // --- the day's share, kept outside the log -----------------------------
+  {
+    // The hub took two answers and lists neither yet, but two more asks.
+    const s4 = await sealed(seal(9, "9"));
+    const door = bookInMemory();
+    const hides = (log: Envelope[]) => log.filter((e) => e.type !== "answer");
+    const early = await run([...cards, a1, a2], "RIGHT", { door });
+    const late = [...early.log, a3, s4];
+    const lagging = await run(late, "RIGHT", { door }, sleeper, hides);
+    const listed = await run(late, "RIGHT", { door });
+    const next = await run(
+      [...early.log, a3],
+      "RIGHT",
+      { door, now: new Date(NEXT) },
+      sleeper,
+      hides,
+    );
+    // One of the two that stands in the log and in the book is one.
+    const half = bookInMemory();
+    const one = await run([...cards, a1], "RIGHT", { door: half });
+    const then = await run([...one.log, a2, a3], "RIGHT", { door: half });
+    check(
+      "DOOR-LAG",
+      [early, lagging, listed, next, one, then].map((x) => x.posted.length)
+            .join() ===
+          "2,0,0,1,1,1" &&
+        !next.asked.some((p) =>
+          p.includes(s1.statement) || p.includes(s2.statement)
+        ),
+      [early, lagging, listed, next, one, then].map((x) => x.asked),
+    );
+
+    // Nothing came of it: the share is given back.
+    const again = bookInMemory();
+    const failing = {
+      door: again,
+      chatFn: () => Promise.reject(new Error("no model")),
+    };
+    await run([...cards, a1, q, bad], "", failing);
+    const refused = await run(
+      [...cards, a1],
+      "x".repeat(70_000),
+      { door: again },
+    );
+    const both = await run([...cards, a1, q, bad], "RIGHT", { door: again });
+    let days: DoorDays = {};
+    await again((now) => days = now);
+    check(
+      "DOOR-GIVEN-BACK",
+      refused.posted.length === 0 && both.asked.length === 2 &&
+        Object.keys(days).join() === "2027-02-15" &&
+        days["2027-02-15"][sleeper.pub].shown === 1,
+      [refused.posted.length, both.asked, days],
+    );
+    await run([...cards, a2], "RIGHT", {
+      door: again,
+      now: new Date("2027-02-18T10:00:00Z"),
+    });
+    await again((now) => days = now);
+    const bad_ = [
+      null,
+      [],
+      { d: 1 },
+      { d: { m: { asks: {} } } },
+      { d: { m: { asks: { a: 1 }, shown: 0 } } },
+      { d: { m: { asks: [], shown: 0 } } },
+      { d: { m: { asks: {}, shown: 0.5 } } },
+    ];
+    check(
+      "DOOR-BOOK",
+      Object.keys(days).join() === "2027-02-18" && isDoorDays(days) &&
+        !bad_.some(isDoorDays),
+      [days, bad_.map(isDoorDays)],
+    );
+  }
+
+  // --- the round waits for what a dormant member is still owed -----------
+  {
+    const open = await ask("What is 7 * 8 + 9? One sentence.");
+    const log = [...cards, open, a1, a2];
+    const openId = await envelopeId(open);
+    const round = async (
+      start: Envelope[],
+      listing: (log: Envelope[], nth: number) => Envelope[],
+      who = sleeper,
+    ) => {
+      let waits = 0;
+      const seals = await Promise.all(
+        [a1, a2].filter((x) => start.includes(x)).map(envelopeId),
+      );
+      const got = await run(
+        start,
+        "RIGHT",
+        {},
+        who,
+        listing,
+        (keys, roster, hub, opts) =>
+          answerRound(keys, roster, hub, openId, seals, {
+            ...opts,
+            door: bookInMemory(),
+            wait: () => Promise.resolve(waits++),
+          }),
+      );
+      return `${got.posted.length} after ${waits}`;
+    };
+    const all = (l: Envelope[]) => l;
+    const lags = (n: number) => (l: Envelope[], nth: number) =>
+      nth < n ? cards : l;
+    const spent = [
+      ...cards,
+      a3,
+      await answer(sleeper, a3, "RIGHT"),
+      a1,
+      await answer(sleeper, a1, "RIGHT"),
+      a2,
+      open,
+    ];
+    const got = [
+      await round(log, all),
+      await round(log, lags(3)),
+      await round(log, lags(99)),
+      await round(spent, all),
+      await round(
+        log,
+        (l) => l.filter((e) => e.type !== "answer"),
+      ),
+      await round(log, lags(2), awake),
+      await round([...cards, open, a1], all),
+    ];
+    check(
+      "DOOR-ROUND",
+      got.join("; ") ===
+        "2 after 0; 2 after 1; 0 after 4; 0 after 0; 2 after 0; 3 after 1; 1 after 0",
+      got,
+    );
+  }
+
+  // --- a fence around prose is no program --------------------------------
+  {
+    const sum = await ask("What is 2 + 3? One sentence.");
+    const words = await ask("How many words?\n```text\nred green blue\n```");
+    const none = [String(words.body.prompt), "What is 999999999 * 999999999?"]
+      .every((x) => checkIn(x) === null);
+    const got = none && await run([
+      ...cards,
+      sum,
+      await answer(awake, sum, "It is 6."),
+      words,
+      await answer(awake, words, "3"),
+    ], "WRONG 5");
+    check(
+      "DOOR-PROSE",
+      got && got.posted.length === 1 && got.posted[0].body.expect === 5,
+      got && got.asked,
     );
   }
 }

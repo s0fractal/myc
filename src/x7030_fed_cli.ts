@@ -33,8 +33,10 @@ import {
 } from "./x7070_fed_selection.ts";
 import { catches, outcomeOf, type Sealed } from "./x7055_fed_seal.ts";
 import {
+  answerRound,
   change,
   chat,
+  doorFile,
   initKeys,
   loadKeys,
   loadRoster,
@@ -623,28 +625,12 @@ export async function main(argv: string[]): Promise<void> {
       console.log(`ask ${ask}\n${q.prompt}`);
       if (!a["no-node"]) {
         const say = (l: string) => console.log(l);
-        const asked = [
-          ask,
-          ...await postSealed(k.operator, h, SEALED_PER_ROUND, say),
-        ];
-        // A hub's listing can lag a fresh ask (SPEC §9): pass until the
-        // local members have answered it, at most five times.
-        const mine = Object.values(k.members).map((m) => m.pub);
-        const shown = new Map<string, number>();
-        for (let pass = 0; pass < 5; pass++) {
-          await nodeOnce(k, roster, h, { stances: false, shown });
-          const v = await view(roster, await h.log());
-          const bud = budgets(v.admitted).members;
-          const done = asked.every((id) => {
-            const heard = (v.answers.get(id) ?? []).map((x) => x.env.from);
-            // A dormant member is not put the open ask (§5.2.2).
-            return mine.every((p) =>
-              heard.includes(p) || !bud[p] || bud[p].dormant
-            );
-          });
-          if (done) break;
-          await new Promise((r) => setTimeout(r, 40_000));
-        }
+        const sealed = await postSealed(k.operator, h, SEALED_PER_ROUND, say);
+        await answerRound(k, roster, h, ask, sealed, {
+          stances: false,
+          door: doorFile(),
+          wait: () => new Promise((r) => setTimeout(r, 40_000)),
+        });
       }
       const body = { ask, check: q.check, expect: runCheck(q.check) };
       const c = await h.post(await sign(k.operator, "check", body));
@@ -858,11 +844,11 @@ export async function main(argv: string[]): Promise<void> {
         die((err as Error).message);
       }
       const interval = Number(a.interval ?? 30) * 1000;
-      const shown = new Map<string, number>();
+      const door = doorFile();
       while (true) {
         const n = await nodeOnce(k, roster, hub(), {
           stances: a.stances,
-          shown,
+          door,
           rule,
         });
         console.error(`posted ${n}`);

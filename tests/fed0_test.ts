@@ -2217,7 +2217,14 @@ async function cases(): Promise<void> {
           },
         } as never,
       );
-      check("BUDGET-NODE", !asked.includes("late question"), asked.join());
+      const open = ([...old, q2] as Envelope[]).filter((e) =>
+        e.type === "ask" && !e.body.sealed
+      ).map((e) => String(e.body.prompt));
+      check(
+        "BUDGET-NODE",
+        open.length > 1 && !asked.some((p) => open.includes(p)),
+        asked.join(),
+      );
       void be;
     }
   }

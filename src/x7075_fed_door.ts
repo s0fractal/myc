@@ -16,31 +16,142 @@ export const DOOR_ANSWERS = 1;
 type Entry = { id: string; env: Envelope };
 const dayOf = (at: string) => at.slice(0, 10);
 
+/** What a node has put to its dormant members, by UTC day and key: the sealed
+ * asks, each true once a hub took the answer, and how many answers of others
+ * were shown. The log alone does not tell: its listing can lag what a hub took
+ * (SPEC §9), and an answer called right leaves nothing there. */
+export type DoorDays = Record<
+  string,
+  Record<string, { asks: Record<string, boolean>; shown: number }>
+>;
+/** Where that is kept. `next` gets what is kept now, and no other pass writes
+ * between: two programs of one node share the day's work. */
+export type DoorBook = (
+  next: (now: DoorDays) => DoorDays,
+) => Promise<DoorDays>;
+
+export const isDoorDays = (x: unknown): boolean => {
+  const obj = (o: unknown): o is Record<string, unknown> =>
+    typeof o === "object" && o !== null && !Array.isArray(o);
+  return obj(x) &&
+    Object.values(x).every((day) =>
+      obj(day) &&
+      Object.values(day).every((m) =>
+        obj(m) && Number.isSafeInteger(m.shown) && obj(m.asks) &&
+        Object.values(m.asks).every((sent) => typeof sent === "boolean")
+      )
+    );
+};
+
+/** A book for one process. */
+export function bookInMemory(): DoorBook {
+  let days: DoorDays = {};
+  return (next) => Promise.resolve(days = next(days));
+}
+
+const NOTHING = { asks: {}, shown: 0 };
+const kept = (days: DoorDays, day: string, pub: string) =>
+  days[day]?.[pub] ?? NOTHING;
+
+/** Write down for `pub` what `alter` gives, or nothing when it gives null.
+ * Days before yesterday are let go: no listing lags so long. */
+export async function noteDoor(
+  book: DoorBook,
+  day: string,
+  pub: string,
+  alter: (
+    now: { asks: Record<string, boolean>; shown: number },
+  ) => { asks: Record<string, boolean>; shown: number } | null,
+): Promise<boolean> {
+  let done = false;
+  const yesterday = new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000)
+    .toISOString().slice(0, 10);
+  await book((days) => {
+    const then = alter(kept(days, day, pub));
+    if (then === null) return days;
+    done = true;
+    return {
+      ...Object.fromEntries(
+        Object.entries(days).filter(([d]) => d >= yesterday),
+      ),
+      [day]: { ...days[day], [pub]: then },
+    };
+  });
+  return done;
+}
+
+/** The sealed asks `pub` was put on `day`, by the log and by the book: one ask
+ * that stands in both is counted once. */
+export function putOn(
+  v: Pick<View, "asks" | "answers">,
+  days: DoorDays,
+  pub: string,
+  day: string,
+): Set<string> {
+  const put = new Set(Object.keys(kept(days, day, pub).asks));
+  for (const ask of v.asks) {
+    if (!isSeal(ask.env.body.sealed)) continue;
+    const said = (v.answers.get(ask.id) ?? []).some((a) =>
+      a.env.from === pub && dayOf(a.env.at) === day
+    );
+    if (said) put.add(ask.id);
+  }
+  return put;
+}
+
+/** Whether a hub took the answer of `pub` to `ask`, by the book. */
+export const sentTo = (days: DoorDays, pub: string, ask: string): boolean =>
+  Object.values(days).some((d) => d[pub]?.asks[ask] === true);
+
+/** Whether the sealed `ask` still waits for the dormant `pub` on `day`: no
+ * answer of its own is known, and its share leaves room for one. */
+export function stillOwed(
+  v: Pick<View, "asks" | "answers">,
+  days: DoorDays,
+  pub: string,
+  day: string,
+  ask: string,
+): boolean {
+  if (sentTo(days, pub, ask)) return false;
+  if ((v.answers.get(ask) ?? []).some((a) => a.env.from === pub)) return false;
+  const put = putOn(v, days, pub, day);
+  return put.has(ask) || put.size < DOOR_SEALED;
+}
+
 /** Of the asks waiting for `pub`, those the door lets through: sealed, not yet
- * opened, not its own, newest first, up to DOOR_SEALED less what it has
- * already answered on `day`. */
+ * opened, not its own, not put to it before, newest first. How many of them
+ * its share still allows is asked as each is taken. */
 export function doorAsks(
   v: Pick<View, "asks" | "answers" | "reveals">,
   waiting: Entry[],
   pub: string,
   day: string,
+  days: DoorDays,
 ): Entry[] {
-  let left = DOOR_SEALED;
-  for (const ask of v.asks) {
-    if (!isSeal(ask.env.body.sealed)) continue;
-    left -= (v.answers.get(ask.id) ?? []).filter((a) =>
-      a.env.from === pub && dayOf(a.env.at) === day
-    ).length;
-  }
+  const put = putOn(v, days, pub, day);
   return waiting.filter((x) =>
-    isSeal(x.env.body.sealed) && !v.reveals.has(x.id) && x.env.from !== pub
-  ).reverse().slice(0, Math.max(0, left));
+    isSeal(x.env.body.sealed) && !v.reveals.has(x.id) && x.env.from !== pub &&
+    !put.has(x.id) && !sentTo(days, pub, x.id)
+  ).reverse().slice(0, DOOR_SEALED);
 }
 
 /** The program a question itself states: its one fenced program, its one letter
  * count, or its one whole sum of products. null when it states none, or when
- * what stands there is a part of something this replayer does not run. */
+ * what stands there is no program of §5.4, or a part of something else: a
+ * question nobody can challenge would take the day's one answer from another. */
 export function checkIn(
+  prompt: string,
+): { op: string; text: string; needle?: string } | null {
+  const check = statedIn(prompt);
+  try {
+    if (check) runCheck(check);
+    return check;
+  } catch {
+    return null;
+  }
+}
+
+function statedIn(
   prompt: string,
 ): { op: string; text: string; needle?: string } | null {
   if (prompt.includes("```")) {
@@ -127,18 +238,15 @@ export function challengeFrom(
   answer: string,
   reply: string,
 ): Record<string, Json> | null {
+  // The line it was asked for and nothing beside it, marks apart: what stands
+  // near a number (".5", "5%", "5 or 6", "not 5") makes it another one.
   const said = reply.trim().split("\n").at(-1)!.match(
-    /^[^A-Za-z0-9]*WRONG\b[^0-9-]*(-?\d+)(?![\w.,]\d|\w)/i,
+    /^[\s*_`"'#>-]*WRONG[\s*_`"':=,(—–]+(-?\d+)[\s*_`"')]*[.!]?[\s*_`"')]*$/i,
   );
   const check = checkIn(prompt);
   const claimed = statedInteger(answer, prompt);
   if (!said || !check || claimed === null) return null;
-  let expect: number;
-  try {
-    expect = runCheck(check);
-  } catch {
-    return null;
-  }
+  const expect = runCheck(check);
   if (expect !== Number(said[1])) return null;
   const body = { target, quote: String(claimed), claimed, check, expect };
   return reproduce(body, answer, prompt).problem === null ? body : null;
