@@ -468,8 +468,13 @@ async function cases() {
     { lineage: base, body: { statement: "by two" }, guard: pair },
     { schema: "claim@1", body: { text: "It MUST." }, guard: guard(2) },
     { schema: "claim@1", body: { text: "It MUST." }, guard: guard(0) },
+    {
+      lineage: base,
+      body: { statement: "of no scope" },
+      guard: { quorum: 1, match: { verdict: "accept", scope: null } },
+    },
   );
-  const [byTwo, claim2, claim0] = two.ids;
+  const [byTwo, claim2, claim0, noScope] = two.ids;
   const last = await store(
     { lineage: newer, body: { statement: "third" }, guard: guard(1) },
     against(newer),
@@ -491,8 +496,10 @@ async function cases() {
     body: { target: byTwo, verdict: "accept", scope: "all" },
     ...more,
   });
+  const unscoped = verdictOn(noScope, "b"); // says nothing of a scope
   const stands = [
     await openAt(finding),
+    await openAt(finding, unscoped),
     await openAt(bare),
     await openAt(finding, verdictOn(newer, "a")), // its own author
     await openAt(finding, verdictOn(newer, "b", "declined")),
@@ -507,6 +514,10 @@ async function cases() {
   ];
   const settled = [
     await openAt(finding, verdictOn(newer, "b")),
+    await openAt(finding, {
+      ...unscoped,
+      body: { ...unscoped.body, scope: null },
+    }),
     await openAt(finding, verdictOn(last.ids[0], "b")),
     await openAt(finding, sworn("b"), sworn("c")),
     await openAt(claim2, verdictOn(claim2, "b"), verdictOn(claim2, "c")),

@@ -546,7 +546,34 @@ async function cases(): Promise<void> {
       [T.slice(0, 10)]: { [sleeper.pub]: { asks: {}, shown: 1 } },
     }));
     const got = [await at(14), await at(15), await at(14, spent)];
-    check("DOOR-LAST", got.join("|") === "challenge||", got);
+    check("DOOR-LAST", got.join("|") === "answer,challenge||answer", got);
+
+    // A sealed ask first listed there is answered before the round opens it:
+    // by a dormant member that seal alone, by any other the open ask too.
+    const open = await ask("What is 7 * 8 + 9? One sentence.");
+    const seal = async (who: KeyPair, first: number) => {
+      const door = bookInMemory();
+      const got = await run(
+        [...cards, open, a1],
+        "RIGHT",
+        { door },
+        who,
+        (l, nth) => nth < first ? cards : l,
+        async (keys, roster, hub, opts) =>
+          await answerRound(keys, roster, hub, "f".repeat(64), [
+            await envelopeId(a1),
+          ], { ...opts, door, wait: () => Promise.resolve() }),
+      );
+      return got.posted.map((e) => e.type).join();
+    };
+    // Three readings a pass for a dormant member, two for another.
+    const late = [
+      await seal(sleeper, 14),
+      await seal(sleeper, 15),
+      await seal(awake, 9),
+      await seal(awake, 10),
+    ];
+    check("DOOR-LAST-SEAL", late.join("|") === "answer||answer,answer|", late);
   }
 
   // --- a post that ends without a clear word -----------------------------

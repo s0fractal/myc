@@ -579,8 +579,9 @@ export const doorFile = (): DoorBook => (next) =>
 /** Pass until the local members have answered the round's asks, at most five
  * times: a hub's listing can lag a fresh ask (SPEC §9). A dormant member is not
  * put the open ask, and of the sealed ones no more than its share (§5.2.3).
- * What the last reading first showed it judges from that reading: nothing is
- * read after it, so no answer the round has seen goes unshown. */
+ * What the last reading first showed is put to the members from that reading,
+ * asks and the answers to judge: nothing is read after it, so nothing the round
+ * has seen goes unshown before it opens its seals. */
 export async function answerRound(
   keys: Keys,
   roster: Roster,
@@ -611,9 +612,12 @@ export async function answerRound(
     };
     if (!(await Promise.all(mine.map(waits))).includes(true)) return;
     if (pass === 4) {
+      const dormant = (pub: string) => bud[pub]?.dormant === true;
+      const ask = patient(opts);
+      await answerAsks(keys, v, dormant, hub, opts, ask);
       const asleep = Object.entries(keys.members)
-        .filter(([, kp]) => bud[kp.pub]?.dormant);
-      await judgeAnswers(asleep, v, hub, opts, patient(opts));
+        .filter(([, kp]) => dormant(kp.pub));
+      await judgeAnswers(asleep, v, hub, opts, ask);
     }
   }
 }
@@ -641,86 +645,26 @@ function patient(opts: NodeOptions) {
   };
 }
 
-/** A dormant member is also shown another member's answer that can still be
- * challenged (§5.2.3), of those in `v`. What it called right leaves no trace in
- * the log, so the book remembers the day. Returns how many challenges a hub took. */
-async function judgeAnswers(
-  asleep: [string, KeyPair][],
+/** Every ask of `v` that waits for a local member is put to it: to a dormant
+ * one no more than its share, and nothing open. Returns how many answers a hub
+ * took. */
+async function answerAsks(
+  keys: Keys,
   v: View,
+  dormant: (pub: string) => boolean,
   hub: Hub,
   opts: NodeOptions,
   chatFn: ReturnType<typeof patient>,
 ): Promise<number> {
   const say = opts.log ?? ((l: string) => console.error(l));
-  const door = opts.door ?? bookInMemory();
-  const clock = () => nowAt(opts.now);
-  let posted = 0;
-  for (const [modelName, kp] of asleep) {
-    const me = v.members.get(kp.pub);
-    if (!me || me.revoked) continue;
-    const show = (day: string, by: number) =>
-      noteDoor(
-        door,
-        day,
-        kp.pub,
-        (now) =>
-          by > 0 &&
-            Math.max(now.shown, challengedOn(v, kp.pub, day)) >=
-              DOOR_ANSWERS
-            ? null
-            : { ...now, shown: now.shown + by },
-      );
-    const got = await doorAnswer(v, kp.pub);
-    const day = clock().slice(0, 10);
-    if (!got || !await show(day, 1)) continue;
-    const prompt = String(got.ask.env.body.prompt);
-    const text = String(got.answer.env.body.text);
-    say(`${me.name}: judges ${got.answer.id.slice(0, 12)}`);
-    const res = await chatFn(modelName, doorPrompt(prompt, text), 0);
-    if (!res) {
-      await show(day, -1);
-      continue;
-    }
-    const body = challengeFrom(got.answer.id, prompt, text, res.text);
-    if (!body) continue;
-    const at = clock();
-    if (at.slice(0, 10) !== day) {
-      await show(day, -1);
-      if (!await show(at.slice(0, 10), 1)) continue;
-    }
-    const j = await hub.post(await sign(kp, "challenge", body, at));
-    if (j.ok) posted++;
-    else say(`  refused: ${j.problems.join("; ")}`);
-  }
-  return posted;
-}
-
-/** Answer every pending ask addressed to a local member; optionally take
- *  stances on other members' answers. Returns envelopes posted. */
-export async function nodeOnce(
-  keys: Keys,
-  roster: Roster,
-  hub: Hub,
-  opts: NodeOptions,
-): Promise<number> {
-  const say = opts.log ?? ((l: string) => console.error(l));
-  const chatFn = patient(opts);
   const models = new Map<string, LocalModel>();
   for (const m of await localModels().catch(() => [])) models.set(m.name, m);
-  let posted = 0;
-  const v = await view(roster, await hub.log());
-  // A member whose budget replays to zero under the selected rule is dormant:
-  // what may still be put to it, and what must be, is §5.2.3 (x7075).
-  const rule = parseBudgetRule(opts.rule ?? "default");
-  const budgetOf = (admitted: typeof v.admitted) =>
-    rule === "default" ? budgets(admitted) : budgetByRule(admitted, rule);
-  const bud = budgetOf(v.admitted);
-  const dormant = (pub: string) => bud.members[pub]?.dormant === true;
   // Work counts on the day its envelope is dated, and a pass can run over
   // midnight: the day is asked for whenever a share is taken.
   const clock = () => nowAt(opts.now);
   const today = () => clock().slice(0, 10);
   const door = opts.door ?? bookInMemory();
+  let posted = 0;
   for (const [modelName, kp] of Object.entries(keys.members)) {
     const me = v.members.get(kp.pub);
     if (!me || me.revoked) continue;
@@ -792,6 +736,83 @@ export async function nodeOnce(
       else say(`  refused: ${j.problems.join("; ")}`);
     }
   }
+  return posted;
+}
+
+/** A dormant member is also shown another member's answer that can still be
+ * challenged (§5.2.3), of those in `v`. What it called right leaves no trace in
+ * the log, so the book remembers the day. Returns how many challenges a hub took. */
+async function judgeAnswers(
+  asleep: [string, KeyPair][],
+  v: View,
+  hub: Hub,
+  opts: NodeOptions,
+  chatFn: ReturnType<typeof patient>,
+): Promise<number> {
+  const say = opts.log ?? ((l: string) => console.error(l));
+  const door = opts.door ?? bookInMemory();
+  const clock = () => nowAt(opts.now);
+  let posted = 0;
+  for (const [modelName, kp] of asleep) {
+    const me = v.members.get(kp.pub);
+    if (!me || me.revoked) continue;
+    const show = (day: string, by: number) =>
+      noteDoor(
+        door,
+        day,
+        kp.pub,
+        (now) =>
+          by > 0 &&
+            Math.max(now.shown, challengedOn(v, kp.pub, day)) >=
+              DOOR_ANSWERS
+            ? null
+            : { ...now, shown: now.shown + by },
+      );
+    const got = await doorAnswer(v, kp.pub);
+    const day = clock().slice(0, 10);
+    if (!got || !await show(day, 1)) continue;
+    const prompt = String(got.ask.env.body.prompt);
+    const text = String(got.answer.env.body.text);
+    say(`${me.name}: judges ${got.answer.id.slice(0, 12)}`);
+    const res = await chatFn(modelName, doorPrompt(prompt, text), 0);
+    if (!res) {
+      await show(day, -1);
+      continue;
+    }
+    const body = challengeFrom(got.answer.id, prompt, text, res.text);
+    if (!body) continue;
+    const at = clock();
+    if (at.slice(0, 10) !== day) {
+      await show(day, -1);
+      if (!await show(at.slice(0, 10), 1)) continue;
+    }
+    const j = await hub.post(await sign(kp, "challenge", body, at));
+    if (j.ok) posted++;
+    else say(`  refused: ${j.problems.join("; ")}`);
+  }
+  return posted;
+}
+
+/** Answer every pending ask addressed to a local member; optionally take
+ *  stances on other members' answers. Returns envelopes posted. */
+export async function nodeOnce(
+  keys: Keys,
+  roster: Roster,
+  hub: Hub,
+  opts: NodeOptions,
+): Promise<number> {
+  const say = opts.log ?? ((l: string) => console.error(l));
+  const chatFn = patient(opts);
+  let posted = 0;
+  const v = await view(roster, await hub.log());
+  // A member whose budget replays to zero under the selected rule is dormant:
+  // what may still be put to it, and what must be, is §5.2.3 (x7075).
+  const rule = parseBudgetRule(opts.rule ?? "default");
+  const budgetOf = (admitted: typeof v.admitted) =>
+    rule === "default" ? budgets(admitted) : budgetByRule(admitted, rule);
+  const bud = budgetOf(v.admitted);
+  const dormant = (pub: string) => bud.members[pub]?.dormant === true;
+  posted += await answerAsks(keys, v, dormant, hub, opts, chatFn);
   const asleep = Object.entries(keys.members).filter(([, kp]) =>
     dormant(kp.pub)
   );

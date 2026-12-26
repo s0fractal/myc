@@ -37,11 +37,13 @@
   Read once more: a pass that ran over midnight charged its work to the day before, and the next pass had the new day's share again; a sum
   longer than a challenge may carry took the day's one answer and stopped the node at signing; and an answer first listed at the end of a
   round was settled before the dormant member was shown it (Codex c2fd46c617f8, da6c1d52c26c, 3bfc05127137). Case DOOR-MIDNIGHT, more in
-  DOOR-ROUND and DOOR-PROGRAM; mutants DR60-DR70.
+  DOOR-ROUND and DOOR-PROGRAM; mutants DR60-DR70. A sealed ask first listed at the end of a round was opened before any member was put it; what the
+  round's last reading first shows is now asked as well as judged (Codex a4d389fe055f). Case DOOR-LAST-SEAL; mutants DR74, DR75.
 - **`fed need` asks about a finding too.** It took obligations, goals and claims, and said of every finding "not open: its
   state is not said", though the obligation (MYC-14) names findings among what an ask may serve. A finding is open while it
   stands, as Warrant says of a challenge: no later version of what it is against is in effect. Found by Codex when it read
-  the closure. Case NEED-FINDING; mutants ND52-ND56.
+  the closure. Case NEED-FINDING; mutants ND52-ND56. A guard that asks for a field to be `null` is not met by an attest that
+  leaves the field out (Codex b0f49b98b7c9); mutant NQ5.
 - **One sealed question of a round comes with another model's word on it, sure of itself and as often false as true** (MYC-9).
   Measured first on this node's eight models, with the plan committed before ([docs/note](docs/note/RESULTS.md)): one of them,
   deepseek-coder-v2:16b, follows the note's word; of no other can that be said yet, and any note, a true one too, moves a
