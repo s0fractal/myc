@@ -393,7 +393,7 @@ MUTANTS = [
     ("FM75", SL, "    this.open.delete(ask);\n", "", T, ["SEAL-FIRST"]),
     ("FM76", SL, 'return call === "right" ? "kept" : "alarm";', 'return "kept";', T, ["SEAL-OUTCOME", "SEAL-BUDGET"]),
     ("FM77", BG, '      m.budget = Math.max(\n        0,\n', '      m.budget = Math.max(\n        -999,\n', T, ["SEAL-FLOOR"]),
-    ("FM78", BG, 'outcome === "caught" || outcome === "kept";', 'outcome === "caught";', T,
+    ("FM78", BG, 'outcome === "caught" || outcome === "kept";', '["caught"].includes(outcome);', T,
      ["SEAL-BUDGET"]),
     ("FM79", BG, '        if (!sealed) {', '        if (true) {', T, ["SEAL-ALONE"]),
     ("FM80", BG, 'if (env.type === "challenge" && !state.has(env.from)) {', "if (false) {", T, ["BUDGET-CLOCK"]),
