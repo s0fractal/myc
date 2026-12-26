@@ -33,6 +33,42 @@ export const BUDGET = {
   DECAY_DEN: 10,
 } as const;
 
+export const BUDGET_RULES = [
+  "default",
+  "canary-door",
+  "floor",
+  "equal-operator",
+] as const;
+export type BudgetRule = typeof BUDGET_RULES[number];
+
+export const BUDGET_FLOOR = 10;
+
+export function parseBudgetRule(name: string): BudgetRule {
+  if ((BUDGET_RULES as readonly string[]).includes(name)) {
+    return name as BudgetRule;
+  }
+  throw new Error(
+    `UNKNOWN_RULE ${name} (expected one of ${BUDGET_RULES.join(", ")})`,
+  );
+}
+
+export interface WakeEvent {
+  at: string;
+  envelope: string;
+  member: string;
+  name: string;
+  via: "canary" | "challenge" | "check";
+  budget: number;
+}
+
+export interface SilencedAsk {
+  ask: string;
+  at: string;
+  sealed: boolean;
+  member: string;
+  name: string;
+}
+
 export interface MemberBudget {
   name: string;
   budget: number;
@@ -60,21 +96,61 @@ export function dayGiven(day: string): number {
   }
   return dayOf(at);
 }
-const dayName = (d: number) =>
+export const dayName = (d: number) =>
   new Date(d * 86_400_000).toISOString().slice(0, 10);
 
-function decay(b: number): number {
-  return b - Math.ceil((b * BUDGET.DECAY_NUM) / BUDGET.DECAY_DEN);
+function decayForRule(b: number, rule: BudgetRule): number {
+  const drop = Math.ceil((b * BUDGET.DECAY_NUM) / BUDGET.DECAY_DEN);
+  if (rule === "floor") {
+    return b <= BUDGET_FLOOR ? b : Math.max(BUDGET_FLOOR, b - drop);
+  }
+  return b - drop;
 }
 
-/** Replay budgets from admitted envelopes (log order) up to `asOf` (a
- * YYYY-MM-DD day; default: the day of the last envelope). Revoked members are
- * left out. */
-export function budgets(
+/** A member as the replay holds it. `first` is the name of its first card, which
+ * §5.2's budget keeps, for signed records hold its bytes; `name` the newest. */
+interface Replayed extends MemberBudget {
+  first: string;
+  operator: string;
+  model: string;
+  silentSince: string | null;
+}
+
+/** One question a member told apart: a class of question, the day it did, the
+ * model its card named then, and for a refutation the answer it refuted. */
+export interface Told {
+  cls: "count" | "arith" | "run" | "test" | "sealed_right" | "sealed_wrong";
+  member: string;
+  day: number;
+  model: string;
+  target?: string;
+}
+
+export interface Replay {
+  asOf: string;
+  /** The day of `asOf` as a number, or null where nothing dates the log. */
+  end: number | null;
+  state: Map<string, Replayed>;
+  wakes: WakeEvent[];
+  silenced: SilencedAsk[];
+  told: Told[];
+  /** The day of every answer, with who gave it. */
+  answered: { member: string; day: number }[];
+}
+
+const isCheckOp = (op: unknown): op is "count" | "arith" | "run" =>
+  op === "count" || op === "arith" || op === "run";
+
+/** Replay admitted envelopes (log order) under a named rule, up to the day `asOf`
+ * (YYYY-MM-DD; default: the day of the last envelope). The one reading of who
+ * earned what: the budgets, the rules beside them and the witnesses are taken
+ * from it. Revoked members are left out. */
+export function replayBudgets(
   admitted: { id: string; env: Envelope }[],
+  rule: BudgetRule,
   asOf?: string,
-): Budgets {
-  const state = new Map<string, MemberBudget>();
+): Replay {
+  const state = new Map<string, Replayed>();
   const revoked = new Set<string>();
   // Asks no check has settled yet, with each member's first answer.
   const open = new Map<
@@ -86,15 +162,29 @@ export function budgets(
     string,
     { from: string; ask: string; text: string }
   >();
-  const spoke = new Set<string>(); // "ask key" of every answer
+  // "ask key" of every answer, with when the first came and by which model.
+  const spoke = new Map<string, { day: number; model: string }>();
   const refuted = new Set<string>(); // answers whose refutation is settled
+  type Claim = Told & { member: string; paid: boolean; expect: unknown };
   // Challenges waiting for their ask's number, in log order.
-  const waiting = new Map<
-    string,
-    { target: string; from: string; member: boolean; expect: unknown }[]
-  >();
+  const waiting = new Map<string, Claim[]>();
   const seals = new SealReader();
+  const wakes: WakeEvent[] = [];
+  const silenced: SilencedAsk[] = [];
+  const told: Told[] = [];
+  const answered: { member: string; day: number }[] = [];
+
   const askerOf = (ask: string) => (open.get(ask) ?? seals.open.get(ask))?.from;
+
+  const stepOf = (m: Replayed, step: number): number => {
+    if (rule !== "equal-operator") return step;
+    let count = 0;
+    for (const x of state.values()) {
+      if (x.operator === m.operator) count++;
+    }
+    return Math.max(1, Math.floor(step / count));
+  };
+
   let day: number | null = null;
   const advance = (to: number) => {
     if (day === null) {
@@ -102,62 +192,119 @@ export function budgets(
       return;
     }
     for (; day < to; day++) {
-      for (const m of state.values()) m.budget = decay(m.budget);
+      const nextDay = dayName(day + 1);
+      for (const m of state.values()) {
+        m.budget = decayForRule(m.budget, rule);
+        if (m.budget <= 0 && m.silentSince === null) m.silentSince = nextDay;
+      }
     }
   };
-  const credit = (from: string, text: string, exp: number, q: string) => {
-    const m = state.get(from);
-    if (!m || answerVerdict(text, exp, q) !== "confirmed") return;
-    m.budget += BUDGET.ANSWER;
-    m.confirmed++;
+
+  const noteWake = (
+    envId: string,
+    at: string,
+    pub: string,
+    m: Replayed,
+    was: number,
+    via: WakeEvent["via"],
+  ) => {
+    if (was <= 0 && m.budget > 0) {
+      m.silentSince = null;
+      wakes.push({
+        at,
+        envelope: envId,
+        member: pub,
+        name: m.name,
+        via,
+        budget: m.budget,
+      });
+    }
   };
+
+  const credit = (
+    envId: string,
+    at: string,
+    from: string,
+    text: string,
+    exp: number,
+    q: string,
+  ) => {
+    const m = state.get(from);
+    if (!m || answerVerdict(text, exp, q) !== "confirmed") return false;
+    const was = m.budget;
+    m.budget += stepOf(m, BUDGET.ANSWER);
+    m.confirmed++;
+    noteWake(envId, at, from, m, was, "check");
+    return true;
+  };
+
   // The first challenge, by any key, that refuted the answer is the one that
-  // counts: a key that is no member is paid nothing, and nobody else is.
-  const refute = (target: string, from: string, member: boolean) => {
+  // counts: a key that is no member is paid nothing, and nobody else is. Every
+  // member that refuted it told it apart.
+  const refute = (envId: string, at: string, c: Claim) => {
+    const target = c.target!;
+    const m = c.paid ? state.get(c.member) : undefined;
+    if (m) {
+      const { cls, member, day, model } = c;
+      told.push({ cls, member, day, model, target });
+    }
     if (refuted.has(target)) return;
     refuted.add(target);
-    const m = state.get(from);
-    if (!m || !member) return;
-    m.budget += BUDGET.CHALLENGE;
+    if (!m) return;
+    const was = m.budget;
+    m.budget += stepOf(m, BUDGET.CHALLENGE);
     m.challenges++;
+    noteWake(envId, at, c.member, m, was, "challenge");
   };
+
   /** A challenge counts while its ask is open, of an answer that may be paid
    * for, when neither the asker nor the answer's own member made it. */
-  const challenge = (env: Envelope) => {
+  const challenge = (envId: string, env: Envelope) => {
     const target = String(env.body.target);
     const a = answers.get(target);
     const asker = a && askerOf(a.ask);
     if (a && asker && asker !== env.from && a.from !== env.from) {
-      const { op } = env.body.check as { op: string };
-      const member = state.has(env.from);
-      if (op === "test" && open.has(a.ask)) refute(target, env.from, member);
+      const c: Claim = {
+        cls: (env.body.check as { op: Told["cls"] }).op,
+        member: env.from,
+        day: dayOf(env.at),
+        model: state.get(env.from)?.model ?? "",
+        target,
+        paid: state.has(env.from),
+        expect: env.body.expect,
+      };
+      if (c.cls === "test" && open.has(a.ask)) refute(envId, env.at, c);
       else {
         const list = waiting.get(a.ask) ?? [];
         waiting.set(a.ask, list);
-        list.push({ target, from: env.from, member, expect: env.body.expect });
+        list.push(c);
       }
     }
   };
+
   /** The ask is settled by the number `expect`, which `wrong` reads. */
   const settle = (
+    envId: string,
+    at: string,
     ask: string,
     expect: unknown,
     wrong: (text: string) => boolean,
   ) => {
     for (const c of waiting.get(ask) ?? []) {
-      if (c.expect === expect && wrong(answers.get(c.target)!.text)) {
-        refute(c.target, c.from, c.member);
+      if (c.expect === expect && wrong(answers.get(c.target!)!.text)) {
+        refute(envId, at, c);
       }
     }
     waiting.delete(ask);
   };
+
   const stop = asOf !== undefined ? dayGiven(asOf) : null;
   for (const { id, env } of admitted) {
     // `at` is the signer's word, and any key may challenge: a challenge by a
     // key that is no member earns nothing and moves nobody's days. Every other
     // type was admitted from an operator or a member.
     if (env.type === "challenge" && !state.has(env.from)) {
-      challenge(env);
+      challenge(id, env);
       continue;
     }
     if (stop !== null && dayOf(env.at) > stop) break;
@@ -167,19 +314,42 @@ export function budgets(
       const m = state.get(from);
       if (!m || outcome === "silent") continue;
       const won = outcome === "caught" || outcome === "kept";
-      m.budget = Math.max(0, m.budget + (won ? 1 : -1) * BUDGET.SEALED);
+      const was = m.budget;
+      m.budget = Math.max(
+        0,
+        m.budget + (won ? 1 : -1) * stepOf(m, BUDGET.SEALED),
+      );
+      if (m.budget <= 0 && m.silentSince === null) {
+        m.silentSince = dayName(dayOf(env.at));
+      }
+      noteWake(id, env.at, from, m, was, "canary");
+      if (won) {
+        const cls = outcome === "kept" ? "sealed_right" : "sealed_wrong";
+        told.push({ cls, member: from, ...spoke.get(`${b.ask} ${from}`)! });
+      }
     }
     switch (env.type) {
       case "card": {
         const pub = String(b.member);
-        if (!state.has(pub) && !revoked.has(pub)) {
-          state.set(pub, {
-            name: String(b.name),
-            budget: BUDGET.START,
-            dormant: false,
-            confirmed: 0,
-            challenges: 0,
-          });
+        if (!revoked.has(pub)) {
+          const modelObj = (b.model ?? {}) as Record<string, unknown>;
+          const cur = state.get(pub);
+          if (cur) {
+            cur.name = String(b.name);
+            cur.model = String(modelObj.name ?? "");
+          } else {
+            state.set(pub, {
+              name: String(b.name),
+              first: String(b.name),
+              operator: env.from,
+              model: String(modelObj.name ?? ""),
+              budget: BUDGET.START,
+              dormant: false,
+              confirmed: 0,
+              challenges: 0,
+              silentSince: null,
+            });
+          }
         }
         break;
       }
@@ -187,9 +357,25 @@ export function budgets(
         revoked.add(String(b.member));
         state.delete(String(b.member));
         break;
-      case "ask":
+      case "ask": {
+        const sealed = isSeal(b.sealed);
+        const to = Array.isArray(b.to) ? b.to.map(String) : [];
+        for (const pub of [...state.keys()].sort()) {
+          const m = state.get(pub)!;
+          if (to.length > 0 && !to.includes(pub)) continue;
+          if (m.budget <= 0) {
+            if (rule === "canary-door" && sealed) continue;
+            silenced.push({
+              ask: id,
+              at: env.at,
+              sealed,
+              member: pub,
+              name: m.name,
+            });
+          }
+        }
         // A sealed ask is settled by its reveal alone, never by a check.
-        if (!isSeal(b.sealed)) {
+        if (!sealed) {
           open.set(id, {
             from: env.from,
             prompt: String(b.prompt),
@@ -197,13 +383,18 @@ export function budgets(
           });
         }
         break;
+      }
       case "answer": {
         const ask = String(b.ask);
         const turn = `${ask} ${env.from}`;
-        if (!spoke.has(turn) && askerOf(ask) !== env.from) {
-          answers.set(id, { from: env.from, ask, text: String(b.text) });
+        const day = dayOf(env.at);
+        answered.push({ member: env.from, day });
+        if (!spoke.has(turn)) {
+          if (askerOf(ask) !== env.from) {
+            answers.set(id, { from: env.from, ask, text: String(b.text) });
+          }
+          spoke.set(turn, { day, model: state.get(env.from)?.model ?? "" });
         }
-        spoke.add(turn);
         const q = open.get(ask);
         if (q && q.from !== env.from && !q.heard.has(env.from)) {
           q.heard.set(env.from, String(b.text));
@@ -216,10 +407,22 @@ export function budgets(
         const ask = open.get(String(b.ask));
         if (!ask) break;
         open.delete(String(b.ask));
+        const op = (b.check as { op?: unknown } | undefined)?.op;
         for (const [from, text] of ask.heard) {
-          credit(from, text, b.expect as number, ask.prompt);
+          if (
+            credit(id, env.at, from, text, b.expect as number, ask.prompt) &&
+            isCheckOp(op)
+          ) {
+            told.push({
+              cls: op,
+              member: from,
+              ...spoke.get(`${b.ask} ${from}`)!,
+            });
+          }
         }
         settle(
+          id,
+          env.at,
           String(b.ask),
           b.expect,
           (text) =>
@@ -230,6 +433,8 @@ export function budgets(
       case "reveal": {
         const r = b as unknown as { claimed: number; expect: number };
         settle(
+          id,
+          env.at,
           String(b.ask),
           r.expect,
           (text) => ["missed", "alarm"].includes(outcomeOf(text, r)),
@@ -237,16 +442,43 @@ export function budgets(
         break;
       }
       case "challenge":
-        challenge(env);
+        challenge(id, env);
         break;
     }
   }
   const end = stop ?? day;
   if (end !== null) advance(end);
+  return {
+    asOf: end === null ? "" : dayName(end),
+    end,
+    state,
+    wakes,
+    silenced,
+    told,
+    answered,
+  };
+}
+
+/** The §5.2 budgets. */
+export function budgets(
+  admitted: { id: string; env: Envelope }[],
+  asOf?: string,
+): Budgets {
+  return budgetsOf(replayBudgets(admitted, "default", asOf), true);
+}
+
+/** The budgets a replay gives, each under its member's first name or newest. */
+export function budgetsOf(r: Replay, first: boolean): Budgets {
   const members: Record<string, MemberBudget> = {};
-  for (const pub of [...state.keys()].sort()) {
-    const m = state.get(pub)!;
-    members[pub] = { ...m, dormant: m.budget <= 0 };
+  for (const pub of [...r.state.keys()].sort()) {
+    const m = r.state.get(pub)!;
+    members[pub] = {
+      name: first ? m.first : m.name,
+      budget: m.budget,
+      dormant: m.budget <= 0,
+      confirmed: m.confirmed,
+      challenges: m.challenges,
+    };
   }
-  return { as_of: end === null ? "" : dayName(end), members };
+  return { as_of: r.asOf, members };
 }

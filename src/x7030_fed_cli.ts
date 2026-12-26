@@ -20,12 +20,15 @@ import {
   reproduceCheck,
   stanceScore,
 } from "./x7050_fed_check.ts";
-import { budgets, dayGiven } from "./x7060_fed_budget.ts";
 import {
   BUDGET_RULES,
-  budgetByRule,
   type BudgetRule,
+  budgets,
+  dayGiven,
   parseBudgetRule,
+} from "./x7060_fed_budget.ts";
+import {
+  budgetByRule,
   returns,
   silenceByRule,
   WITNESS_WINDOW_DAYS,

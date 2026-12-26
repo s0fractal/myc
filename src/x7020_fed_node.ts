@@ -6,12 +6,12 @@
 // ~/.myc/fed/keys.json, mode 0600).
 
 import { dirname, fromFileUrl, join } from "jsr:@std/path@1.1.4";
-import { budgets } from "./x7060_fed_budget.ts";
 import {
-  budgetByRule,
   type BudgetRule,
+  budgets,
   parseBudgetRule,
-} from "./x7070_fed_selection.ts";
+} from "./x7060_fed_budget.ts";
+import { budgetByRule } from "./x7070_fed_selection.ts";
 import { revealBody, type Sealed, sealedQuestion } from "./x7055_fed_seal.ts";
 import { isSeal } from "./x7050_fed_check.ts";
 import {

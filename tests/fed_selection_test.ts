@@ -19,13 +19,15 @@ import {
   parseNodeRule,
   silenceMemberStatus,
 } from "../src/x7030_fed_cli.ts";
-import { budgets } from "../src/x7060_fed_budget.ts";
-import { revealBody, type Sealed, sealOf } from "../src/x7055_fed_seal.ts";
 import {
   BUDGET_FLOOR,
   BUDGET_RULES,
-  budgetByRule,
+  budgets,
   parseBudgetRule,
+} from "../src/x7060_fed_budget.ts";
+import { revealBody, type Sealed, sealOf } from "../src/x7055_fed_seal.ts";
+import {
+  budgetByRule,
   silenceByRule,
   WITNESS_CLASSES,
   witnesses,
@@ -118,10 +120,24 @@ async function cases(): Promise<void> {
       { as_of: d14.as_of, members: d14.members } as unknown as Json,
     ) ===
       canonical(b14 as unknown as Json);
+    // A second card names the member anew: §5.2 keeps its first name, and so
+    // does the default rule; another rule shows the newest.
+    const op = await seedKey("parity-op");
+    const m = await seedKey("parity-m");
+    const twice = (await replay(rosterOf(["op", op]), [
+      await card(op, m, "first", "a", "2026-12-01T00:00:00Z"),
+      await card(op, m, "newest", "a", "2026-12-02T00:00:00Z"),
+    ])).admitted;
+    const names = [
+      budgets(twice),
+      budgetByRule(twice),
+      budgetByRule(twice, "floor"),
+    ].map((b) => b.members[m.pub].name);
     check(
       "RULE-DEFAULT-PARITY",
-      d13.rule === "default" && eq13 && eq14,
-      JSON.stringify({ eq13, eq14 }),
+      d13.rule === "default" && eq13 && eq14 &&
+        `${names}` === "first,first,newest",
+      JSON.stringify({ eq13, eq14, names }),
     );
 
     const detOp = await seedKey("det-op");

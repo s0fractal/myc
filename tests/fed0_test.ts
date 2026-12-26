@@ -67,8 +67,7 @@ import {
   stanceScore,
   statedInteger,
 } from "../src/x7050_fed_check.ts";
-import { BUDGET, budgets as budgetsOf } from "../src/x7060_fed_budget.ts";
-import { earnsAlike } from "./earns_alike.ts";
+import { BUDGET, budgets } from "../src/x7060_fed_budget.ts";
 import {
   callOf,
   catches,
@@ -115,15 +114,6 @@ function check(id: string, ok: boolean, detail = ""): void {
   console.log((ok ? "ok   " : "FAIL ") + id + (ok ? "" : `: ${detail}`));
   if (!ok) failures.push(id);
 }
-
-/** Every budget asked for here is asked of the rules' simulation as well. */
-const apart: string[] = [];
-const budgets: typeof budgetsOf = (admitted, asOf) => {
-  const got = budgetsOf(admitted, asOf);
-  const why = earnsAlike(admitted, asOf);
-  if (why) apart.push(why);
-  return got;
-};
 
 const code = (p: string[] | undefined) => (p?.[0] ?? "").split(" ")[0];
 const AT = "2026-12-11T00:00:00Z";
@@ -3060,10 +3050,5 @@ async function cases(): Promise<void> {
 
 Deno.test("myc.fed/0 conformance", async () => {
   await cases();
-  check(
-    "RULES-EARN-ALIKE",
-    apart.length === 0,
-    `${apart.length}, the first ${apart[0]}`,
-  );
   if (failures.length) throw new Error(`FAIL ${failures.join(" ")}`);
 });
