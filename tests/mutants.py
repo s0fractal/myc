@@ -763,7 +763,8 @@ def run(test, copy, cases=()):
            NOTE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"], WORLDS: ["--allow-run"],
            NODE_T: ["--allow-write", "--allow-run"],
            CLI_T: ["--allow-write"]}.get(test, [])
-    r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *may, test], cwd=copy, capture_output=True, text=True,
+    # types are the gate's own step, once: checked again for each of hundreds of mutants they took nearly half of the job's minutes
+    r = subprocess.run(["deno", "test", "--no-check", "--allow-read", "--allow-env", *may, test], cwd=copy, capture_output=True, text=True,
                        timeout=300, env={**os.environ, "NO_COLOR": "1", **({"FED0_ONLY": " ".join(cases)} if cases and test == WORLDS else {})})
     return r.stdout + r.stderr
 

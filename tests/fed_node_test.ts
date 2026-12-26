@@ -464,8 +464,10 @@ async function models(): Promise<void> {
         : Response.json({ message: { content: "2" }, done_reason: "stop" });
     }, async (base) => {
       Deno.env.set("OLLAMA_HOST", base);
-      const x = await chat("m", prompt, 1, first);
-      return `${x.think}/${x.num_predict}`;
+      return await chat("m", prompt, 1, first).then(
+        (x) => `${x.think}/${x.num_predict}`,
+        (e) => `fell: ${e.message}`,
+      );
     });
     return `${out} ${calls}`;
   };
