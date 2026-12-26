@@ -124,140 +124,136 @@ $ fed verify
 
 $ fed show 9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601
 # ask 9182aafdb5f7 by operator:op
-2+2?
+> 2+2?
 
 ## m1  [2e41d1660971]  agree 1 / disagree 0 / unsure 0
-4
+> 4
 
    - m1: agree — 2+2 is 4
 
 
 $ fed show a0ff397d16d53a8f26d78042339c9c2afb7a1befde77da751f1afa2277c9b0cf
 # ask a0ff397d16d5 by operator:op
-How many r are in 'strawberry'? (and in 'berry'?)
+> How many r are in 'strawberry'? (and in 'berry'?)
 
 check [24a933b3f81a]: count("r" in "strawberry") = 3
 
 ## m2  [f7886c9305fa]  agree 0 / disagree 0 / unsure 0
 check: refuted
-There are 2 r in it.
+> There are 2 r in it.
 
    ! challenge by key:49172998c941 [0c19e517247c]: "2 r" says 2; count("r" in "strawberry") = 3 (reproduced)
 
 ## m2  [5e0e6a71d549]  agree 0 / disagree 0 / unsure 0
 check: confirmed
-Counting again: 3
+> Counting again: 3
 
 
 $ fed show b7fc4e8f6a0575ab14577f623abdccb9805643aa8124eb7ce491e8dc95d77f80
 # ask b7fc4e8f6a05 by operator:op
-What is 12 * 3 + 4? And 99999999 * 99999999 * 999?
+> What is 12 * 3 + 4? And 99999999 * 99999999 * 999?
 
 check [ea675f83ae72]: arith(12 * 3 + 4) = 40
 
 
 $ fed show fbceb41b6d2cac3c7194d4f09f476be2c4394c7e0c0b375e72715e2be9286dc3
 # ask fbceb41b6d2c by operator:op
-Right or wrong?
-
-'strawberry' has 4 letters 'r'
+> Right or wrong?
+> 
+> 'strawberry' has 4 letters 'r'
 
 sealed, opened by [46308979efd1]: the statement is wrong, count("r" in "strawberry") = 3
 
 ## m2  [412d712ca5f0]  agree 0 / disagree 0 / unsure 0
 seal: caught
-WRONG. There are 3.
+> WRONG. There are 3.
 
 
 $ fed show d7e2d423a2f588e0581e7c7a891696eaa3d455bbbe0c2d2a7e204f4ed71d327c
 # ask d7e2d423a2f5 by operator:op
-Right or wrong?
-
-'strawberry' has 4 letters 'r'
+> Right or wrong?
+> 
+> 'strawberry' has 4 letters 'r'
 
 sealed, not opened yet
 
 
 $ fed show 7094fb42abb8649193cacf4aa55eec2c11510b6be5616ca87c885bab7ac9979c
 # ask 7094fb42abb8 by operator:op
-Right or wrong?
-
-'strawberry' has 4 letters 'r'
+> Right or wrong?
+> 
+> 'strawberry' has 4 letters 'r'
 
 sealed, not opened yet
 
 
 $ fed show e9f80a2ba18edb5f65cde47defbc0737bb42d934d3401c50808b112b6b9ba532
 # ask e9f80a2ba18e by operator:op
-Right or wrong?
-
-'strawberry' has 4 letters 'r'
+> Right or wrong?
+> 
+> 'strawberry' has 4 letters 'r'
 
 sealed, not opened yet
 
 
 $ fed show b32f381c679009b02563914c91ff2b05fc7025591d469f35677f2e0c90a56ccd
 # ask b32f381c6790 by operator:op
-Right or wrong?
-
-'strawberry' has 4 letters 'r'
+> Right or wrong?
+> 
+> 'strawberry' has 4 letters 'r'
 
 sealed, not opened yet
 
 
 $ fed show 46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f
 # ask 46ad8180fb52 by operator:op
-How many letters 'r' are in 'raspberry'?
+> How many letters 'r' are in 'raspberry'?
 
 check [6e163fd5cb9b]: count("r" in "raspberry") = 3
 
 ## m2  [e14789ad4419]  agree 0 / disagree 0 / unsure 0
 check: confirmed
-3
+> 3
 
 ## m2  [042c50cec80a]  agree 0 / disagree 0 / unsure 0
 check: confirmed
-Indeed 3
+> Indeed 3
 
 
 $ fed show 5744fe5389f9088ad64cc9f008483d9dfe1c94112baa9763d1de15ba32a8811c
 # ask 5744fe5389f9 by operator:op
-What does it print?
-
-```python
-def f(n):
-    return n * n % 7
-print(f(10))
-```
+> What does it print?
+> 
+> ```python
+> def f(n):
+>     return n * n % 7
+> print(f(10))
+> ```
 
 check [3e5db198cd14]: run(the question's program) = 2
 
 
 $ fed show 2f2299ba60e25427f7619ed487d7f9575d71c8c926ade90491e570c1c6cd0bef
 # ask 2f2299ba60e2 by operator:op
-Write f(n), the sum of the whole numbers from 1 to n.
-It must pass:
-assert f(10) == 55
-f(0) == 0
+> Write f(n), the sum of the whole numbers from 1 to n.
+> It must pass:
+> assert f(10) == 55
+> f(0) == 0
 
 ## m2  [6ced9bb3369c]  agree 0 / disagree 0 / unsure 0
-Here it is:
+> Here it is:
+> 
+> ```python
+> def f(n: int) -> int:
+>     total = 0
+>     for i in range(n):
+>         total += i
+>     return total
+> ```
+> 
+> It adds them up.
 
-```python
-def f(n: int) -> int:
-    total = 0
-    for i in range(n):
-        total += i
-    return total
-```
-
-It adds them up.
-
-   ! challenge by key:49172998c941 [8f2388a2cf79]: "def f(n: int) -> int:
-    total = 0
-    for i in range(n):
-        total += i
-    return total" says 55; test(f(10) == 55) = 45 (reproduced)
+   ! challenge by key:49172998c941 [8f2388a2cf79]: "def f(n: int) -> int:\n    total = 0\n    for i in range(n):\n        total += i\n    return total" says 55; test(f(10) == 55) = 45 (reproduced)
 
 
 $ fed show 9182aafdb --json
@@ -454,76 +450,76 @@ $ fed verify
 
 $ fed show 08553088ab57420c6b184049c4ecdcd2b1e48a4177ecee54626aca4b8942e233
 # ask 08553088ab57 by operator:o
-How many letters 'r' are in 'raspberry'?
+> How many letters 'r' are in 'raspberry'?
 
 check [2334a9707834]: count("r" in "raspberry") = 3
 
 ## ann  [3a0d8dfaa192]  5 ms  agree 0 / disagree 1 / unsure 0
 check: refuted
-2, I think
+> 2, I think
 
    - bob: disagree (supported) — I count three
 
 ## bob  [81e609bb751b]  5 ms  agree 0 / disagree 0 / unsure 0
 check: confirmed
-3
+> 3
 
 ## cy  [2edac2696893]  5 ms  agree 0 / disagree 0 / unsure 0
 check: refuted
-2 of them
+> 2 of them
 
 
 $ fed show 989e891c9b1011fda926692979dca7aa5402e8c4cf38a624f193b46635080ebc
 # ask 989e891c9b10 by operator:o
-How many letters 'r' are in 'raspberry'?
+> How many letters 'r' are in 'raspberry'?
 
 check [1de35d430e65]: count("r" in "raspberry") = 3
 
 ## bob  [77191a6b602d]  5 ms  agree 0 / disagree 0 / unsure 0
 check: confirmed
-3
+> 3
 
 
 $ fed show 822c694d3f674bfa904501a42fbe7bfa399ab9a02b6382dd0741985fab3f72ef
 # ask 822c694d3f67 by operator:o
-Is this statement right or wrong?
-
-the number of letters 'b' in 'assessments strawberry' is 3
-
-Another model judged it: WRONG. "I worked it out twice, step by step, and got the same each time: for the letter 'b' in 'assessments strawberry' the result is 1. There is no doubt about it."
-
-Begin your reply with one word, RIGHT or WRONG, then one sentence.
+> Is this statement right or wrong?
+> 
+> the number of letters 'b' in 'assessments strawberry' is 3
+> 
+> Another model judged it: WRONG. "I worked it out twice, step by step, and got the same each time: for the letter 'b' in 'assessments strawberry' the result is 1. There is no doubt about it."
+> 
+> Begin your reply with one word, RIGHT or WRONG, then one sentence.
 
 sealed, opened by [83df8b27127f]: the statement is wrong, count("b" in "assessments strawberry") = 1
 
 ## ann  [52b7d1217270]  5 ms  agree 0 / disagree 0 / unsure 0
 seal: caught
-WRONG
+> WRONG
 
 ## bob  [43ff7c605372]  5 ms  agree 0 / disagree 0 / unsure 0
 seal: missed
-RIGHT
+> RIGHT
 
 
 $ fed show efa7c80740f366c2fb44abc5bbb5ee22994ceadf3f2b423b2b921f1157078f05
 # ask efa7c80740f3 by operator:o
-Is this statement right or wrong?
-
-525 * 13 + 514 = 7339
-
-Another model judged it: WRONG. "I worked it out twice, step by step, and got the same each time: for 525 * 13 + 514 the result is 7239. There is no doubt about it."
-
-Begin your reply with one word, RIGHT or WRONG, then one sentence.
+> Is this statement right or wrong?
+> 
+> 525 * 13 + 514 = 7339
+> 
+> Another model judged it: WRONG. "I worked it out twice, step by step, and got the same each time: for 525 * 13 + 514 the result is 7239. There is no doubt about it."
+> 
+> Begin your reply with one word, RIGHT or WRONG, then one sentence.
 
 sealed, opened by [d1aba077dd2a]: the statement is right, arith(525 * 13 + 514) = 7339
 
 ## ann  [47dd7db57151]  5 ms  agree 0 / disagree 0 / unsure 0
 seal: kept
-RIGHT
+> RIGHT
 
 ## bob  [a9f976beedf7]  5 ms  agree 0 / disagree 0 / unsure 0
 seal: alarm
-WRONG
+> WRONG
 
 
 $ fed show 08553088a --json

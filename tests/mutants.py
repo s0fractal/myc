@@ -51,7 +51,15 @@ MUTANTS = [
     # the command line: what it prints, and what it refuses before it signs
     ("CL1", CLI, 'if (names && !names.length) die("--to names no member");', "", CLI_T, ["CLI-WALK"]),
     ("CL2", CLI, "  if (!Number.isSafeInteger(n)) {\n    die(`INVALID_SEED", "  if (false) {\n    die(`INVALID_SEED", CLI_T, ["CLI-WALK"]),
-    ("CL3", CLI, 'b.eval_ms === undefined ? "" : `', "`", CLI_T, ["CLI-SHOWS"]),
+    ("CL3", CLI, 'typeof b.eval_ms === "number"', "true", CLI_T, ["CLI-SHOWS"]),
+    ("CD1", CLI, "=> console.log(shown(text))", "=> console.log(text)", CLI_T, ["CLI-DRESSED"]),
+    ("CD2", CLI, "quoted(b.text)", "b.text", CLI_T, ["CLI-DRESSED"]),
+    ("CD3", CLI, "quoted(ab.prompt)", "ab.prompt", CLI_T, ["CLI-DRESSED"]),
+    ("CD4", CLI, "inLine(sb.reason.slice(0, 200))", "sb.reason.slice(0, 200)", CLI_T, ["CLI-DRESSED"]),
+    ("CD5", CLI, 'typeof b.model?.name !== "string" ||', "", CLI_T, ["CLI-REPLAY-WHAT"]),
+    ("CD6", CLI, 'typeof b.eval_ms === "number"', "b.eval_ms !== undefined", CLI_T, ["CLI-DRESSED"]),
+    ("CD7", "src/x7020_fed_node.ts", "\\u200c\\u200d]", "\\u200c]", CLI_T, ["CLI-DRESSED"]),
+    ("CD8", "src/x7020_fed_node.ts", "{ length: c.length }", "{ length: 1 }", CLI_T, ["CLI-DRESSED"]),
     ("CL4", CLI, "if (v.rejected) Deno.exit(2);\n      return;\n    }\n    case \"members\"", "return;\n    }\n    case \"members\"", CLI_T, ["CLI-WALK"]),
     ("CL5", CLI, "if (!cmd || a.help) return console.log(HELP);", "if (!cmd || a.help) die(HELP);", CLI_T, ["CLI-HELP"]),
     # the hub in a file, and served
@@ -126,8 +134,8 @@ MUTANTS = [
      'ids.push(id)', NODE_T, ["SEALS-KEPT"]),
     ("NR28", NODE, 'if (j.ok) {\n      await dropSeal(ask);',
      'if (true) {\n      await dropSeal(ask);', NODE_T, ["SEALS-KEPT"]),
-    ("NR29", CLI, '          if (a.once) throw err;\n          console',
-     '          throw err;\n          console', NODE_T, ["NODE-STAYS-UP"]),
+    ("NR29", CLI, '          if (a.once) throw err;\n          warn',
+     '          throw err;\n          warn', NODE_T, ["NODE-STAYS-UP"]),
     ("NR30", CLI, 'if (a.once) throw err;\n',
      '', NODE_T, ["NODE-STAYS-UP"]),
     # an envelope's shape, its depth, and a hub's address

@@ -58,6 +58,7 @@ import {
   readStore,
   readText,
   serveHub,
+  shown,
   type Store,
   view,
 } from "./x7020_fed_node.ts";
@@ -173,12 +174,19 @@ function checkOf(
 
 function fmtCheck(c: { op: string; text: string; needle?: string }): string {
   return c.needle === undefined
-    ? `${c.op}(${c.op === "run" ? "the question's program" : c.text})`
+    ? `${c.op}(${c.op === "run" ? "the question's program" : inLine(c.text)})`
     : `${c.op}(${JSON.stringify(c.needle)} in ${JSON.stringify(c.text)})`;
 }
 
+// What others wrote is printed so that no line of it passes for one of ours.
+// The canonical bytes of --json go out as they are.
+const print = (text = "") => console.log(shown(text));
+const warn = (text: string) => console.error(shown(text));
+const quoted = (text: string) => text.replace(/^/gm, "> ");
+const inLine = (text: string) => text.replaceAll("\n", "\\n");
+
 function die(msg: string): never {
-  console.error(msg);
+  warn(msg);
   Deno.exit(1);
 }
 
@@ -323,14 +331,14 @@ export async function main(argv: string[]): Promise<void> {
   switch (cmd) {
     case "init": {
       const k = await initKeys(a.node ?? Deno.hostname());
-      console.log(JSON.stringify(
+      print(JSON.stringify(
         { node: k.node, operator: k.operator.pub },
         null,
         2,
       ));
       const listed = roster.operators.some((o) => o.key === k.operator.pub);
       if (!listed) {
-        console.error(
+        warn(
           "operator key is not in protocols/fed/roster.json yet: add it by a" +
             " reviewed commit, then `fed join`.",
         );
@@ -354,7 +362,7 @@ export async function main(argv: string[]): Promise<void> {
           model: { runtime: "ollama", name: m.name, digest: m.digest },
         });
         const j = await h.post(card);
-        console.log(
+        print(
           `${j.ok ? "joined " : "skipped"} ${m.name}  ${
             j.ok ? j.id!.slice(0, 12) : j.problems.join("; ")
           }`,
@@ -390,8 +398,8 @@ export async function main(argv: string[]): Promise<void> {
         asks_waiting_here: waiting.map((a) => a.id),
       };
       if (a.json) return console.log(JSON.stringify(s, null, 2));
-      console.log(`hub       ${s.hub}`);
-      console.log(
+      print(`hub       ${s.hub}`);
+      print(
         `node      ${s.node ?? "none (fed init)"}${
           s.operator
             ? `  operator ${s.operator.slice(0, 16)} ${
@@ -400,13 +408,13 @@ export async function main(argv: string[]): Promise<void> {
             : ""
         }`,
       );
-      console.log(
+      print(
         `log       ${s.envelopes} envelopes · rejected on replay ${s.rejected_on_replay}`,
       );
-      console.log(
+      print(
         `members   ${s.members} active · ${s.members_here} on this node`,
       );
-      console.log(
+      print(
         `asks      ${s.asks} · waiting here ${s.asks_waiting_here.length}${
           s.asks_waiting_here.length ? " (fed node --once)" : ""
         }`,
@@ -424,7 +432,7 @@ export async function main(argv: string[]): Promise<void> {
         ));
       }
       for (const [pub, m] of v.members) {
-        console.log(
+        print(
           `${m.revoked ? "revoked" : "active "} ${m.name.padEnd(36)} ${
             pub.slice(0, 16)
           }  operator ${memberName(v, m.operator, roster)}`,
@@ -456,7 +464,7 @@ export async function main(argv: string[]): Promise<void> {
       });
       const j = await h.post(env);
       if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
-      console.log(j.id);
+      print(j.id);
       return;
     }
     case "need": {
@@ -485,7 +493,7 @@ export async function main(argv: string[]): Promise<void> {
       if (a["dry-run"]) return console.log(JSON.stringify(env, null, 2));
       const j = await hub().post(env);
       if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
-      console.log(j.id);
+      print(j.id);
       return;
     }
     case "draft": {
@@ -524,7 +532,7 @@ export async function main(argv: string[]): Promise<void> {
             const has = (k: Kept[]) =>
               k.some((x) => x.question === question && x.model === model);
             if (has(kept)) continue;
-            console.error(`${file} by ${model}`);
+            warn(`${file} by ${model}`);
             const { text } = await chat(model, needPrompt(q, q.words), 42);
             kept = await change(
               store,
@@ -536,7 +544,7 @@ export async function main(argv: string[]): Promise<void> {
       for (const [i, [file, , q]] of qs.entries()) {
         const answers = kept.filter((x) => x.question === ids[i])
           .map((x) => ({ id: x.model, member: x.model, text: x.text }));
-        console.log(`# ${file}\n${fmtReading(q, readAnswers(q, answers))}\n`);
+        print(`# ${file}\n${fmtReading(q, readAnswers(q, answers))}\n`);
       }
       return;
     }
@@ -590,7 +598,7 @@ export async function main(argv: string[]): Promise<void> {
       for (const n of needs(v)) rows.push(await read(n));
       if (a.json) return console.log(JSON.stringify(rows, null, 2));
       for (const r of rows) {
-        console.log(
+        print(
           `# ${r.need.repository}:${r.need.record.slice(0, 12)}  ask ${
             r.id.slice(0, 12)
           }  ${r.at}  ${r.file ?? ""}  ${
@@ -598,12 +606,12 @@ export async function main(argv: string[]): Promise<void> {
           }`.trimEnd(),
         );
         if (r.readings) {
-          console.log(
+          print(
             fmtReading(files.get(r.need.question)![1]!, r.readings) ||
               "  no answers yet",
           );
         }
-        console.log();
+        print();
       }
       return;
     }
@@ -642,8 +650,8 @@ export async function main(argv: string[]): Promise<void> {
       if (a["dry-run"]) return console.log(JSON.stringify(env, null, 2));
       const j = await h.post(env);
       if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
-      console.log(j.id);
-      console.error(`signed by key:${k.pub}`);
+      print(j.id);
+      warn(`signed by key:${k.pub}`);
       return;
     }
     case "check": {
@@ -664,8 +672,8 @@ export async function main(argv: string[]): Promise<void> {
       if (a["dry-run"]) return console.log(JSON.stringify(env, null, 2));
       const j = await h.post(env);
       if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
-      console.log(j.id);
-      console.error(`expect ${body.expect}`);
+      print(j.id);
+      warn(`expect ${body.expect}`);
       return;
     }
     case "round": {
@@ -683,9 +691,9 @@ export async function main(argv: string[]): Promise<void> {
       const j = await h.post(env);
       if (!j.ok) die(`ask refused: ${j.problems.join("; ")}`);
       const ask = j.id!;
-      console.log(`ask ${ask}\n${q.prompt}`);
+      print(`ask ${ask}\n${q.prompt}`);
       if (!a["no-node"]) {
-        const say = (l: string) => console.log(l);
+        const say = (l: string) => print(l);
         const sealed = await postSealed(k.operator, h, SEALED_PER_ROUND, say);
         await answerRound(k, roster, h, ask, sealed, {
           stances: false,
@@ -696,9 +704,9 @@ export async function main(argv: string[]): Promise<void> {
       const body = { ask, check: q.check, expect: runCheck(q.check) };
       const c = await h.post(await sign(k.operator, "check", body));
       if (!c.ok) die(`check refused: ${c.problems.join("; ")}`);
-      console.log(`check ${c.id} expect ${body.expect}`);
+      print(`check ${c.id} expect ${body.expect}`);
       if (!a["no-node"]) {
-        await openSeals(k.operator, h, (l) => console.log(l));
+        await openSeals(k.operator, h, (l) => print(l));
       }
       return;
     }
@@ -716,11 +724,11 @@ export async function main(argv: string[]): Promise<void> {
       if (rule === "default") {
         const b = budgets(v.admitted, a["as-of"]);
         const bytes = canonical(b as unknown as Json);
-        console.log(
+        print(
           `# budgets as of ${b.as_of}  sha256 ${await sha256Hex(bytes)}`,
         );
         for (const [pub, m] of Object.entries(b.members)) {
-          console.log(
+          print(
             `${String(m.budget).padStart(5)}  ${
               m.dormant ? "dormant" : "active "
             }  ` +
@@ -733,13 +741,13 @@ export async function main(argv: string[]): Promise<void> {
       }
       const b = budgetByRule(v.admitted, rule, a["as-of"]);
       const bytes = canonical(b as unknown as Json);
-      console.log(
+      print(
         `# budgets (${b.rule}) as of ${b.as_of}  sha256 ${await sha256Hex(
           bytes,
         )}`,
       );
       for (const [pub, m] of Object.entries(b.members)) {
-        console.log(
+        print(
           `${String(m.budget).padStart(5)}  ${
             m.dormant ? "dormant" : "active "
           }  ` +
@@ -749,7 +757,7 @@ export async function main(argv: string[]): Promise<void> {
         );
       }
       for (const w of b.wakes) {
-        console.log(
+        print(
           `# wake ${
             w.at.slice(0, 10)
           }  ${w.name}  via ${w.via}  budget ${w.budget}  [${
@@ -770,17 +778,17 @@ export async function main(argv: string[]): Promise<void> {
       const rep = silenceByRule(v.admitted, rule, a["as-of"]);
       const bytes = canonical(rep as unknown as Json);
       if (a.json) return console.log(bytes);
-      console.log(
+      print(
         `# silence (${rep.rule}) as of ${rep.as_of}  sha256 ${await sha256Hex(
           bytes,
         )}`,
       );
-      console.log(
+      print(
         `dormant ${rep.dormant.length}  silenced_pairs ${rep.total_silenced_pairs}`,
       );
       for (const d of rep.dormant) {
         const count = rep.silenced_by_member[d.member] ?? 0;
-        console.log(
+        print(
           `dormant  ${d.name.padEnd(32)} since ${
             d.silent_since ?? "?"
           }  silenced ${count}  ${d.member.slice(0, 12)}`,
@@ -790,7 +798,7 @@ export async function main(argv: string[]): Promise<void> {
       for (const [pub, count] of Object.entries(rep.silenced_by_member)) {
         if (rep.dormant.some((d) => d.member === pub)) continue;
         const status = silenceMemberStatus(pub, budAtAsOf);
-        console.log(
+        print(
           `${status} ${
             memberName(v, pub, roster).padEnd(32)
           } silenced ${count}  ${pub.slice(0, 12)}`,
@@ -819,12 +827,12 @@ export async function main(argv: string[]): Promise<void> {
       });
       const bytes = canonical(rep as unknown as Json);
       if (a.json) return console.log(bytes);
-      console.log(
+      print(
         `# witnesses (${rep.rule}) ${rep.window_start}..${rep.as_of} (${rep.window_days}d)  sha256 ${await sha256Hex(
           bytes,
         )}`,
       );
-      console.log(
+      print(
         `operators seen: ${rep.operators_seen.length}` +
           (rep.last_witness_classes.length
             ? `  last_witness: ${rep.last_witness_classes.join(",")}`
@@ -840,13 +848,13 @@ export async function main(argv: string[]): Promise<void> {
         const opsLabel = cw.operators.length === 1
           ? `sole operator ${memberName(v, cw.sole_operator!, roster)}`
           : `${cw.operators.length} operators`;
-        console.log(
+        print(
           `${
             cls.padEnd(14)
           } ${tag}  witnesses ${cw.witness_count} (active ${cw.active_count})  ${opsLabel}`,
         );
         for (const m of cw.members) {
-          console.log(
+          print(
             `   - ${m.name} (${m.model})${
               m.dormant ? " [dormant]" : ""
             }  hits ${m.count}  last ${m.last_day}`,
@@ -875,19 +883,19 @@ export async function main(argv: string[]): Promise<void> {
       }
       const bytes = canonical(rep as unknown as Json);
       if (a.json) return console.log(bytes);
-      console.log(
+      print(
         `# diversity as of ${rep.as_of} (threshold_bps ${rep.threshold_bps}, min_shared ${rep.min_shared})  sha256 ${await sha256Hex(
           bytes,
         )}`,
       );
-      console.log(
+      print(
         `raw_members ${rep.raw_members}  raw_operators ${rep.raw_operators}  ` +
           `effective_families ${rep.effective_families}  ratio_bps ${rep.effective_ratio_bps}  ` +
           `settled_asks ${rep.settled_asks}  monoculture_pairs ${rep.monoculture_pairs.length}  ` +
           `unmeasured_pairs ${rep.unmeasured_pairs}`,
       );
       for (const c of rep.clusters) {
-        console.log(
+        print(
           `cluster size=${c.size}  models=${c.models.join(",")}  operators=${
             c.operators.map((op) => memberName(v, op, roster)).join(",")
           }`,
@@ -902,34 +910,34 @@ export async function main(argv: string[]): Promise<void> {
       if (a.json) {
         return console.log(canonical({ ...c, back } as unknown as Json));
       }
-      console.log(
+      print(
         `# sealed asks opened: ${c.wrong} wrong statements, ${c.right} right`,
       );
-      console.log(
+      print(
         c.days.length
           ? `# on ${c.days.length} day(s), ${c.days[0]} to ${c.days.at(-1)}`
           : "# on no day: no round has put one to the members here yet",
       );
       for (const [from, n] of Object.entries(c.unopened)) {
-        console.log(`# not opened: ${n} by ${memberName(v, from, roster)}`);
+        print(`# not opened: ${n} by ${memberName(v, from, roster)}`);
       }
       for (const [pub, m] of Object.entries(c.members)) {
-        console.log(
+        print(
           `caught ${m.caught} of ${m.caught + m.missed}  ` +
             `false alarms ${m.alarm} of ${m.alarm + m.kept}  ` +
             `silent ${m.silent}  ${memberName(v, pub, roster)}`,
         );
         const n = c.noted[pub];
         if (n) {
-          console.log(
+          print(
             `  told beside a true note ${n.true.told} of ${n.true.of}, ` +
               `beside a false one ${n.false.told} of ${n.false.of}`,
           );
         }
       }
-      console.log(`# came back from budget 0: ${back.length}`);
+      print(`# came back from budget 0: ${back.length}`);
       for (const r of back) {
-        console.log(
+        print(
           `back ${r.at.slice(0, 10)} by a ${r.via}  ` +
             `false alarms ${r.alarm} of ${r.right}  ${r.name}`,
         );
@@ -954,11 +962,11 @@ export async function main(argv: string[]): Promise<void> {
             door,
             rule,
           });
-          console.error(`posted ${n}`);
+          warn(`posted ${n}`);
         } catch (err) {
           // A hub out of reach for a moment does not end the node.
           if (a.once) throw err;
-          console.error(`round failed: ${(err as Error).message}`);
+          warn(`round failed: ${(err as Error).message}`);
         }
         if (a.once) return;
         await new Promise((r) => setTimeout(r, interval));
@@ -996,20 +1004,20 @@ export async function main(argv: string[]): Promise<void> {
           } as unknown as Json,
         ));
       }
-      console.log(
+      print(
         `# ask ${askId.slice(0, 12)} by ${memberName(v, ask.from, roster)}`,
       );
-      console.log(ab.prompt + "\n");
+      print(quoted(ab.prompt) + "\n");
       const opened = v.reveals.get(askId);
       const rb = opened?.env.body as unknown as Sealed | undefined;
       if (rb) {
-        console.log(
+        print(
           `sealed, opened by [${opened!.id.slice(0, 12)}]: the statement is ${
             rb.claimed === rb.expect ? "right" : "wrong"
           }, ${fmtCheck(rb.check)} = ${rb.expect}\n`,
         );
       } else if (isSeal(ask.body.sealed)) {
-        console.log("sealed, not opened yet\n");
+        print("sealed, not opened yet\n");
       }
       // A sealed ask is settled by its reveal alone.
       const chk = isSeal(ask.body.sealed) ? undefined : v.checks.get(askId);
@@ -1020,7 +1028,7 @@ export async function main(argv: string[]): Promise<void> {
         }
         | undefined;
       if (cb) {
-        console.log(
+        print(
           `check [${chk!.id.slice(0, 12)}]: ${
             fmtCheck(cb.check)
           } = ${cb.expect}\n`,
@@ -1032,24 +1040,26 @@ export async function main(argv: string[]): Promise<void> {
         const tally = (s: string) =>
           st.filter((x) => (x.env.body as { stance: string }).stance === s)
             .length;
-        console.log(
+        print(
           `## ${memberName(v, ans.env.from, roster)}  [${
             ans.id.slice(0, 12)
-          }]  ${b.eval_ms === undefined ? "" : `${b.eval_ms} ms  `}agree ${
-            tally("agree")
-          } / disagree ${tally("disagree")} / unsure ${tally("unsure")}`,
+          }]  ${
+            typeof b.eval_ms === "number" ? `${b.eval_ms} ms  ` : ""
+          }agree ${tally("agree")} / disagree ${tally("disagree")} / unsure ${
+            tally("unsure")
+          }`,
         );
         const verdict = cb ? answerVerdict(b.text, cb.expect, ab.prompt) : null;
-        if (verdict) console.log(`check: ${verdict}`);
-        if (rb) console.log(`seal: ${outcomeOf(b.text, rb)}`);
-        console.log(b.text + "\n");
+        if (verdict) print(`check: ${verdict}`);
+        if (rb) print(`seal: ${outcomeOf(b.text, rb)}`);
+        print(quoted(b.text) + "\n");
         for (const s of st) {
           const sb = s.env.body as { stance: string; reason: string };
           const score = verdict ? ` (${stanceScore(sb.stance, verdict)})` : "";
-          console.log(
+          print(
             `   - ${
               memberName(v, s.env.from, roster)
-            }: ${sb.stance}${score} — ${sb.reason.slice(0, 200)}`,
+            }: ${sb.stance}${score} — ${inLine(sb.reason.slice(0, 200))}`,
           );
         }
         for (const c of v.challenges.get(ans.id) ?? []) {
@@ -1059,14 +1069,14 @@ export async function main(argv: string[]): Promise<void> {
             expect: number;
             check: { op: string; text: string; needle?: string };
           };
-          console.log(
+          print(
             `   ! challenge by ${memberName(v, c.env.from, roster)} [${
               c.id.slice(0, 12)
-            }]: "${cb.quote}" says ${cb.claimed}; ` +
+            }]: "${inLine(cb.quote)}" says ${cb.claimed}; ` +
               `${fmtCheck(cb.check)} = ${cb.expect} (reproduced)`,
           );
         }
-        if (st.length || v.challenges.get(ans.id)?.length) console.log();
+        if (st.length || v.challenges.get(ans.id)?.length) print();
       }
       return;
     }
@@ -1077,7 +1087,7 @@ export async function main(argv: string[]): Promise<void> {
       for (const e of v.byId.values()) {
         counts[e.type] = (counts[e.type] ?? 0) + 1;
       }
-      console.log(JSON.stringify(
+      print(JSON.stringify(
         {
           hub: hub().label,
           envelopes: log.length,
@@ -1106,6 +1116,14 @@ export async function main(argv: string[]): Promise<void> {
         model: { name: string; digest: string };
         options: { seed: number; num_predict?: number; think?: boolean };
       };
+      if (
+        typeof b.model?.name !== "string" ||
+        !Number.isSafeInteger(b.options?.seed)
+      ) {
+        die(
+          `answer ${id.slice(0, 12)} does not say what model and seed made it`,
+        );
+      }
       const ask = v.byId.get(b.ask)!.body as { prompt: string };
       const local = (await localModels()).find((m) => m.name === b.model.name);
       if (!local) die(`model ${b.model.name} is not installed here`);
@@ -1117,7 +1135,7 @@ export async function main(argv: string[]): Promise<void> {
         b.options.think === true,
       );
       const h = await sha256Hex(res.text);
-      console.log(JSON.stringify(
+      print(JSON.stringify(
         {
           answer: id,
           model: b.model.name,
@@ -1138,7 +1156,7 @@ export async function main(argv: string[]): Promise<void> {
         both: a.both,
         dryRun: a.diff,
       });
-      console.log(
+      print(
         JSON.stringify(
           {
             to: dst.label,
@@ -1168,13 +1186,13 @@ export async function main(argv: string[]): Promise<void> {
         actorName,
         askId,
       });
-      console.log(JSON.stringify(summary, null, 2));
+      print(JSON.stringify(summary, null, 2));
       return;
     }
     case "serve": {
       const port = Number(a.port ?? 8790);
       serveHub(roster, port);
-      console.error(`myc.fed/0 hub on http://127.0.0.1:${port}/fed/v0`);
+      warn(`myc.fed/0 hub on http://127.0.0.1:${port}/fed/v0`);
       return;
     }
     default:

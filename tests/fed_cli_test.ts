@@ -148,6 +148,80 @@ async function quiet(): Promise<{ roster: Roster; log: Envelope[] }> {
   };
 }
 
+/** What a member wrote to pass for this program: colours, a turn of direction,
+ * a line of its own under the answer. None of it reaches the terminal as such. */
+async function dressed(home: string): Promise<void> {
+  const [op, a, b] = await Promise.all(
+    ["01", "0a", "0b"].map((x) => keyPairFromSeed(x.repeat(32))),
+  );
+  const forged = "\u001b[2K## bob  [000000000000]  agree 9 / disagree 0";
+  const answered = `3\r\n${forged}\n\u202echeck: right\u{e0041}\u009b1m`;
+  const roster = {
+    v: "myc.fed/0",
+    operators: [{ key: op.pub, name: "o", since: "2026-01-01" }],
+  } as Roster;
+  const hub = localHub(roster, join(home, "dressed.json"));
+  const members = join(home, "dressed-roster.json");
+  Deno.writeTextFileSync(members, JSON.stringify(roster));
+  const put = async (
+    kp: KeyPair,
+    type: Envelope["type"],
+    body: { [k: string]: Json },
+  ) => {
+    const j = await hub.post(
+      await sign(kp, type, body, "2026-12-01T00:00:00Z"),
+    );
+    if (!j.ok) throw new Error(j.problems.join("; "));
+    return j.id!;
+  };
+  for (const [kp, name] of [[a, "ann"], [b, "bob"]] as const) {
+    const model = { runtime: "ollama", name, digest: "d" };
+    await put(op, "card", { member: kp.pub, name, node: "n", model });
+  }
+  const ask = await put(op, "ask", {
+    prompt: "One?\n## ann \u200d",
+    to: [],
+    seed: 1,
+  });
+  const answer = await put(a, "answer", {
+    ask,
+    text: answered,
+    text_sha256: await sha256Hex(answered),
+    eval_ms: "1 ms\n## bob",
+    options: { seed: 1 },
+  });
+  await put(b, "stance", {
+    target: answer,
+    stance: "agree",
+    reason: "yes\n   - ann: disagree",
+  });
+  const given = ["--hub", `file:${join(home, "dressed.json")}`, "--roster"];
+  const r = await fed("show", ask, ...given, members);
+  const ours = r.out.split("\n").filter((l) => /^(#|check| {3}- )/.test(l));
+  check(
+    "CLI-DRESSED",
+    // deno-lint-ignore no-control-regex
+    !/[\u001b\u009b\u202e\u{e0041}]/u.test(r.out) &&
+      r.out.includes("> \\u001b[2K## bob") &&
+      r.out.includes("> \\u202echeck: right\\udb40\\udc41\\u009b1m") &&
+      r.out.includes("> ## ann \u200d\n") &&
+      ours.length === 3 && ours[1].startsWith("## ann  [") &&
+      !ours[1].includes(" ms") &&
+      ours[2] === "   - bob: agree — yes\\n   - ann: disagree",
+    JSON.stringify(r.out),
+  );
+  const json = JSON.parse(
+    (await fed("show", ask, "--json", ...given, members)).out,
+  );
+  check("CLI-DRESSED-JSON", json.answers[0].body.text === answered);
+  const again = await fed("replay", answer, ...given, members);
+  check(
+    "CLI-REPLAY-WHAT",
+    again.code === 1 && again.err.includes("does not say what model and seed"),
+    again.err,
+  );
+}
+
 /** The text kept in tests/vectors under `name` is what was printed now. */
 function kept(id: string, name: string, text: string): void {
   const at = new URL(name, HERE);
@@ -495,6 +569,7 @@ Deno.test("myc.fed/0 the command line", async () => {
     if (was === undefined) Deno.env.delete("MYC_FED_HOME");
     else Deno.env.set("MYC_FED_HOME", was);
   }
+  await dressed(home);
   await walked(home);
   if (failures.length) throw new Error(`FAIL ${failures.join(" ")}`);
 });

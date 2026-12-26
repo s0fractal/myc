@@ -583,6 +583,20 @@ export async function view(roster: Roster, log: Envelope[]): Promise<View> {
   return v;
 }
 
+/** Text with what a terminal does not show as itself written out: `\u001b` for
+ * an escape, which could move the cursor or colour a line, `\u202e` for a turn
+ * of direction. Line ends, tabs and the two joiners of letters stay. */
+export function shown(text: string): string {
+  return text.replace(
+    /(?![\n\t\u200c\u200d]|\r\n)[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu,
+    (c) =>
+      Array.from(
+        { length: c.length },
+        (_, i) => "\\u" + c.charCodeAt(i).toString(16).padStart(4, "0"),
+      ).join(""),
+  );
+}
+
 export function memberName(v: View, pub: string, roster: Roster): string {
   const m = v.members.get(pub);
   if (m) return m.name;
@@ -662,7 +676,7 @@ export async function answerRound(
  * failing member is skipped for this pass (it posts nothing, so the ask stays
  * pending for it). */
 function patient(opts: NodeOptions) {
-  const say = opts.log ?? ((l: string) => console.error(l));
+  const say = opts.log ?? ((l: string) => console.error(shown(l)));
   const raw = opts.chatFn ?? chat;
   const broken = new Set<string>();
   return async (m: string, p: string, seed: number, n?: number) => {
@@ -692,7 +706,7 @@ async function answerAsks(
   opts: NodeOptions,
   chatFn: ReturnType<typeof patient>,
 ): Promise<number> {
-  const say = opts.log ?? ((l: string) => console.error(l));
+  const say = opts.log ?? ((l: string) => console.error(shown(l)));
   const models = new Map<string, LocalModel>();
   for (const m of await localModels().catch(() => [])) models.set(m.name, m);
   // Work counts on the day its envelope is dated, and a pass can run over
@@ -786,7 +800,7 @@ async function judgeAnswers(
   opts: NodeOptions,
   chatFn: ReturnType<typeof patient>,
 ): Promise<number> {
-  const say = opts.log ?? ((l: string) => console.error(l));
+  const say = opts.log ?? ((l: string) => console.error(shown(l)));
   const door = opts.door ?? bookInMemory();
   const clock = () => nowAt(opts.now);
   let posted = 0;
@@ -838,7 +852,7 @@ export async function nodeOnce(
   hub: Hub,
   opts: NodeOptions,
 ): Promise<number> {
-  const say = opts.log ?? ((l: string) => console.error(l));
+  const say = opts.log ?? ((l: string) => console.error(shown(l)));
   const chatFn = patient(opts);
   let posted = 0;
   const v = await view(roster, await hub.log());
