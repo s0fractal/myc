@@ -467,8 +467,9 @@ async function cases() {
   const two = await store(
     { lineage: base, body: { statement: "by two" }, guard: pair },
     { schema: "claim@1", body: { text: "It MUST." }, guard: guard(2) },
+    { schema: "claim@1", body: { text: "It MUST." }, guard: guard(0) },
   );
-  const [byTwo, claim2] = two.ids;
+  const [byTwo, claim2, claim0] = two.ids;
   const last = await store(
     { lineage: newer, body: { statement: "third" }, guard: guard(1) },
     against(newer),
@@ -502,6 +503,7 @@ async function cases() {
     await openAt(finding, sworn("b"), sworn("b", { at: 9 }), sworn("a")),
     await openAt(finding, sworn("b"), verdictOn(byTwo, "c")), // not all of it
     await openAt(claim2, verdictOn(claim2, "b")),
+    await openAt(claim0),
   ];
   const settled = [
     await openAt(finding, verdictOn(newer, "b")),
