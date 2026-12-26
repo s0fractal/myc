@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+- **`fed ask --to ""` asks nobody, and `--seed` takes a whole number.** An empty `--to`, as a script's unset variable leaves it, went to every
+  member; `--seed seven` was read as 0. Both are refused before anything is signed. `fed show` no longer prints `undefined ms` for an answer
+  that states no time. Found by a transcript of the whole command line, which no test read before: what the reading commands print of two fixed
+  logs, and one node's way through every command that writes, also against a hub that refuses. Cases CLI-SHOWS, CLI-WALK, CLI-HELP,
+  FILE-HUB-PAGES, FILE-HUB-ONE-KEY, WRITE-LEAVES-NOTHING, SERVE-ROUTES; mutants CL1-CL5, FP1-FP5.
 - **[protocol] One key no longer speaks for everyone's day, nor uses up everyone's challenges.** Budgets read days from `at`, which is its
   signer's word: one envelope of one member dated a year ahead brought every budget to 0, for good. A hub now refuses what is dated more
   than ten minutes ahead of its clock (`AHEAD`). And a hundred challenges a day by keys nobody vouches for, ten keys, left the members none:

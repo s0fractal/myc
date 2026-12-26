@@ -44,7 +44,20 @@ FILE_T = "tests/fed_file_hub_test.ts"
 NOTE_T = "tests/fed_note_test.ts"
 NODE_T = "tests/fed_node_test.ts"
 SHAPE_T, RD = "tests/fed_shape_test.ts", "tests/fed0_reader.py"
+CLI_T = "tests/fed_cli_test.ts"
 MUTANTS = [
+    # the command line: what it prints, and what it refuses before it signs
+    ("CL1", CLI, 'if (names && !names.length) die("--to names no member");', "", CLI_T, ["CLI-WALK"]),
+    ("CL2", CLI, "  if (!Number.isSafeInteger(n)) {\n    die(`INVALID_SEED", "  if (false) {\n    die(`INVALID_SEED", CLI_T, ["CLI-WALK"]),
+    ("CL3", CLI, 'b.eval_ms === undefined ? "" : `', "`", CLI_T, ["CLI-SHOWS"]),
+    ("CL4", CLI, "if (v.rejected) Deno.exit(2);\n      return;\n    }\n    case \"members\"", "return;\n    }\n    case \"members\"", CLI_T, ["CLI-WALK"]),
+    ("CL5", CLI, "if (!cmd || a.help) return console.log(HELP);", "if (!cmd || a.help) die(HELP);", CLI_T, ["CLI-HELP"]),
+    # the hub in a file, and served
+    ("FP1", NODE, "if (page.complete) return out;\n        cursor = page.cursor;", "if (page.complete) return out;", NODE_T, ["FILE-HUB-PAGES"]),
+    ("FP2", NODE, "override get(k: string) {\n    this.#refresh();", "override get(k: string) {", NODE_T, ["FILE-HUB-ONE-KEY"]),
+    ("FP3", NODE, "      Deno.removeSync(tmp);\n", "", NODE_T, ["WRITE-LEAVES-NOTHING"]),
+    ("FP4", NODE, "    spec = Deno.readTextFileSync(SPEC_PATH);\n", "", NODE_T, ["SERVE-ROUTES"]),
+    ("FP5", HUB, "if (!url.pathname.startsWith(FED_PREFIX)) return null;", "", NODE_T, ["SERVE-ROUTES"]),
     ("NR33", CLI, 'if (!(interval > 0)) die("--interval', 'if (false) die("--interval', NODE_T, ["NODE-INTERVAL"]),
     # the round's program: from its day, one day in three, its number not shown
     ("RR01", CK, "day >= ROUND_RUN_FROM && ", "", T, ["ROUND-RUN"]),
@@ -679,7 +692,8 @@ def run(test, copy):
     may = {DOOR_FILE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"],
            FILE_T: ["--allow-write"], NEED_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"],
            NOTE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"], WORLDS: ["--allow-run"],
-           NODE_T: ["--allow-write", "--allow-run"]}.get(test, [])
+           NODE_T: ["--allow-write", "--allow-run", "--allow-net=127.0.0.1"],
+           CLI_T: ["--allow-write"]}.get(test, [])
     r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *may, test], cwd=copy, capture_output=True, text=True,
                        timeout=300, env={**os.environ, "NO_COLOR": "1"})
     return r.stdout + r.stderr

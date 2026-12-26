@@ -229,7 +229,7 @@ async function shown(home: string): Promise<void> {
 async function walked(home: string): Promise<void> {
   const env = { MYC_FED_HOME: join(home, "node"), OLLAMA_HOST: "" };
   const was = Object.keys(env).map((k) => [k, Deno.env.get(k)] as const);
-  const wasFetch = globalThis.fetch, cwd = Deno.cwd();
+  const wasFetch = globalThis.fetch;
   // The public store holds one record, open as long as nothing closes it.
   const record = {
     kind: "entity",
@@ -264,39 +264,59 @@ async function walked(home: string): Promise<void> {
     d,
     JSON.stringify({ ...draft, words: "Half of n, rounded down." }),
   );
-  globalThis.fetch =
-    ((url: string, init?: RequestInit) =>
-      `${url}`.startsWith("https://raw.githubusercontent.com/")
-        ? Promise.resolve(new Response(JSON.stringify({ record }) + "\n"))
-        : wasFetch(url, init)) as typeof fetch;
-  const ollama = Deno.serve(
-    { port: 0, hostname: "127.0.0.1", onListen: () => {} },
-    async (r) => {
-      if (new URL(r.url).pathname === "/api/tags") {
-        return Response.json({
-          models: ["ann:1", "bob:1", "bge-m3"].map((name) => ({
-            name,
-            digest: `${name}-digest`,
-          })),
-        });
-      }
-      const { model, messages } = await r.json();
-      const program = messages[0].content.includes("Python function");
-      const half = (x: string) =>
-        "```python\ndef half(n):\n    return " + x + "\n```";
-      const [ann, bob] = program
-        ? [half("n // 2"), half("(n + 1) // 2")]
-        : ["3 of them", "4 of them"];
+  const done = { ...record, body: { ...record.body, state: "done" } };
+  const over = file("over.json", {
+    ...question,
+    record: await sha256Hex(canonical(done)),
+  });
+  // No port is opened: the models, the public store and two hubs answer here.
+  const model = (url: string, init?: RequestInit) => {
+    if (url.endsWith("/api/tags")) {
       return Response.json({
-        message: { content: model === "ann:1" ? ann : bob },
-        done_reason: "stop",
+        models: ["ann:1", "bob:1", "bge-m3"].map((name) => ({
+          name,
+          digest: `${name}-digest`,
+        })),
       });
-    },
-  );
-  Deno.env.set("MYC_FED_HOME", env.MYC_FED_HOME);
-  Deno.env.set("OLLAMA_HOST", `http://127.0.0.1:${ollama.addr.port}`);
+    }
+    const { model, messages } = JSON.parse(String(init!.body));
+    const program = messages[0].content.includes("Python function");
+    const half = (x: string) =>
+      "```python\ndef half(n):\n    return " + x + "\n```";
+    const [ann, bob] = program
+      ? [half("n // 2"), half("(n + 1) // 2")]
+      : ["3 of them", "4 of them"];
+    return Response.json({
+      message: { content: model === "ann:1" ? ann : bob },
+      done_reason: "stop",
+    });
+  };
   const roster = join(home, "roster.json"), other = join(home, "other.json");
   Deno.writeTextFileSync(roster, '{"v":"myc.fed/0","operators":[]}');
+  // A hub that shows this node's log and takes nothing it is sent: `shut.` at
+  // all, `late.` no check.
+  const reply = async (url: string, init?: RequestInit) => {
+    if (url.startsWith("http://ollama.example/")) return model(url, init);
+    if (url.startsWith("https://raw.githubusercontent.com/")) {
+      const lines = [record, done].map((r) => JSON.stringify({ record: r }));
+      return new Response(lines.join("\n") + "\n");
+    }
+    const own = localHub(JSON.parse(Deno.readTextFileSync(roster)));
+    if (init?.method !== "POST") {
+      return Response.json({ envelopes: await own.log(), complete: true });
+    }
+    const sent = JSON.parse(String(init.body));
+    return Response.json(
+      url.includes("shut.") || sent.type === "check"
+        ? { ok: false, problems: ["SHUT for today"] }
+        : { ok: true, id: await envelopeId(sent) },
+    );
+  };
+  globalThis.fetch =
+    ((url: string, init?: RequestInit) =>
+      reply(`${url}`, init)) as typeof fetch;
+  Deno.env.set("MYC_FED_HOME", env.MYC_FED_HOME);
+  Deno.env.set("OLLAMA_HOST", "http://ollama.example");
   let text = "";
   const run = async (...c: string[]) => {
     const r = await fed(...c, "--roster", roster);
@@ -370,12 +390,31 @@ async function walked(home: string): Promise<void> {
     await run("need");
     await run("need", spoilt);
     await run("need", lost);
+    await run("need", over);
     await run("need", q, "--by", "ann", "--dry-run");
-    await run("need", q, "--by", "ann");
+    const served = (await run("need", q, "--by", "ann")).out.trim();
     await run("needs", "--dir", folder);
     await run("node", "--once");
     await run("needs", "--dir", folder);
     await run("needs", "--dir", folder, "--json");
+    const shut = ["--hub", "https://shut.example"];
+    await run("ask", ASK, ...shut);
+    await run("need", q, ...shut);
+    await run("challenge", bob, ...said, ...count, ...shut);
+    await run("check", one, ...count, ...shut);
+    await run("round", "--no-node", "--day", "2026-12-21", ...shut);
+    const late = ["--hub", "https://late.example"];
+    await run("round", "--no-node", "--day", "2026-12-21", ...late);
+    // The other kinds of check: a sum, the question's program, the answer's.
+    const settles = async (prompt: string, ...how: string[]) =>
+      await run("check", (await run("ask", prompt)).out.trim(), ...how);
+    await settles("What is 2 * 3 + 4?", "--arith", "2 * 3 + 4");
+    await settles("It prints?\n```python\nprint(6 * 7)\n```", "--run");
+    const parts = JSON.parse(
+      (await run("show", served, "--json")).out,
+    ).answers[1].id;
+    await run("challenge", parts, "--test", "half(4) == 2");
+    await run("challenge", parts, "--test", "half(5) == 2");
     Deno.removeSync(q);
     await run("needs", "--dir", folder);
     const path = join(home, "node", "hub.json");
@@ -392,12 +431,10 @@ async function walked(home: string): Promise<void> {
     check("CLI-HELP", help.code === 0 && text.includes(help.out), help.err);
   } finally {
     globalThis.fetch = wasFetch;
-    Deno.chdir(cwd);
     for (const [k, v] of was) {
       if (v === undefined) Deno.env.delete(k);
       else Deno.env.set(k, v);
     }
-    await ollama.shutdown();
   }
   text = text.replaceAll(home, "HOME")
     .replaceAll(/\b[0-9a-f]{128}\b/g, "SIG")

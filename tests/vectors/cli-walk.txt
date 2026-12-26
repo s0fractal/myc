@@ -495,6 +495,10 @@ $ fed need HOME/needs/lost.json
 o/r holds no record ID
 (exit 1)
 
+$ fed need HOME/needs/over.json
+the record is not open: its state is done
+(exit 1)
+
 $ fed need HOME/needs/q.json --by ann --dry-run
 {
   "v": "myc.fed/0",
@@ -576,6 +580,60 @@ $ fed needs --dir HOME/needs --json
   }
 ]
 
+$ fed ask How many letters 'r' are in 'raspberry'? --hub https://shut.example
+refused: SHUT for today
+(exit 1)
+
+$ fed need HOME/needs/q.json --hub https://shut.example
+refused: SHUT for today
+(exit 1)
+
+$ fed challenge ID --quote 4 of them --claimed 4 --count r --in raspberry --hub https://shut.example
+refused: SHUT for today
+(exit 1)
+
+$ fed check ID --count r --in raspberry --hub https://shut.example
+refused: SHUT for today
+(exit 1)
+
+$ fed round --no-node --day 2026-12-21 --hub https://shut.example
+ask refused: SHUT for today
+(exit 1)
+
+$ fed round --no-node --day 2026-12-21 --hub https://late.example
+ask ID
+What is 339 * 50 + 403? Reply with the number (digits only, no separators) and one sentence.
+check refused: SHUT for today
+(exit 1)
+
+$ fed ask What is 2 * 3 + 4?
+ID
+
+$ fed check ID --arith 2 * 3 + 4
+ID
+expect 10
+
+$ fed ask It prints?
+```python
+print(6 * 7)
+```
+ID
+
+$ fed check ID --run
+ID
+expect 42
+
+$ fed show ID --json
+{"answers":[{"at":"NOW","body":{"ask":"ID","done_reason":"stop","eval_ms": N,"model":{"digest":"ann:1-digest","name":"ann:1","runtime":"ollama"},"options":{"num_predict":1024,"seed":42,"temperature":0},"text":"```python\ndef half(n):\n    return n // 2\n```","text_sha256":"ID"},"challenges":[],"from":"ID","id":"ID","sig":"SIG","stances":[],"type":"answer","v":"myc.fed/0"},{"at":"NOW","body":{"ask":"ID","done_reason":"stop","eval_ms": N,"model":{"digest":"bob:1-digest","name":"bob:1","runtime":"ollama"},"options":{"num_predict":1024,"seed":42,"temperature":0},"text":"```python\ndef half(n):\n    return (n + 1) // 2\n```","text_sha256":"ID"},"challenges":[],"from":"ID","id":"ID","sig":"SIG","stances":[],"type":"answer","v":"myc.fed/0"}],"ask":{"at":"NOW","body":{"need":{"by":"ann","question":"ID","record":"ID","repository":"o/r"},"prompt":"Here is one rule of a protocol, word for word:\n\n> Half of n, rounded down.\n\nWrite the Python function half(n) that does what the rule says.\nn is a whole number.\n\nIt must give:\nhalf(4) == 2\n\nUse whole numbers only: no text, lists, tuples, `in`, fractions, imports or printing. Return a number, never the value of a comparison. Follow the rule where the examples do not decide. Reply with the function alone, between two lines of three backquotes.","seed":42,"to":[]},"from":"ID","id":"ID","sig":"SIG","type":"ask","v":"myc.fed/0"},"check":null,"reveal":null}
+
+$ fed challenge ID --test half(4) == 2
+would not reproduce: NO_CONTRADICTION the check agrees with the answer
+(exit 1)
+
+$ fed challenge ID --test half(5) == 2
+would not reproduce: CHECK_NOT_IN_ASK the check's text is not in the question
+(exit 1)
+
 $ fed needs --dir HOME/needs
 # o/r:ID  ask ID  NOW    not read: its question is not in HOME/needs
 
@@ -583,23 +641,23 @@ $ fed needs --dir HOME/needs
 $ fed status
 hub       local:HOME/node/hub.json
 node      n  operator ID in roster
-log       48 envelopes · rejected on replay 1
+log       52 envelopes · rejected on replay 1
 members   2 active · 2 on this node
-asks      10 · waiting here 1 (fed node --once)
+asks      12 · waiting here 2 (fed node --once)
 (exit 2)
 
 $ fed verify
 {
   "hub": "local:HOME/node/hub.json",
-  "envelopes": 48,
-  "admitted": 47,
+  "envelopes": 52,
+  "admitted": 51,
   "rejected_on_replay": 1,
   "by_type": {
-    "ask": 10,
-    "check": 5,
+    "ask": 12,
+    "check": 6,
     "reveal": 4,
     "card": 2,
-    "answer": 19,
+    "answer": 20,
     "stance": 6,
     "challenge": 1
   },
