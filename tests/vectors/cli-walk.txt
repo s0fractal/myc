@@ -133,6 +133,14 @@ $ fed status --json
   ]
 }
 
+$ fed node --once --rule none
+UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed node --once --rule=
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
 $ fed node --once --stances
 answer ID as ann:1@n (ann:1)
 answer ID as ann:1@n (ann:1)

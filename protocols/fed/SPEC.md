@@ -242,7 +242,9 @@ A node MUST show each dormant member it runs, once a day, another member's first
 A node MUST file a challenge in a dormant member's name only when that member called the answer wrong and gave itself the number the program gives.
 
 A day's share is one for all the runs of a node, however often it is started, and an answer that a hub took counts from then on, listed or not (§9).
-A question states its program when it holds one fenced program that runs under §5.4 (`run`), one letter count (`count`) or one whole sum of products (`arith`); the node writes the program down, and the number is the member's: the whole number that stands alone after its verdict, not one read out of a decimal, a range or a sentence.
+It counts on the day it is dated: what a member was still working on at midnight is of the new day's share, and is not sent when that is spent.
+A round's own check settles its question for good, so a round first looks whether an answer it has only now seen is still to be shown.
+A question states its program when it holds one fenced program that runs under §5.4 (`run`), one letter count (`count`) or one whole sum of products (`arith`), and a challenge may carry that program (§4); the node writes the program down, and the number is the member's: the whole number that stands alone after its verdict, not one read out of a decimal, a range or a sentence.
 A member comes back when its budget passes 0: by a sealed ask it called rightly, or by a challenge that counts (§5.2). Nothing else is owed to it, and it is not woken by hand.
 `fed catches` tells who came back, when, by what, and how many right statements it has called wrong: at 0 a false call costs nothing, so a member that always says WRONG comes back too, by every second sealed ask, and only its false alarms tell it from a judge.
 Not covered: that an operator who seals an ask does not tell its own member the seal, and that asks nobody ever opens do not take a day's share.

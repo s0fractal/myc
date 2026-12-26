@@ -288,11 +288,11 @@ UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
 (exit 1)
 
 $ fed node --rule none
-UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator)
+no keys: run `fed init` first
 (exit 1)
 
 $ fed node --rule=
-UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
+no keys: run `fed init` first
 (exit 1)
 
 $ fed show zz
@@ -554,11 +554,11 @@ UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
 (exit 1)
 
 $ fed node --rule none
-UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator)
+no keys: run `fed init` first
 (exit 1)
 
 $ fed node --rule=
-UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
+no keys: run `fed init` first
 (exit 1)
 
 $ fed show zz

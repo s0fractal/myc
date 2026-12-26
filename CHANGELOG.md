@@ -34,6 +34,10 @@
   does not run no longer takes the day's one answer; and only a whole number alone after `WRONG` is the member's: `WRONG .5` was read as 5 and
   paid (Codex 31883c960c6d, 60f005d7d902, 658f53eb7f61, 7e018c04c545, f94ebc05c816, fc535493d5a1). Cases DOOR-RESTART, DOOR-SHARED, DOOR-LAG,
   DOOR-GIVEN-BACK, DOOR-BOOK, DOOR-ROUND, DOOR-PROSE; mutants DR01-DR45.
+  Read once more: a pass that ran over midnight charged its work to the day before, and the next pass had the new day's share again; a sum
+  longer than a challenge may carry took the day's one answer and stopped the node at signing; and an answer first listed at the end of a
+  round was settled before the dormant member was shown it (Codex c2fd46c617f8, da6c1d52c26c, 3bfc05127137). Case DOOR-MIDNIGHT, more in
+  DOOR-ROUND and DOOR-PROGRAM; mutants DR60-DR70.
 - **`fed need` asks about a finding too.** It took obligations, goals and claims, and said of every finding "not open: its
   state is not said", though the obligation (MYC-14) names findings among what an ask may serve. A finding is open while it
   stands, as Warrant says of a challenge: no later version of what it is against is in effect. Found by Codex when it read

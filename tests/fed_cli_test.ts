@@ -354,6 +354,8 @@ async function walked(home: string): Promise<void> {
       .trim();
     await run("status");
     await run("status", "--json");
+    await run("node", "--once", "--rule", "none");
+    await run("node", "--once", "--rule=");
     await run("node", "--once", "--stances");
     const shown = JSON.parse((await run("show", one, "--json")).out);
     const [ann, bob] = ["3 of them", "4 of them"].map((x) =>
@@ -448,7 +450,15 @@ async function walked(home: string): Promise<void> {
 
 Deno.test("myc.fed/0 the command line", async () => {
   const home = Deno.makeTempDirSync();
-  await shown(home);
+  // A reader has no keys: those of whoever runs this must not be found.
+  const was = Deno.env.get("MYC_FED_HOME");
+  Deno.env.set("MYC_FED_HOME", join(home, "reader"));
+  try {
+    await shown(home);
+  } finally {
+    if (was === undefined) Deno.env.delete("MYC_FED_HOME");
+    else Deno.env.set("MYC_FED_HOME", was);
+  }
   await walked(home);
   if (failures.length) throw new Error(`FAIL ${failures.join(" ")}`);
 });

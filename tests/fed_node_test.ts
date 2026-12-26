@@ -24,6 +24,7 @@ import {
   chat,
   type FileBackend,
   type Hub,
+  hubRoutes,
   initKeys,
   keepSeal,
   loadSeals,
@@ -35,7 +36,6 @@ import {
   openSeals,
   postSealed,
   remoteHub,
-  serveHub,
   THINKING_PREDICT,
   view,
   writeWhole,
@@ -543,14 +543,13 @@ async function fileHub(): Promise<void> {
     `${fell}`.startsWith("fell: ") && names.join() === "dir,h.json",
     `${fell} ${names}`,
   );
-  const server = serveHub(w.roster, 0, path);
-  const { port } = server.addr as Deno.NetAddr;
+  // Asked as `serve` asks it, without a port: tests are given no network.
+  const routes = hubRoutes(w.roster, path);
   const read = async (at: string) => {
-    const r = await fetch(`http://127.0.0.1:${port}${at}`);
+    const r = await routes(new Request(`http://127.0.0.1${at}`));
     return `${r.status} ${await r.text()}`;
   };
   const spec = await read("/fed/v0/spec"), other = await read("/fed/v1/log");
-  await server.shutdown();
   const kept = Deno.readTextFileSync(
     new URL("../protocols/fed/SPEC.md", import.meta.url),
   );

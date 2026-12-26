@@ -4,7 +4,12 @@
 // member back only by work of its own.
 
 import { type Envelope, type Json, sha256Hex } from "./x7000_fed_envelope.ts";
-import { programOf, reproduce, runCheck } from "./x7040_fed_replayer.ts";
+import {
+  checkObjectShape,
+  programOf,
+  reproduce,
+  runCheck,
+} from "./x7040_fed_replayer.ts";
 import { isSeal, statedInteger } from "./x7050_fed_check.ts";
 import type { View } from "./x7020_fed_node.ts";
 
@@ -137,14 +142,16 @@ export function doorAsks(
 
 /** The program a question itself states: its one fenced program, its one letter
  * count, or its one whole sum of products. null when it states none, or when
- * what stands there is no program of §5.4, or a part of something else: a
+ * what stands there is no program of §5.4, more than a challenge may carry
+ * (§4, `SHAPE`), or a part of something else: a
  * question nobody can challenge would take the day's one answer from another. */
 export function checkIn(
   prompt: string,
 ): { op: string; text: string; needle?: string } | null {
   const check = statedIn(prompt);
+  if (!check || checkObjectShape(check, "challenge").length) return null;
   try {
-    if (check) runCheck(check);
+    runCheck(check);
     return check;
   } catch {
     return null;
@@ -200,6 +207,18 @@ export async function doorAnswer(
     if (best) return { ask, answer: best.answer };
   }
   return null;
+}
+
+/** Whether the dormant `pub` is still to be shown an answer on `day`: there is
+ * one to show, and neither the book nor the log has it down as shown. */
+export async function answerOwed(
+  v: Pick<View, "asks" | "answers" | "challenges" | "checks">,
+  days: DoorDays,
+  pub: string,
+  day: string,
+): Promise<boolean> {
+  const shown = Math.max(kept(days, day, pub).shown, challengedOn(v, pub, day));
+  return shown < DOOR_ANSWERS && await doorAnswer(v, pub) !== null;
 }
 
 /** Challenges `pub` signed on `day`: what the log itself shows of its share. */

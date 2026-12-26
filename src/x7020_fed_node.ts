@@ -15,6 +15,7 @@ import {
 import { revealBody, type Sealed, sealedQuestion } from "./x7055_fed_seal.ts";
 import { isSeal } from "./x7050_fed_check.ts";
 import {
+  answerOwed,
   bookInMemory,
   challengedOn,
   challengeFrom,
@@ -36,6 +37,7 @@ import {
   envelopeId,
   generateKeyPair,
   type KeyPair,
+  nowAt,
   sha256Hex,
   sign,
 } from "./x7000_fed_envelope.ts";
@@ -363,23 +365,27 @@ export function openHub(spec: string | undefined, roster: Roster): Hub {
   return remoteHub(s);
 }
 
-export function serveHub(
+/** What a local hub answers, apart from the port it listens on. */
+export function hubRoutes(
   roster: Roster,
-  port: number,
   path?: string,
-): Deno.HttpServer {
+): (req: Request) => Promise<Response> {
   const hub = localHub(roster, path);
   let spec: string | undefined;
   try {
     spec = Deno.readTextFileSync(SPEC_PATH);
   } catch { /* optional */ }
-  return Deno.serve(
-    { port, hostname: "127.0.0.1" },
-    async (req) =>
-      (await handleFed(req, hub.be, roster, spec)) ??
-        new Response("myc.fed/0 hub: see /fed/v0\n", { status: 404 }),
-  );
+  return async (req) =>
+    (await handleFed(req, hub.be, roster, spec)) ??
+      new Response("myc.fed/0 hub: see /fed/v0\n", { status: 404 });
 }
+
+export const serveHub = (
+  roster: Roster,
+  port: number,
+  path?: string,
+): Deno.HttpServer =>
+  Deno.serve({ port, hostname: "127.0.0.1" }, hubRoutes(roster, path));
 
 // ---- ollama -------------------------------------------------------------
 
@@ -580,16 +586,19 @@ export async function answerRound(
     const bud = budgets(v.admitted).members;
     const days = await opts.door((now) => now);
     const day = (opts.now ?? new Date()).toISOString().slice(0, 10);
-    const waits = (p: string) => {
+    // The answer a dormant member is to judge may be listed only now, and the
+    // round's check would settle its question unseen.
+    const waits = async (p: string) => {
       if (!bud[p]) return false;
       if (bud[p].dormant) {
-        return sealed.some((id) => stillOwed(v, days, p, day, id));
+        return sealed.some((id) => stillOwed(v, days, p, day, id)) ||
+          await answerOwed(v, days, p, day);
       }
       return [open, ...sealed].some((id) =>
         !(v.answers.get(id) ?? []).some((x) => x.env.from === p)
       );
     };
-    if (!mine.some(waits)) return;
+    if (!(await Promise.all(mine.map(waits))).includes(true)) return;
   }
 }
 
@@ -631,7 +640,10 @@ export async function nodeOnce(
     rule === "default" ? budgets(admitted) : budgetByRule(admitted, rule);
   const bud = budgetOf(v.admitted);
   const dormant = (pub: string) => bud.members[pub]?.dormant === true;
-  const day = (opts.now ?? new Date()).toISOString().slice(0, 10);
+  // Work counts on the day its envelope is dated, and a pass can run over
+  // midnight: the day is asked for whenever a share is taken.
+  const clock = () => nowAt(opts.now);
+  const today = () => clock().slice(0, 10);
   const door = opts.door ?? bookInMemory();
   for (const [modelName, kp] of Object.entries(keys.members)) {
     const me = v.members.get(kp.pub);
@@ -643,12 +655,12 @@ export async function nodeOnce(
     });
     // A dormant member is put a day's share of sealed asks and nothing open.
     const put = dormant(kp.pub)
-      ? doorAsks(v, waiting, kp.pub, day, await door((now) => now))
+      ? doorAsks(v, waiting, kp.pub, today(), await door((now) => now))
       : waiting;
     // Its share is taken before the work, so that another pass at the same
     // time takes no more, and given back when nothing came of it. Where a post
     // ends without a word it stays taken: the hub may have the answer.
-    const note = (id: string, sent: boolean | null) =>
+    const note = (day: string, id: string, sent: boolean | null) =>
       noteDoor(door, day, kp.pub, (now) => {
         if (sent === false) {
           const has = putOn(v, { [day]: { [kp.pub]: now } }, kp.pub, day);
@@ -663,13 +675,21 @@ export async function nodeOnce(
       );
     }
     for (const ask of put) {
-      if (dormant(kp.pub) && !await note(ask.id, false)) continue;
+      let day = today();
+      if (dormant(kp.pub) && !await note(day, ask.id, false)) continue;
       const b = ask.env.body as { prompt: string; seed: number };
       say(`answer ${ask.id.slice(0, 12)} as ${me.name} (${modelName})`);
       const res = await chatFn(modelName, b.prompt, b.seed);
       if (!res) {
-        if (dormant(kp.pub)) await note(ask.id, null);
+        if (dormant(kp.pub)) await note(day, ask.id, null);
         continue;
+      }
+      const at = clock();
+      if (dormant(kp.pub) && at.slice(0, 10) !== day) {
+        // Midnight passed while it worked: the share is the new day's.
+        await note(day, ask.id, null);
+        day = at.slice(0, 10);
+        if (!await note(day, ask.id, false)) continue;
       }
       const env = await sign(kp, "answer", {
         ask: ask.id,
@@ -687,9 +707,9 @@ export async function nodeOnce(
         },
         eval_ms: res.eval_ms,
         done_reason: res.done_reason,
-      });
+      }, at);
       const j = await hub.post(env);
-      if (dormant(kp.pub)) await note(ask.id, j.ok ? true : null);
+      if (dormant(kp.pub)) await note(day, ask.id, j.ok ? true : null);
       if (j.ok) posted++;
       else say(`  refused: ${j.problems.join("; ")}`);
     }
@@ -704,30 +724,37 @@ export async function nodeOnce(
   for (const [modelName, kp] of asleep) {
     const me = v2.members.get(kp.pub);
     if (!me || me.revoked) continue;
-    const filed = challengedOn(v2, kp.pub, day);
-    const show = (by: number) =>
+    const show = (day: string, by: number) =>
       noteDoor(
         door,
         day,
         kp.pub,
         (now) =>
-          by > 0 && Math.max(now.shown, filed) >= DOOR_ANSWERS
+          by > 0 &&
+            Math.max(now.shown, challengedOn(v2, kp.pub, day)) >=
+              DOOR_ANSWERS
             ? null
             : { ...now, shown: now.shown + by },
       );
     const got = await doorAnswer(v2, kp.pub);
-    if (!got || !await show(1)) continue;
+    const day = today();
+    if (!got || !await show(day, 1)) continue;
     const prompt = String(got.ask.env.body.prompt);
     const text = String(got.answer.env.body.text);
     say(`${me.name}: judges ${got.answer.id.slice(0, 12)}`);
     const res = await chatFn(modelName, doorPrompt(prompt, text), 0);
     if (!res) {
-      await show(-1);
+      await show(day, -1);
       continue;
     }
     const body = challengeFrom(got.answer.id, prompt, text, res.text);
     if (!body) continue;
-    const j = await hub.post(await sign(kp, "challenge", body));
+    const at = clock();
+    if (at.slice(0, 10) !== day) {
+      await show(day, -1);
+      if (!await show(at.slice(0, 10), 1)) continue;
+    }
+    const j = await hub.post(await sign(kp, "challenge", body, at));
     if (j.ok) posted++;
     else say(`  refused: ${j.problems.join("; ")}`);
   }

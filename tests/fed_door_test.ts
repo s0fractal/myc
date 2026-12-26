@@ -25,6 +25,7 @@ import {
   bookInMemory,
   challengeFrom,
   checkIn,
+  type DoorBook,
   type DoorDays,
   isDoorDays,
 } from "../src/x7075_fed_door.ts";
@@ -352,6 +353,9 @@ async function cases(): Promise<void> {
       said("What is 1,000 + 5?"),
       said("Is 2 + 2 more than 3 * 1?"),
       said("Letter 'a' in 'banana', letter 'b' in 'bob'?"),
+      // 65 characters: it runs, and no challenge may carry it.
+      said(`What is ${"1+".repeat(32)}1?`),
+      said(`What is ${"1+".repeat(31)}1?`),
     ];
     check(
       "DOOR-PROGRAM",
@@ -359,7 +363,8 @@ async function cases(): Promise<void> {
         "arith|439 * 31 + 425|",
         "count|red berry|r",
         "run|print(2 + 2)|",
-        ...Array(7).fill("none"),
+        ...Array(8).fill("none"),
+        `arith|${"1+".repeat(31)}1|`,
       ].join(" ; "),
       got,
     );
@@ -507,13 +512,101 @@ async function cases(): Promise<void> {
       ),
       await round(log, lags(2), awake),
       await round([...cards, open, a1], all),
+      // The answer to judge is listed first where the round looks whether it
+      // is done: one more pass, before the round's check settles its question.
+      await round([...cards, q, bad], lags(2)),
     ];
     check(
       "DOOR-ROUND",
       got.join("; ") ===
-        "2 after 0; 2 after 1; 0 after 4; 0 after 0; 2 after 0; 3 after 1; 1 after 0",
+        "2 after 0; 2 after 1; 0 after 4; 0 after 0; 2 after 0; 3 after 1; 1 after 0; 0 after 1",
       got,
     );
+  }
+
+  // --- a pass that runs over midnight ------------------------------------
+  {
+    const eve = "2027-02-14", day = "2027-02-15";
+    const a0 = await sealed(seal(9, "f"));
+    /** One pass from a second before midnight, its model two seconds slow. The
+     * hub keeps what the node dated, and lists nothing of it yet. */
+    const over = async (
+      start: Envelope[],
+      reply: string,
+      door: DoorBook,
+      from = `${eve}T23:59:59Z`,
+    ) => {
+      const now = new Date(from), sent: string[] = [];
+      let asked = 0;
+      await nodeOnce(
+        { node: "n", operator: op, members: { m: sleeper } },
+        roster,
+        {
+          label: "mem",
+          log: () => Promise.resolve([...start]),
+          post: async (env: Envelope) => {
+            sent.push(`${env.type} ${env.at.slice(0, 10)}`);
+            return { ok: true, id: await envelopeId(env), problems: [] };
+          },
+        },
+        {
+          stances: false,
+          log: () => {},
+          now,
+          door,
+          chatFn: () => {
+            asked++;
+            now.setTime(now.getTime() + 2000);
+            return Promise.resolve({
+              text: reply,
+              eval_ms: 0,
+              done_reason: "stop",
+              num_predict: 1024,
+            });
+          },
+        },
+      );
+      return `${asked}: ${sent.join(", ")}`;
+    };
+    const kept = async (door: DoorBook) => {
+      let days: DoorDays = {};
+      await door((now) => days = now);
+      return [eve, day].map((d) => {
+        const m = days[d]?.[sleeper.pub];
+        return `${Object.keys(m?.asks ?? {}).length}/${m?.shown ?? 0}`;
+      }).join();
+    };
+    const asks = [...cards, a0, a1, a2, a3], judged = [...cards, q, bad];
+    const [one, two, three] = [bookInMemory(), bookInMemory(), bookInMemory()];
+    const got = [
+      await over(asks, "RIGHT", one),
+      await over(asks, "RIGHT", one, `${day}T00:01:00Z`),
+      await kept(one),
+      await over(judged, "WRONG 14034", two),
+      await over(judged, "WRONG 14034", two, `${day}T00:01:00Z`),
+      await kept(two),
+    ];
+    // The new day's share was taken already: what ran over is not sent.
+    await three(() => ({
+      [day]: { [sleeper.pub]: { asks: { x: true, y: true }, shown: 1 } },
+    }));
+    got.push(
+      await over(asks, "RIGHT", three),
+      await over(judged, "WRONG 14034", three),
+      await kept(three),
+    );
+    const want = [
+      `2: answer ${day}, answer ${day}`,
+      "0: ",
+      "0/0,2/0",
+      `1: challenge ${day}`,
+      "0: ",
+      "0/0,0/1",
+      "1: ",
+      "1: ",
+      "0/0,2/1",
+    ];
+    check("DOOR-MIDNIGHT", got.join(" | ") === want.join(" | "), got);
   }
 
   // --- a fence around prose is no program --------------------------------
