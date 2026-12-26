@@ -29,6 +29,8 @@ RP = "src/x7040_fed_replayer.ts"
 CK, BG = "src/x7050_fed_check.ts", "src/x7060_fed_budget.ts"
 SEL = "src/x7070_fed_selection.ts"
 TS = "tests/fed_selection_test.ts"
+DOOR, TD = "src/x7075_fed_door.ts", "tests/fed_door_test.ts"
+DOOR_FILE_T = "tests/fed_door_file_test.ts"
 SL = "src/x7055_fed_seal.ts"
 NODE = "src/x7020_fed_node.ts"
 WORLDS = "tests/fed0_worlds_test.ts"
@@ -209,7 +211,52 @@ MUTANTS = [
     ("FM49", BG, "dormant: m.budget <= 0 };", "dormant: false };", T, ["BUDGET-DORMANT"]),
     ("FM50", BG, "state.delete(String(b.member));", "", T, ["BUDGET-REVOKED"]),
     ("FM51", BG, "m.budget += BUDGET.CHALLENGE;", "", T, ["BUDGET-CHALLENGE"]),
-    ("FM52", NODE, "if (dormant(kp.pub)) {", 'if (dormant(kp.pub) && modelName === "") {', T, ["BUDGET-NODE"]),
+    ("FM52", NODE, "const put = dormant(kp.pub)", 'const put = dormant(kp.pub) && modelName === ""', T, ["BUDGET-NODE"]),
+    ("DR01", DOOR, "isSeal(x.env.body.sealed) && !v.reveals", "!v.reveals", TD, ["DOOR-SEALED"]),
+    ("DR02", DOOR, " && !v.reveals.has(x.id)", "", TD, ["DOOR-SEALED"]),
+    ("DR04", DOOR, ").reverse().slice(", ").slice(", TD, ["DOOR-SEALED"]),
+    ("DR05", NODE, " || has.size >= DOOR_SEALED", "", TD, ["DOOR-LAG"]),
+    ("DR06", DOOR, "a.env.from === pub && dayOf(a.env.at) === day", "a.env.from === pub", TD, ["DOOR-DAY"]),
+    ("DR07", DOOR, "export const DOOR_SEALED = 2;", "export const DOOR_SEALED = 3;", TD, ["DOOR-SEALED"]),
+    ("DR08", DOOR, "if (expect !== Number(said[1])) return null;", "", TD, ["DOOR-OWN-WORK"]),
+    ("DR29", DOOR, '.split("\\n").at(-1)!', '.split("\\n")[0]', TD, ["DOOR-OWN-WORK"]),
+    ("DR11", DOOR, "|| v.checks.has(ask.id)", "", TD, ["DOOR-WORTH"]),
+    ("DR12", DOOR, "if (ask.env.from === pub || !checkIn(prompt)) continue;", "if (!checkIn(prompt)) continue;", TD, ["DOOR-WORTH"]),
+    ("DR13", DOOR, "if (ask.env.from === pub || !checkIn(prompt)) continue;", "if (ask.env.from === pub) continue;", TD, ["DOOR-WORTH"]),
+    ("DR14", DOOR, "new Set<string>([pub, ask.env.from])", "new Set<string>([pub])", TD, ["DOOR-WORTH"]),
+    ("DR15", DOOR, "      spoke.add(answer.env.from);\n", "", TD, ["DOOR-WORTH"]),
+    ("DR16", DOOR, "const key = await sha256Hex(`${pub} ${answer.id}`);", 'const key = "";', TD, ["DOOR-PICK"]),
+    ("DR17", DOOR, "[...v.asks].reverse()", "[...v.asks]", TD, ["DOOR-NEWEST"]),
+    ("DR18", DOOR, "|[-+*/^%()]\\s*)", ")", TD, ["DOOR-PROGRAM"]),
+    ("DR19", DOOR, "|\\s*[-+*/^%()])", ")", TD, ["DOOR-PROGRAM"]),
+    ("DR20", DOOR, "sums.length === 1", "sums.length > 0", TD, ["DOOR-PROGRAM"]),
+    ("DR21", DOOR, "if (count.length === 1) {", "if (count.length > 0) {", TD, ["DOOR-PROGRAM"]),
+    ("DR25", NODE, "  if (!opts.stances && !asleep.length) return posted;", "  if (!opts.stances) return posted;", TD, ["DOOR-CHALLENGE"]),
+    ("DR26", NODE, "Object.entries(keys.members).filter(([, kp]) =>\n    dormant(kp.pub)\n  );", "Object.entries(keys.members);", TD, ["DOOR-ONLY-DORMANT"]),
+    ("DR27", SEL, "return { ...w, alarm, right: alarm + kept };", "return { ...w, alarm: 0, right: alarm + kept };", TD, ["DOOR-ALARMS"]),
+    ("DR28", SEL, "return budgetByRule(admitted).wakes.map(", "return budgetByRule(admitted).wakes.slice(1).map(", TD, ["DOOR-BACK"]),
+    ("DR09", DOOR, "[.!]?[\\s*_`\"')]*$/i", "/i", TD, ["DOOR-OWN-WORK"]),
+    ("DR10", DOOR, "/^[\\s*_`\"'#>-]*WRONG", "/WRONG", TD, ["DOOR-OWN-WORK"]),
+    ("DR03", DOOR, " && x.env.from !== pub &&\n", " &&\n", TD, ["DOOR-SEALED"]),
+    ("DR22", NODE, "by > 0 && Math.max(now.shown, filed) >= DOOR_ANSWERS", "false", TD, ["DOOR-ANSWER-DAY"]),
+    ("DR23", NODE, "shown: now.shown + by }", "shown: 0 }", TD, ["DOOR-ANSWER-DAY"]),
+    ("DR24", NODE, "Math.max(now.shown, filed)", "now.shown", TD, ["DOOR-ANSWER-DAY"]),
+    ("DR30", DOOR, """WRONG[\\s*_`"':=,(—–]+(""", """WRONG[^0-9-]*(""", TD, ["DOOR-OWN-WORK"]),
+    ("DR31", DOOR, "    if (check) runCheck(check);\n", "", TD, ["DOOR-PROSE"]),
+    ("DR32", DOOR, "new Set(Object.keys(kept(days, day, pub).asks))", "new Set<string>()", TD, ["DOOR-LAG"]),
+    ("DR33", DOOR, " && !sentTo(days, pub, x.id)", "", TD, ["DOOR-LAG"]),
+    ("DR34", DOOR, "if (said) put.add(ask.id);", "if (said) put.add(`${ask.id} listed`);", TD, ["DOOR-LAG"]),
+    ("DR35", DOOR, "filter(([d]) => d >= yesterday)", "filter(() => true)", TD, ["DOOR-BOOK"]),
+    ("DR36", DOOR, 'every((sent) => typeof sent === "boolean")', "every(() => true)", TD, ["DOOR-BOOK"]),
+    ("DR37", NODE, "if (dormant(kp.pub)) await note(ask.id, null);", "", TD, ["DOOR-GIVEN-BACK"]),
+    ("DR38", NODE, "note(ask.id, j.ok ? true : null)", "note(ask.id, true)", TD, ["DOOR-GIVEN-BACK"]),
+    ("DR39", NODE, "      await show(-1);\n", "", TD, ["DOOR-GIVEN-BACK"]),
+    ("DR40", NODE, "return sealed.some((id) => stillOwed(v, days, p, day, id));", "return false;", TD, ["DOOR-ROUND"]),
+    ("DR41", NODE, "return sealed.some((id)", "return [open, ...sealed].some((id)", TD, ["DOOR-ROUND"]),
+    ("DR42", DOOR, "return put.has(ask) || put.size < DOOR_SEALED;", "return true;", TD, ["DOOR-ROUND"]),
+    ("DR43", DOOR, "  if (sentTo(days, pub, ask)) return false;\n", "", TD, ["DOOR-ROUND"]),
+    ("DR44", CLI, "      const door = doorFile();\n", "      const door = undefined;\n", DOOR_FILE_T, ["DOOR-RESTART"]),
+    ("DR45", NODE, "  return alone(s.path, async () => {", "  return Promise.resolve().then(async () => {\n    await 0;", DOOR_FILE_T, ["DOOR-SHARED"]),
     ("FM62", NODE, "    limit = THINKING_PREDICT;\n", "", T, ["CHAT-THINKING"]),
     ("FM63", NODE, 'got.text === "" && got.done_reason === "length" && limit < THINKING_PREDICT', "limit < THINKING_PREDICT",
      T, ["CHAT-ONCE"]),
@@ -558,7 +605,8 @@ def fresh_copies(n):
 def run(test, copy):
     tmp = tempfile.gettempdir()
     # WORLDS starts python3 under a runner's LD_LIBRARY_PATH, which Deno allows only to a test that may run anything
-    may = {FILE_T: ["--allow-write"], NEED_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"],
+    may = {DOOR_FILE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"],
+           FILE_T: ["--allow-write"], NEED_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"],
            NOTE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"], WORLDS: ["--allow-run"]}.get(test, [])
     r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *may, test], cwd=copy, capture_output=True, text=True,
                        timeout=300, env={**os.environ, "NO_COLOR": "1"})

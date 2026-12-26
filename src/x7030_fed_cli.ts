@@ -26,6 +26,7 @@ import {
   budgetByRule,
   type BudgetRule,
   parseBudgetRule,
+  returns,
   silenceByRule,
   WITNESS_WINDOW_DAYS,
   witnesses,
@@ -38,8 +39,10 @@ import {
 } from "./x7085_fed_diversity.ts";
 import { catches, outcomeOf, type Sealed } from "./x7055_fed_seal.ts";
 import {
+  answerRound,
   change,
   chat,
+  doorFile,
   initKeys,
   loadKeys,
   loadRoster,
@@ -104,7 +107,7 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 --read reads the kept answers again
   fed node [--once] [--stances] [--rule NAME] [--interval S]
                                 answer asks addressed to local members
-                                (--rule NAME drives the node by that rule's budget; dormant members stay skipped per §5.2)
+                                (--rule NAME drives the node by that rule's budget; a dormant member is put only what §5.2.3 says)
   fed show ASK_ID               ask, answers, stances, challenges side by side
   fed challenge ANSWER_ID --quote TEXT --claimed N (--count NEEDLE --in TEXT | --arith EXPR | --run)
   fed challenge ANSWER_ID --test "f(10) == 55"
@@ -656,23 +659,12 @@ export async function main(argv: string[]): Promise<void> {
       console.log(`ask ${ask}\n${q.prompt}`);
       if (!a["no-node"]) {
         const say = (l: string) => console.log(l);
-        const asked = [
-          ask,
-          ...await postSealed(k.operator, h, SEALED_PER_ROUND, say),
-        ];
-        // A hub's listing can lag a fresh ask (SPEC §9): pass until the
-        // local members have answered it, at most five times.
-        const mine = Object.values(k.members).map((m) => m.pub);
-        for (let pass = 0; pass < 5; pass++) {
-          await nodeOnce(k, roster, h, { stances: false });
-          const v = await view(roster, await h.log());
-          const done = asked.every((id) => {
-            const heard = (v.answers.get(id) ?? []).map((x) => x.env.from);
-            return mine.every((p) => heard.includes(p) || !v.members.get(p));
-          });
-          if (done) break;
-          await new Promise((r) => setTimeout(r, 40_000));
-        }
+        const sealed = await postSealed(k.operator, h, SEALED_PER_ROUND, say);
+        await answerRound(k, roster, h, ask, sealed, {
+          stances: false,
+          door: doorFile(),
+          wait: () => new Promise((r) => setTimeout(r, 40_000)),
+        });
       }
       const body = { ask, check: q.check, expect: runCheck(q.check) };
       const c = await h.post(await sign(k.operator, "check", body));
@@ -879,7 +871,10 @@ export async function main(argv: string[]): Promise<void> {
     case "catches": {
       const v = await view(roster, await hub().log());
       const c = catches(v.admitted);
-      if (a.json) return console.log(canonical(c as unknown as Json));
+      const back = returns(v.admitted);
+      if (a.json) {
+        return console.log(canonical({ ...c, back } as unknown as Json));
+      }
       console.log(
         `# sealed asks opened: ${c.wrong} wrong statements, ${c.right} right`,
       );
@@ -905,6 +900,13 @@ export async function main(argv: string[]): Promise<void> {
           );
         }
       }
+      console.log(`# came back from budget 0: ${back.length}`);
+      for (const r of back) {
+        console.log(
+          `back ${r.at.slice(0, 10)} by a ${r.via}  ` +
+            `false alarms ${r.alarm} of ${r.right}  ${r.name}`,
+        );
+      }
       return;
     }
     case "node": {
@@ -916,9 +918,11 @@ export async function main(argv: string[]): Promise<void> {
         die((err as Error).message);
       }
       const interval = Number(a.interval ?? 30) * 1000;
+      const door = doorFile();
       while (true) {
         const n = await nodeOnce(k, roster, hub(), {
           stances: a.stances,
+          door,
           rule,
         });
         console.error(`posted ${n}`);

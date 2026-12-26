@@ -2356,7 +2356,8 @@ async function cases(): Promise<void> {
       ].join();
       check("BUDGET-ASKER", got === "92/1,72/0,5,100", got);
     }
-    // A node does not ask a dormant member.
+    // A node puts no ask without a seal to a dormant member (what it does put
+    // is tests/fed_door_test.ts).
     {
       const be = new MemoryBackend();
       const asked: string[] = [];
@@ -2377,8 +2378,8 @@ async function cases(): Promise<void> {
         {
           stances: false,
           log: () => {},
-          chatFn: (m: string) => {
-            asked.push(m);
+          chatFn: (_m: string, p: string) => {
+            asked.push(p);
             return Promise.resolve({
               text: "x",
               eval_ms: 0,
@@ -2388,7 +2389,14 @@ async function cases(): Promise<void> {
           },
         } as never,
       );
-      check("BUDGET-NODE", asked.length === 0, asked.join(","));
+      const open = ([...old, q2] as Envelope[]).filter((e) =>
+        e.type === "ask" && !e.body.sealed
+      ).map((e) => String(e.body.prompt));
+      check(
+        "BUDGET-NODE",
+        open.length > 1 && !asked.some((p) => open.includes(p)),
+        asked.join(),
+      );
       void be;
     }
   }

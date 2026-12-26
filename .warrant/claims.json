@@ -3,7 +3,7 @@
  "mutants": "tests/mutants.py",
  "retired": [],
  "runner": {
-  "files": [".warrant/v3.json", "deno.*", "protocols/fed/*", "sites/myc.md/*", "src/verify_core.ts", "src/x70*.ts", "tests/fed0_*", "tests/fed_diversity_test.ts", "tests/fed_shape_test.ts", "tests/vectors/*"],
+  "files": [".warrant/v3.json", "deno.*", "protocols/fed/*", "sites/myc.md/*", "src/verify_core.ts", "src/x70*.ts", "tests/fed0_*", "tests/fed_diversity_test.ts", "tests/fed_door_test.ts", "tests/fed_shape_test.ts", "tests/vectors/*"],
   "run": ["deno", "test", "--allow-read", "--allow-env", "--allow-run=python3", "{}"]
  },
  "source": "protocols/fed/SPEC.md",

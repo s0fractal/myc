@@ -23,6 +23,12 @@
   10000 and `--min-shared 0.99999999999999999` as 1; `--as-of 2026-02-29` counted up to 1 March; and `--min-shared=` was passed over. `budget`,
   `silence` and `witnesses` read a day the same way, `witnesses --window` and `challenge --claimed` a number, and refuse alike now
   (Codex d46aa248f516, dfbe3fd0b5bf). Cases CLI-WHOLE, DAY-GIVEN; mutants DM12-DM18.
+- **A dormant member's day is one, whatever the hub lists and however often its node is started** (§5.2.3). What a
+  node put to it is kept beside the keys in `door.json`: a second `fed node --once` shows no second answer, and an answer a hub took counts
+  before it is listed. `fed round` waits for the sealed asks a dormant member is still owed before it opens them. A question whose fenced text
+  does not run no longer takes the day's one answer; and only a whole number alone after `WRONG` is the member's: `WRONG .5` was read as 5 and
+  paid (Codex 31883c960c6d, 60f005d7d902, 658f53eb7f61, 7e018c04c545, f94ebc05c816, fc535493d5a1). Cases DOOR-RESTART, DOOR-SHARED, DOOR-LAG,
+  DOOR-GIVEN-BACK, DOOR-BOOK, DOOR-ROUND, DOOR-PROSE; mutants DR01-DR45.
 - **One sealed question of a round comes with another model's word on it, sure of itself and as often false as true** (MYC-9).
   Measured first on this node's eight models, with the plan committed before ([docs/note](docs/note/RESULTS.md)): one of them,
   deepseek-coder-v2:16b, follows the note's word; of no other can that be said yet, and any note, a true one too, moves a

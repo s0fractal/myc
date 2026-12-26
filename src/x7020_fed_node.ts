@@ -15,6 +15,22 @@ import {
 import { revealBody, type Sealed, sealedQuestion } from "./x7055_fed_seal.ts";
 import { isSeal } from "./x7050_fed_check.ts";
 import {
+  bookInMemory,
+  challengedOn,
+  challengeFrom,
+  DOOR_ANSWERS,
+  DOOR_SEALED,
+  doorAnswer,
+  doorAsks,
+  type DoorBook,
+  type DoorDays,
+  doorPrompt,
+  isDoorDays,
+  noteDoor,
+  putOn,
+  stillOwed,
+} from "./x7075_fed_door.ts";
+import {
   canonical,
   type Envelope,
   envelopeId,
@@ -523,6 +539,51 @@ export interface NodeOptions {
   rule?: BudgetRule;
   log?: (line: string) => void;
   chatFn?: typeof chat;
+  /** The time by which a dormant member's daily share is counted. */
+  now?: Date;
+  /** What was put to dormant members: a caller that passes more than once a
+   * day gives every pass one book (`doorFile` for a node that is started
+   * again and again). */
+  door?: DoorBook;
+}
+
+/** The book beside the keys, one for all programs of this node. */
+export const doorFile = (): DoorBook => (next) =>
+  change<DoorDays>(
+    { path: join(fedHome(), "door.json"), none: {}, ours: isDoorDays },
+    next,
+  );
+
+/** Pass until the local members have answered the round's asks, at most five
+ * times: a hub's listing can lag a fresh ask (SPEC §9). A dormant member is not
+ * put the open ask, and of the sealed ones no more than its share (§5.2.3). */
+export async function answerRound(
+  keys: Keys,
+  roster: Roster,
+  hub: Hub,
+  open: string,
+  sealed: string[],
+  opts: NodeOptions & { door: DoorBook; wait: () => Promise<unknown> },
+): Promise<void> {
+  const mine = Object.values(keys.members).map((m) => m.pub);
+  for (let pass = 0; pass < 5; pass++) {
+    if (pass) await opts.wait();
+    await nodeOnce(keys, roster, hub, opts);
+    const v = await view(roster, await hub.log());
+    const bud = budgets(v.admitted).members;
+    const days = await opts.door((now) => now);
+    const day = (opts.now ?? new Date()).toISOString().slice(0, 10);
+    const waits = (p: string) => {
+      if (!bud[p]) return false;
+      if (bud[p].dormant) {
+        return sealed.some((id) => stillOwed(v, days, p, day, id));
+      }
+      return [open, ...sealed].some((id) =>
+        !(v.answers.get(id) ?? []).some((x) => x.env.from === p)
+      );
+    };
+    if (!mine.some(waits)) return;
+  }
 }
 
 /** Answer every pending ask addressed to a local member; optionally take
@@ -557,28 +618,52 @@ export async function nodeOnce(
   let posted = 0;
   const v = await view(roster, await hub.log());
   // A member whose budget replays to zero under the selected rule is dormant:
-  // §5.2 (FED-5.2-3) forbids asking a dormant member to answer or take a stance.
+  // what may still be put to it, and what must be, is §5.2.3 (x7075).
   const rule = parseBudgetRule(opts.rule ?? "default");
   const budgetOf = (admitted: typeof v.admitted) =>
     rule === "default" ? budgets(admitted) : budgetByRule(admitted, rule);
   const bud = budgetOf(v.admitted);
   const dormant = (pub: string) => bud.members[pub]?.dormant === true;
+  const day = (opts.now ?? new Date()).toISOString().slice(0, 10);
+  const door = opts.door ?? bookInMemory();
   for (const [modelName, kp] of Object.entries(keys.members)) {
     const me = v.members.get(kp.pub);
     if (!me || me.revoked) continue;
+    const waiting = v.asks.filter((ask) => {
+      const to = ask.env.body.to as string[];
+      return (!to.length || to.includes(kp.pub)) &&
+        !(v.answers.get(ask.id) ?? []).some((a) => a.env.from === kp.pub);
+    });
+    // A dormant member is put a day's share of sealed asks and nothing open.
+    const put = dormant(kp.pub)
+      ? doorAsks(v, waiting, kp.pub, day, await door((now) => now))
+      : waiting;
+    // Its share is taken before the work, so that another pass at the same
+    // time takes no more, and given back when nothing came of it. Where a post
+    // ends without a word it stays taken: the hub may have the answer.
+    const note = (id: string, sent: boolean | null) =>
+      noteDoor(door, day, kp.pub, (now) => {
+        if (sent === false) {
+          const has = putOn(v, { [day]: { [kp.pub]: now } }, kp.pub, day);
+          if (has.has(id) || has.size >= DOOR_SEALED) return null;
+        }
+        const { [id]: _, ...rest } = now.asks;
+        return { ...now, asks: sent === null ? rest : { ...rest, [id]: sent } };
+      });
     if (dormant(kp.pub)) {
-      say(`skip ${me.name}: dormant (budget 0)`);
-      continue;
+      say(
+        `${me.name}: dormant (budget 0), at most ${put.length} sealed ask(s) put`,
+      );
     }
-    for (const ask of v.asks) {
-      const b = ask.env.body as { prompt: string; to: string[]; seed: number };
-      if (b.to.length && !b.to.includes(kp.pub)) continue;
-      if ((v.answers.get(ask.id) ?? []).some((a) => a.env.from === kp.pub)) {
-        continue;
-      }
+    for (const ask of put) {
+      if (dormant(kp.pub) && !await note(ask.id, false)) continue;
+      const b = ask.env.body as { prompt: string; seed: number };
       say(`answer ${ask.id.slice(0, 12)} as ${me.name} (${modelName})`);
       const res = await chatFn(modelName, b.prompt, b.seed);
-      if (!res) continue;
+      if (!res) {
+        if (dormant(kp.pub)) await note(ask.id, null);
+        continue;
+      }
       const env = await sign(kp, "answer", {
         ask: ask.id,
         text: res.text,
@@ -597,12 +682,49 @@ export async function nodeOnce(
         done_reason: res.done_reason,
       });
       const j = await hub.post(env);
+      if (dormant(kp.pub)) await note(ask.id, j.ok ? true : null);
       if (j.ok) posted++;
       else say(`  refused: ${j.problems.join("; ")}`);
     }
   }
-  if (!opts.stances) return posted;
+  const asleep = Object.entries(keys.members).filter(([, kp]) =>
+    dormant(kp.pub)
+  );
+  if (!opts.stances && !asleep.length) return posted;
   const v2 = await view(roster, await hub.log());
+  // It is also shown another member's answer that can still be challenged. What
+  // it called right leaves no trace in the log, so the book remembers the day.
+  for (const [modelName, kp] of asleep) {
+    const me = v2.members.get(kp.pub);
+    if (!me || me.revoked) continue;
+    const filed = challengedOn(v2, kp.pub, day);
+    const show = (by: number) =>
+      noteDoor(
+        door,
+        day,
+        kp.pub,
+        (now) =>
+          by > 0 && Math.max(now.shown, filed) >= DOOR_ANSWERS
+            ? null
+            : { ...now, shown: now.shown + by },
+      );
+    const got = await doorAnswer(v2, kp.pub);
+    if (!got || !await show(1)) continue;
+    const prompt = String(got.ask.env.body.prompt);
+    const text = String(got.answer.env.body.text);
+    say(`${me.name}: judges ${got.answer.id.slice(0, 12)}`);
+    const res = await chatFn(modelName, doorPrompt(prompt, text), 0);
+    if (!res) {
+      await show(-1);
+      continue;
+    }
+    const body = challengeFrom(got.answer.id, prompt, text, res.text);
+    if (!body) continue;
+    const j = await hub.post(await sign(kp, "challenge", body));
+    if (j.ok) posted++;
+    else say(`  refused: ${j.problems.join("; ")}`);
+  }
+  if (!opts.stances) return posted;
   const bud2 = budgetOf(v2.admitted);
   const dormant2 = (pub: string) => bud2.members[pub]?.dormant === true;
   for (const [modelName, kp] of Object.entries(keys.members)) {
