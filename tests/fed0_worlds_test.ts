@@ -16,6 +16,7 @@ import {
   type KeyPair,
   keyPairFromSeed,
   sha256Hex,
+  sign,
   toHex,
 } from "../src/x7000_fed_envelope.ts";
 import {
@@ -606,7 +607,10 @@ export async function ours(w: World): Promise<string> {
   return canonical({ verdicts, budgets: b } as unknown as Json);
 }
 
-export async function theirs(ws: World[]): Promise<string[]> {
+export async function theirs(
+  ws: World[],
+  written: (ws: unknown) => string = JSON.stringify,
+): Promise<string[]> {
   const p = new Deno.Command("python3", {
     args: [
       new URL("./fed0_reader.py", import.meta.url).pathname,
@@ -617,7 +621,7 @@ export async function theirs(ws: World[]): Promise<string[]> {
     stderr: "inherit",
   }).spawn();
   const w = p.stdin.getWriter();
-  await w.write(new TextEncoder().encode(JSON.stringify(ws)));
+  await w.write(new TextEncoder().encode(written(ws)));
   await w.close();
   const out = await p.output();
   return (JSON.parse(new TextDecoder().decode(out.stdout)) as Json[])
@@ -709,6 +713,32 @@ Deno.test("two readers of one log agree (worlds)", async () => {
     apart.length === 0,
     `${apart.length}, the first is ${apart[0]?.seed}: ${apart[0]?.what}`,
   );
+  // One ask as deep as its size allows: the reading is not the engine's stack's.
+  let x: Json = 1;
+  for (let i = 0; i < 4000; i++) x = i % 2 ? [x] : { a: x };
+  const deep: World = {
+    roster: { v: "", operators: [{ key: OP.pub, name: "o", since: "" }] },
+    log: [await sign(OP, "ask", { prompt: "q", to: [], seed: 1, x })],
+  };
+  const mine = await ours(deep).catch((e) => `${e}`);
+  // JSON.stringify recurses as well: the world is written as an envelope is.
+  const [other] = await theirs([deep], canonical).catch((e) => [`${e}`]);
+  check(
+    "READERS-DEEP",
+    mine === other && JSON.parse(mine).verdicts[0] === "ADMITTED",
+    `ours ${mine.slice(0, 200)}, theirs ${other?.slice(0, 200)}`,
+  );
+  // The reader works in a thread, which keeps what argparse ends the program
+  // with: help that was given is no failure, and a wrong call is one.
+  const ends = await Promise.all([["--help"], []].map(async (args) => {
+    const r = await new Deno.Command("python3", {
+      args: ["tests/fed0_reader.py", ...args],
+      stdout: "null",
+      stderr: "null",
+    }).output();
+    return r.code;
+  }));
+  check("READER-ENDS", `${ends}` === "0,2", `${ends}`);
   // Worlds that reached no refusal would agree about nothing.
   const never = CODES.filter((c) => !met.has(c));
   check("READERS-MEET", never.length === 0, `never met: ${never}`);

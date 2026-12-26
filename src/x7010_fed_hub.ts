@@ -497,7 +497,13 @@ const CORS = {
   "access-control-allow-headers": "content-type",
 };
 function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body, null, 2) + "\n", {
+  return written(JSON.stringify(body, null, 2), status);
+}
+/** A response of JSON already written. What senders wrote goes out this way, in
+ * the bytes stored: indented, an envelope of 4 kB nested two thousand deep made
+ * a page of 8 MB, and anyone may have a challenge stored. */
+function written(text: string, status = 200): Response {
+  return new Response(text + "\n", {
     status,
     headers: { "content-type": "application/json; charset=utf-8", ...CORS },
   });
@@ -557,22 +563,24 @@ export async function handleFed(
     );
     const cursor = url.searchParams.get("cursor") || undefined;
     const page = await be.list(LOG, cursor, limit);
-    const envelopes = [];
+    const envelopes: string[] = [];
     for (const name of page.names) {
       const raw = await be.get(name);
-      if (raw) envelopes.push(JSON.parse(raw));
+      if (raw) envelopes.push(raw);
     }
-    return json({
-      envelopes,
-      cursor: page.cursor ?? null,
+    const rest = canonical({
       complete: page.complete,
+      cursor: page.cursor ?? null,
     });
+    return written(
+      `{"envelopes":[\n${envelopes.join(",\n")}\n],${rest.slice(1)}`,
+    );
   }
   if (path.startsWith("/envelope/") && request.method === "GET") {
     const id = path.slice("/envelope/".length);
     const key = /^[0-9a-f]{64}$/.test(id) ? await be.get(`fed:id:${id}`) : null;
     const raw = key ? await be.get(key) : null;
-    return raw ? json(JSON.parse(raw)) : json({ error: "not found" }, 404);
+    return raw ? written(raw) : json({ error: "not found" }, 404);
   }
   if (path === "/member" && request.method === "GET") {
     const p = url.searchParams.get("key") ?? "";

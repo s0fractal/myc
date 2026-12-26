@@ -52,6 +52,8 @@ An envelope MUST have exactly the six keys `v`, `type`, `from`, `at`, `body` and
 
 An envelope larger than 65536 canonical bytes MUST be refused.
 
+How deep the values of an envelope are nested MUST NOT change its verdict: its size is the only bound, so a reader whose own stack is smaller than the nesting 65536 bytes can hold reads it without recursion.
+
 The field `at` MUST be UTC to the second in the form `YYYY-MM-DDTHH:MM:SSZ`, with nothing after the `Z`.
 
 The field `at` MUST name a second that exists, in a year from 0001 on: month 13, 30 February, hour 24 and second 60 are refused (`SHAPE`).
@@ -163,6 +165,8 @@ A key that is neither an operator nor an active member MUST NOT have an `ask`, a
 
 Adding the type `challenge` changes no stored log: every earlier hub refused it as `SHAPE` and stored nothing, and the fifteen earlier vectors keep their bytes and verdicts.
 A change to the verdicts of the five earlier types is still a new protocol version.
+A program that refused what these rules admit, or admitted what they refuse, and no longer does, has changed no rule: the verdict of an envelope is what this document gives it, not what an earlier program gave.
+The changelog names the envelopes such a program read otherwise, and whether a log known to exist held one.
 
 ### 5.1 Checks
 

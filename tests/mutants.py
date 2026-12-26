@@ -40,7 +40,60 @@ CLI = "src/x7030_fed_cli.ts"
 NEED_T = "tests/fed_need_test.ts"
 FILE_T = "tests/fed_file_hub_test.ts"
 NOTE_T = "tests/fed_note_test.ts"
+SHAPE_T, RD = "tests/fed_shape_test.ts", "tests/fed0_reader.py"
 MUTANTS = [
+    # an envelope's shape, its depth, and a hub's address
+    ("SH01", ENV, '    else out.push(opened(next.value, todo));',
+     '    else if (todo.length > 6000) throw new Error("too deep");\n    else out.push(opened(next.value, todo));', SHAPE_T, ["NEST-ONE-READING"]),
+    ("SH02", RD, '        plain, v = todo.pop()\n',
+     '        plain, v = todo.pop()\n        if len(todo) > 3000:\n            raise ValueError("too deep")\n', WORLDS, ["READERS-DEEP"]),
+    ("SH90", NODE, 'body: canonical(env),', 'body: JSON.stringify(env),', SHAPE_T, ["MIRROR-DEEP"]),
+    ("SH91", CLI, """return console.log(canonical(
+          {
+            ask:""", """return console.log(JSON.stringify(
+          {
+            ask:""", SHAPE_T, ["SHOW-DEEP"]),
+    ("SH92", RD, "            said[0] = e.code\n", "            pass\n", WORLDS, ["READER-ENDS"]),
+    ("SH03", HUB, 'if (raw) envelopes.push(raw);',
+     'if (raw) envelopes.push(JSON.stringify(JSON.parse(raw), null, 2));', SHAPE_T, ["LOG-AS-STORED"]),
+    ("SH04", HUB, 'return raw ? written(raw)',
+     'return raw ? json(JSON.parse(raw))', SHAPE_T, ["LOG-AS-STORED"]),
+    ("SH05", ENV, 'if (o.v !== FED_VERSION)',
+     'if (false && (o.v !== FED_VERSION))', SHAPE_T, ["SHAPE-ENVELOPE"]),
+    ("SH06", ENV, 'if (!TYPES.includes(o.type as FedType))',
+     'if (false && (!TYPES.includes(o.type as FedType)))', SHAPE_T, ["SHAPE-ENVELOPE"]),
+    ("SH07", ENV, 'if (!str("node", 80))',
+     'if (false && (!str("node", 80)))', SHAPE_T, ["SHAPE-FIELDS"]),
+    ("SH08", ENV, 'if (typeof body.reason !== "string")',
+     'if (false && (typeof body.reason !== "string"))', SHAPE_T, ["SHAPE-FIELDS"]),
+    ("SH09", ENV, 'if (!HEX.test(h))',
+     'if (false && (!HEX.test(h)))', SHAPE_T, ["WRITES-NOTHING-UNFIT"]),
+    ("SH10", ENV, 'if (problems.length) throw new Error(problems.join("; "));',
+     '', SHAPE_T, ["WRITES-NOTHING-UNFIT"]),
+    ("SH11", ENV, ' || !body.to.every(isHex64)',
+     '', SHAPE_T, ["SHAPE-FIELDS"]),
+    ("SH12", ENV, 'typeof m.runtime !== "string" || ',
+     '', SHAPE_T, ["SHAPE-FIELDS"]),
+    ("SH13", ENV, 'typeof m.name !== "string" ||\n        ',
+     '', SHAPE_T, ["SHAPE-FIELDS"]),
+    ("SH14", HUB, 'if (request.method === "OPTIONS")',
+     'if (false && (request.method === "OPTIONS"))', SHAPE_T, ["HUB-ROUTES"]),
+    ("SH15", HUB, 'if (path === "/roster")',
+     'if (false && (path === "/roster"))', SHAPE_T, ["HUB-ROUTES"]),
+    ("SH16", HUB, 'if (path === "/spec")',
+     'if (false && (path === "/spec"))', SHAPE_T, ["HUB-ROUTES"]),
+    ("SH17", HUB, 'if (text.length > 70000)',
+     'if (false && (text.length > 70000))', SHAPE_T, ["HUB-REFUSES-FIRST"]),
+    ("SH18", HUB, 'if (shape.length)',
+     'if (false && (shape.length))', SHAPE_T, ["HUB-REFUSES-FIRST"]),
+    ("SH19", HUB, 'path === "/log" && request.method === "GET"',
+     'path === "/log"', SHAPE_T, ["HUB-ROUTES"]),
+    ("SH20", HUB, 'path.startsWith("/envelope/") && request.method === "GET"',
+     'path.startsWith("/envelope/")', SHAPE_T, ["HUB-ROUTES"]),
+    ("SH21", HUB, 'path === "/envelopes" && request.method === "POST"',
+     'request.method === "POST"', SHAPE_T, ["HUB-ROUTES"]),
+    ("SH22", HUB, 'path === "/member" && request.method === "GET"',
+     'request.method === "GET"', SHAPE_T, ["HUB-ROUTES"]),
     # another model's note in a sealed question (MYC-9)
     ("NT01", SL, 'note === "coin" ? (r[11] % 2 === 0 ? "right" : "wrong") : note', 'note === "coin" ? (r[8] % 2 === 0 ? "right" : "wrong") : note',
      NOTE_T, ["NOTE-DRAW"]),

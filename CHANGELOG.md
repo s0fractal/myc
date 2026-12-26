@@ -12,6 +12,13 @@
   stranger's envelope give all the rest the same verdicts and budgets. Cases HTTP-AHEAD, HTTP-QUOTA-PARTY, STRANGERS-MOVE-NOTHING; mutants FM178-FM185.
   Whom the limit holds is asked in the envelope's own turn at the store, so a member whose card was admitted a moment before is no
   stranger, and a challenge dated ahead is told so also where the limit is full (Codex 801c214763ee, b46d84963abe). Case HTTP-QUOTA-ORDER; mutants FM190-FM193.
+- **[protocol] How deep an envelope is nested changes no verdict, and what was admitted is passed on and shown** (claim FED-3-11). The rules
+  bounded an envelope by its size alone, but the reader here gave up where its engine's stack ended: an ask nested some thousands deep was
+  `SHAPE` to one engine and admitted by another. That was a program short of the rules, no rule, so this stays `myc.fed/0` (§5 now says when it
+  does). Read otherwise before: only envelopes nested thousands deep; the live log of 2026-12-26 holds none (890 envelopes, three deep at most,
+  each with the verdict it had). A mirror also passes such an envelope on, and those after it; `fed show --json` prints in one line, as a hub
+  serves; and the Python reader's `--help` ends with 0 (Codex 091914a2e249, 0f1157614cd0, d2e74bcbbaf3, d3286128a256). Cases NEST-ONE-READING,
+  LOG-AS-STORED, READERS-DEEP, MIRROR-DEEP, SHOW-DEEP, READER-ENDS; mutants SH01-SH04, SH90-SH92.
 - **One sealed question of a round comes with another model's word on it, sure of itself and as often false as true** (MYC-9).
   Measured first on this node's eight models, with the plan committed before ([docs/note](docs/note/RESULTS.md)): one of them,
   deepseek-coder-v2:16b, follows the note's word; of no other can that be said yet, and any note, a true one too, moves a
