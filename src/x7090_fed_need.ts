@@ -163,11 +163,13 @@ interface Rec {
   schema: string | null;
   lineage: string | null;
   body: Record<string, unknown>;
+  guard?: { quorum?: number } | null;
 }
 
 /** The record `id` of a store's lines, and whether it is open: the newest
  * version of its lineage, and an obligation or a goal in state `open`, or a
- * claim no other actor has accepted. Signatures and roles are not read: this
+ * claim no other actor has accepted; or a finding (any challenge) that no
+ * settled later version of what it is against has answered. Signatures and roles are not read: this
  * says what the store shows, not what Warrant decides about it. */
 export async function named(lines: string, id: string): Promise<Named | null> {
   const recs = new Map<string, Rec>();
@@ -190,11 +192,30 @@ export async function named(lines: string, id: string): Promise<Named | null> {
   if (all.some((x) => x.kind === "entity" && x.lineage === id)) {
     return says("a later version replaced it");
   }
+  const accepted = (v: string) =>
+    all.some((x) =>
+      x.kind === "attest" && x.body.target === v &&
+      x.body.verdict === "accept" && x.actor !== recs.get(v)!.actor
+    );
+  if (r.kind === "challenge") {
+    // As Warrant has it (docs/V3.md §5): it stands until a version after the
+    // one it is against is in effect. A version with no guard never is.
+    const later = [r.body.target];
+    for (const at of later) {
+      for (const [v, x] of recs) {
+        if (x.kind !== "entity" || x.lineage !== at) continue;
+        if (x.guard?.quorum === 0 || (x.guard && accepted(v))) {
+          return says("a later version answered it");
+        }
+        later.push(v);
+      }
+    }
+    return recs.has(r.body.target as string)
+      ? says("a finding that stands", true)
+      : says("what it is against is not in the store");
+  }
   if (r.schema?.startsWith("claim@")) {
-    return all.some((x) =>
-        x.kind === "attest" && x.body.target === id &&
-        x.body.verdict === "accept" && x.actor !== r.actor
-      )
+    return accepted(id)
       ? says("it is accepted")
       : says("a claim nobody has accepted", true);
   }

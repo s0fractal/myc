@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- **`fed need` asks about a finding too.** It took obligations, goals and claims, and said of every finding "not open: its
+  state is not said", though the obligation (MYC-14) names findings among what an ask may serve. A finding is open while it
+  stands, as Warrant says of a challenge: no later version of what it is against is in effect. Found by Codex when it read
+  the closure. Case NEED-FINDING; mutants ND52-ND56.
 - **One sealed question of a round comes with another model's word on it, sure of itself and as often false as true** (MYC-9).
   Measured first on this node's eight models, with the plan committed before ([docs/note](docs/note/RESULTS.md)): one of them,
   deepseek-coder-v2:16b, follows the note's word; of no other can that be said yet, and any note, a true one too, moves a
