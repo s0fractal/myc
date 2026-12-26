@@ -286,7 +286,7 @@ Parentheses stand round values only: not round a name that is assigned, called o
 The program of a text is what stands between its two lines of three backquotes, or the whole text when it has none; a text with more has no program.
 
 A program that runs MUST give the number CPython 3 gives; one outside the language, one that fails and one whose result is no safe integer MUST NOT run, and what names it is refused as `NOT_REPRODUCED`. A program is outside the language by what is written in it, also where it would never come to it.
-A run MUST end without a result past 50000 evaluations, past 1500 evaluations inside one another, or at a number of 2^256 or more, whatever its host would allow. A program whose blocks and expressions stand more than twenty inside one another does not run: each block, each expression in parentheses, argument or value, each `not`, sign and exponent is one.
+A run MUST end without a result past 50000 evaluations, past 1500 evaluations inside one another, or at a number of 2^256 or more, whatever its host would allow. An evaluation is that of one statement each time it runs, or of one expression each time its value is asked for: `a + b * 2` is one of `+` with one of `a` and one of `*` inside it, which has two of its own; parentheses add none, and operators that bind alike in one row (`a + b - c`, `a < b < c`, `a and b and c`) are one together. A program whose blocks and expressions stand more than twenty inside one another does not run: each block, each expression in parentheses, argument or value, each `not`, sign and exponent is one.
 A `run` check's `text` MUST be the whole program of the text it is taken from, not a part of it (`CHECK_NOT_IN_ASK`, in a `reveal` `CHECK_NOT_IN_STATEMENT`).
 A `test` check's `text` MUST be one call, ` == ` and one integer (`SHAPE`), and MUST be a whole line of the question, after `assert` if the line begins with it (`CHECK_NOT_IN_ASK`).
 White space at either end of the line is not part of it: U+0009 to U+000D, U+0020, U+FEFF and Unicode's other space, line and paragraph separators.
@@ -328,8 +328,7 @@ An implementation MUST reproduce the canonical bytes and ids of `tests/vectors/f
 Two readers of one log MUST give each envelope the same verdict and the members the same budgets, and the vectors are only fixed cases of that.
 [`tests/fed0_reader.py`](../../tests/fed0_reader.py) is a second reader, in Python with nothing but its standard library:
 `python3 tests/fed0_reader.py https://myc.md` replays the hub's log under §5, and `tests/fed0_worlds_test.ts` gives it and the
-reference implementation the same random logs. It counts the evaluations of a run (§5.4) its own way, so at the very bounds of
-one it can part from the reference.
+reference implementation the same random logs and the same random programs, at the bounds of a run (§5.4) too.
 
 ## 8. What a reader can and cannot conclude
 
