@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+- **[protocol] What a word and a program are is in the spec.** Two readers of one log parted on two short logs (Codex, on the closure of
+  myc#62): `① WRONG` calls a statement wrong for one and is silent for the other, and `print(1_000 + 1)` runs for one only. The spec now says
+  what a letter is, how the language of `run` and `test` is written, and that a program is outside it by what is written, also where it would
+  never come to it; the second reader (`tests/fed0_reader.py`) holds to that. The hub's reading is unchanged, so no verdict of a stored log
+  changes. A comparison on programs damaged at random found some twenty more such places in the second reader; it is in the suite now, and 360,000
+  such programs were read alike. Cases READERS-WORD, READERS-PROGRAMS; mutants FM194-FM199.
 - **`fed ask --to ""` asks nobody, and `--seed` takes a whole number.** An empty `--to`, as a script's unset variable leaves it, went to every
   member; `--seed seven` was read as 0. Both are refused before anything is signed. `fed show` no longer prints `undefined ms` for an answer
   that states no time. Found by a transcript of the whole command line, which no test read before: what the reading commands print of two fixed

@@ -263,6 +263,7 @@ A `reveal` MUST be refused unless its ask carries a seal (`NOT_SEALED`) and the 
 A `reveal`'s `statement` MUST occur verbatim in the ask's prompt (`STATEMENT_NOT_IN_ASK`) and state `claimed` as a whole integer (`CLAIM_NOT_QUOTED`).
 A `reveal`'s `check.text` MUST occur verbatim in its `statement` (`CHECK_NOT_IN_STATEMENT`), and running its `check` MUST give its `expect` (`NOT_REPRODUCED`).
 A reader MUST read an answer to a sealed ask by its first word, RIGHT or WRONG in any case; an answer that begins with another word is silent.
+A word is a run of letters, the characters of Unicode's categories Lu, Ll, Lt, Lm and Lo: a digit, a circled or Roman numeral, a mark or a sign before it is passed over.
 A reader MUST count only a member's first answer to a sealed ask, and only when it was admitted before the ask's first `reveal`.
 A sealed ask MUST be settled by its `reveal` alone, never by a `check`.
 A node MUST NOT ask a member to take a stance on an answer to a sealed ask.
@@ -277,10 +278,13 @@ Adding the type `reveal` changes no stored log, as adding `check` did: the thirt
 A question may show a program, and an answer may be one. `run` (`check{op,text}`) runs the question's program: `text` is functions followed by one `print(EXPRESSION)`, and the check gives the whole number it prints. `test` (`check{op,text}`) runs the answer's: `text` is a line of the question that says what a call must give, such as `f(10) == 55`; the challenge's `quote` is the answer's program, `claimed` the 55, and `expect` what the program gives.
 
 The language is a subset of Python 3 over whole numbers: `def` at the top level, with `int` and `bool` hints; assignment, to several names too, and `+=` and its kin; `if`, `elif`, `else`, `while`, `for NAME in range(…)`, `break`, `continue`, `pass`, `return`; `+ - * // % **`, `& | ^ << >> ~`, comparisons, also chained, `and`, `or`, `not`, `a if c else b`; calls of its own functions and of `abs`, `int`, `min` and `max`; comments and docstrings. It has no text, lists, fractions, imports or input, so a program reads nothing but its arguments.
+It is also written more narrowly than Python: a name is of the letters `A` to `Z` and `a` to `z`, digits and `_`, and does not begin with `__`; an integer is at most eighteen decimal digits, with no leading zero and no `_`, and no letter, digit, `_` or `.` touches its end; a text stands only as a docstring, a statement of its own, with no backslash and no prefix. A tab, any other control character but the line feed, `;` and a backslash outside a comment are not in it.
+Parentheses stand round values only: not round a name that is assigned, called or counted, a hint, the names or the values of an assignment to several names, a `None`, or the `print`. A comma may end the arguments of a call or the parameters of a function, not those of `print`, and nothing else.
+`None` stands only alone after `return`, a hint only with a value, and `range` only after `in`, where it is Python's own.
 The program of a text is what stands between its two lines of three backquotes, or the whole text when it has none; a text with more has no program.
 
-A program that runs MUST give the number CPython 3 gives; one outside the language, one that fails and one whose result is no safe integer MUST NOT run, and what names it is refused as `NOT_REPRODUCED`.
-A run MUST end without a result past 50000 evaluations, past 1500 evaluations inside one another, or at a number of 2^256 or more, whatever its host would allow.
+A program that runs MUST give the number CPython 3 gives; one outside the language, one that fails and one whose result is no safe integer MUST NOT run, and what names it is refused as `NOT_REPRODUCED`. A program is outside the language by what is written in it, also where it would never come to it.
+A run MUST end without a result past 50000 evaluations, past 1500 evaluations inside one another, or at a number of 2^256 or more, whatever its host would allow. A program whose blocks and expressions stand more than twenty inside one another does not run: each block, each expression in parentheses, argument or value, each `not`, sign and exponent is one.
 A `run` check's `text` MUST be the whole program of the text it is taken from, not a part of it (`CHECK_NOT_IN_ASK`, in a `reveal` `CHECK_NOT_IN_STATEMENT`).
 A `test` check's `text` MUST be one call, ` == ` and one integer (`SHAPE`), and MUST be a whole line of the question, after `assert` if the line begins with it (`CHECK_NOT_IN_ASK`).
 White space at either end of the line is not part of it: U+0009 to U+000D, U+0020, U+FEFF and Unicode's other space, line and paragraph separators.
