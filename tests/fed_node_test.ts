@@ -329,12 +329,20 @@ async function overHttp(): Promise<void> {
       Response.json({ error: "no such route" }, { status: 404 })
     ),
     await post(() => new Response("<html>Bad gateway", { status: 502 })),
+    await post(() => new Response('{"ok":tru', { status: 201 })),
+    await post(() => new Response('{"ok":tru', { status: 403 })),
+    await post(() => Response.json({ error: "store" }, { status: 500 })),
   ];
+  const id = await envelopeId(e);
   check(
     "HUB-POST-TOLD",
     told[0] === '{"ok":true,"id":"i","problems":[]}' &&
       told[1].includes("no such route") && told[2].includes("HTTP 502") &&
-      told[2].startsWith('{"ok":false'),
+      told[2].startsWith('{"ok":false') && told[2].includes('"unsure":true') &&
+      told[3] === `{"ok":true,"id":"${id}","problems":[]}` &&
+      told[4] === '{"ok":false,"problems":["HTTP 403, no JSON"]}' &&
+      told[5] === '{"ok":false,"problems":["store"],"unsure":true}' &&
+      !told[1].includes("unsure"),
     told.join("; "),
   );
 }

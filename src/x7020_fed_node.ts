@@ -222,8 +222,12 @@ export const dropSeal = (ask: string) =>
 
 // ---- hubs ---------------------------------------------------------------
 
+/** What a hub said of a post; `unsure` when it said neither that it took the
+ * envelope nor that it did not: it may have it. */
+export type Posted = Judgement & { unsure?: true };
+
 export interface Hub {
-  post(env: Envelope): Promise<Judgement>;
+  post(env: Envelope): Promise<Posted>;
   log(): Promise<Envelope[]>;
   label: string;
 }
@@ -327,13 +331,18 @@ export function remoteHub(base: string): Hub {
         // others wrote, as deep as an envelope's size allows.
         body: canonical(env),
       });
-      // What stands before a hub answers for it when it is down, not in JSON.
+      // What stands before a hub answers for it when it is down, not in JSON,
+      // and a body can be cut short: then the status alone speaks (SPEC §6).
       const body = await r.json().catch(() => null) ??
-        { error: `HTTP ${r.status}, no JSON` };
+        (r.status === 201
+          ? { ok: true, id: await envelopeId(env) }
+          : { error: `HTTP ${r.status}, no JSON` });
+      const refused = r.status >= 400 && r.status < 500;
       return {
         ok: !!body.ok,
         id: body.id,
         problems: body.problems ?? (body.error ? [body.error] : []),
+        ...(body.ok || refused ? {} : { unsure: true as const }),
       };
     },
     log: async () => {
@@ -569,7 +578,9 @@ export const doorFile = (): DoorBook => (next) =>
 
 /** Pass until the local members have answered the round's asks, at most five
  * times: a hub's listing can lag a fresh ask (SPEC §9). A dormant member is not
- * put the open ask, and of the sealed ones no more than its share (§5.2.3). */
+ * put the open ask, and of the sealed ones no more than its share (§5.2.3).
+ * What the last reading first showed it judges from that reading: nothing is
+ * read after it, so no answer the round has seen goes unshown. */
 export async function answerRound(
   keys: Keys,
   roster: Roster,
@@ -599,23 +610,22 @@ export async function answerRound(
       );
     };
     if (!(await Promise.all(mine.map(waits))).includes(true)) return;
+    if (pass === 4) {
+      const asleep = Object.entries(keys.members)
+        .filter(([, kp]) => bud[kp.pub]?.dormant);
+      await judgeAnswers(asleep, v, hub, opts, patient(opts));
+    }
   }
 }
 
-/** Answer every pending ask addressed to a local member; optionally take
- *  stances on other members' answers. Returns envelopes posted. */
-export async function nodeOnce(
-  keys: Keys,
-  roster: Roster,
-  hub: Hub,
-  opts: NodeOptions,
-): Promise<number> {
+/** The model as a pass asks it. One broken model must not silence the node: a
+ * failing member is skipped for this pass (it posts nothing, so the ask stays
+ * pending for it). */
+function patient(opts: NodeOptions) {
   const say = opts.log ?? ((l: string) => console.error(l));
   const raw = opts.chatFn ?? chat;
-  // One broken model must not silence the node: a failing member is skipped
-  // for this pass (it posts nothing, so the ask stays pending for it).
   const broken = new Set<string>();
-  const chatFn = async (m: string, p: string, seed: number, n?: number) => {
+  return async (m: string, p: string, seed: number, n?: number) => {
     if (broken.has(m)) return null;
     try {
       return await raw(m, p, seed, n);
@@ -629,6 +639,72 @@ export async function nodeOnce(
       return null;
     }
   };
+}
+
+/** A dormant member is also shown another member's answer that can still be
+ * challenged (§5.2.3), of those in `v`. What it called right leaves no trace in
+ * the log, so the book remembers the day. Returns how many challenges a hub took. */
+async function judgeAnswers(
+  asleep: [string, KeyPair][],
+  v: View,
+  hub: Hub,
+  opts: NodeOptions,
+  chatFn: ReturnType<typeof patient>,
+): Promise<number> {
+  const say = opts.log ?? ((l: string) => console.error(l));
+  const door = opts.door ?? bookInMemory();
+  const clock = () => nowAt(opts.now);
+  let posted = 0;
+  for (const [modelName, kp] of asleep) {
+    const me = v.members.get(kp.pub);
+    if (!me || me.revoked) continue;
+    const show = (day: string, by: number) =>
+      noteDoor(
+        door,
+        day,
+        kp.pub,
+        (now) =>
+          by > 0 &&
+            Math.max(now.shown, challengedOn(v, kp.pub, day)) >=
+              DOOR_ANSWERS
+            ? null
+            : { ...now, shown: now.shown + by },
+      );
+    const got = await doorAnswer(v, kp.pub);
+    const day = clock().slice(0, 10);
+    if (!got || !await show(day, 1)) continue;
+    const prompt = String(got.ask.env.body.prompt);
+    const text = String(got.answer.env.body.text);
+    say(`${me.name}: judges ${got.answer.id.slice(0, 12)}`);
+    const res = await chatFn(modelName, doorPrompt(prompt, text), 0);
+    if (!res) {
+      await show(day, -1);
+      continue;
+    }
+    const body = challengeFrom(got.answer.id, prompt, text, res.text);
+    if (!body) continue;
+    const at = clock();
+    if (at.slice(0, 10) !== day) {
+      await show(day, -1);
+      if (!await show(at.slice(0, 10), 1)) continue;
+    }
+    const j = await hub.post(await sign(kp, "challenge", body, at));
+    if (j.ok) posted++;
+    else say(`  refused: ${j.problems.join("; ")}`);
+  }
+  return posted;
+}
+
+/** Answer every pending ask addressed to a local member; optionally take
+ *  stances on other members' answers. Returns envelopes posted. */
+export async function nodeOnce(
+  keys: Keys,
+  roster: Roster,
+  hub: Hub,
+  opts: NodeOptions,
+): Promise<number> {
+  const say = opts.log ?? ((l: string) => console.error(l));
+  const chatFn = patient(opts);
   const models = new Map<string, LocalModel>();
   for (const m of await localModels().catch(() => [])) models.set(m.name, m);
   let posted = 0;
@@ -659,7 +735,7 @@ export async function nodeOnce(
       : waiting;
     // Its share is taken before the work, so that another pass at the same
     // time takes no more, and given back when nothing came of it. Where a post
-    // ends without a word it stays taken: the hub may have the answer.
+    // ends without a clear word it stays taken: the hub may have the answer.
     const note = (day: string, id: string, sent: boolean | null) =>
       noteDoor(door, day, kp.pub, (now) => {
         if (sent === false) {
@@ -709,7 +785,9 @@ export async function nodeOnce(
         done_reason: res.done_reason,
       }, at);
       const j = await hub.post(env);
-      if (dormant(kp.pub)) await note(day, ask.id, j.ok ? true : null);
+      if (dormant(kp.pub) && !j.unsure) {
+        await note(day, ask.id, j.ok ? true : null);
+      }
       if (j.ok) posted++;
       else say(`  refused: ${j.problems.join("; ")}`);
     }
@@ -719,45 +797,7 @@ export async function nodeOnce(
   );
   if (!opts.stances && !asleep.length) return posted;
   const v2 = await view(roster, await hub.log());
-  // It is also shown another member's answer that can still be challenged. What
-  // it called right leaves no trace in the log, so the book remembers the day.
-  for (const [modelName, kp] of asleep) {
-    const me = v2.members.get(kp.pub);
-    if (!me || me.revoked) continue;
-    const show = (day: string, by: number) =>
-      noteDoor(
-        door,
-        day,
-        kp.pub,
-        (now) =>
-          by > 0 &&
-            Math.max(now.shown, challengedOn(v2, kp.pub, day)) >=
-              DOOR_ANSWERS
-            ? null
-            : { ...now, shown: now.shown + by },
-      );
-    const got = await doorAnswer(v2, kp.pub);
-    const day = today();
-    if (!got || !await show(day, 1)) continue;
-    const prompt = String(got.ask.env.body.prompt);
-    const text = String(got.answer.env.body.text);
-    say(`${me.name}: judges ${got.answer.id.slice(0, 12)}`);
-    const res = await chatFn(modelName, doorPrompt(prompt, text), 0);
-    if (!res) {
-      await show(day, -1);
-      continue;
-    }
-    const body = challengeFrom(got.answer.id, prompt, text, res.text);
-    if (!body) continue;
-    const at = clock();
-    if (at.slice(0, 10) !== day) {
-      await show(day, -1);
-      if (!await show(at.slice(0, 10), 1)) continue;
-    }
-    const j = await hub.post(await sign(kp, "challenge", body, at));
-    if (j.ok) posted++;
-    else say(`  refused: ${j.problems.join("; ")}`);
-  }
+  posted += await judgeAnswers(asleep, v2, hub, opts, chatFn);
   if (!opts.stances) return posted;
   const bud2 = budgetOf(v2.admitted);
   const dormant2 = (pub: string) => bud2.members[pub]?.dormant === true;

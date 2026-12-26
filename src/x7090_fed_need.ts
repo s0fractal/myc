@@ -163,14 +163,15 @@ interface Rec {
   schema: string | null;
   lineage: string | null;
   body: Record<string, unknown>;
-  guard?: { quorum?: number } | null;
+  guard?: { quorum?: number; match?: Record<string, unknown> } | null;
 }
 
 /** The record `id` of a store's lines, and whether it is open: the newest
  * version of its lineage, and an obligation or a goal in state `open`, or a
- * claim no other actor has accepted; or a finding (any challenge) that no
- * settled later version of what it is against has answered. Signatures and roles are not read: this
- * says what the store shows, not what Warrant decides about it. */
+ * claim fewer other actors have accepted than its guard asks; or a finding (any
+ * challenge) that no settled later version of what it is against has answered.
+ * Signatures, roles and what a guard requires besides are not read: this says
+ * what the store shows, not what Warrant decides about it. */
 export async function named(lines: string, id: string): Promise<Named | null> {
   const recs = new Map<string, Rec>();
   for (const l of lines.split("\n")) {
@@ -192,11 +193,21 @@ export async function named(lines: string, id: string): Promise<Named | null> {
   if (all.some((x) => x.kind === "entity" && x.lineage === id)) {
     return says("a later version replaced it");
   }
-  const accepted = (v: string) =>
-    all.some((x) =>
-      x.kind === "attest" && x.body.target === v &&
-      x.body.verdict === "accept" && x.actor !== recs.get(v)!.actor
+  /** Whether as many other actors have said of `v` what its guard matches as
+   * the guard asks, each counted once: with fewer it is not settled, whatever
+   * their roles. */
+  const accepted = (v: string, least = 0) => {
+    const { actor, guard } = recs.get(v)!;
+    const match = Object.entries(guard?.match ?? { verdict: "accept" });
+    const by = all.filter((x) =>
+      x.kind === "attest" && x.body.target === v && x.actor !== actor &&
+      match.every(([k, w]) =>
+        canonical((x.body[k] ?? null) as Json) === canonical(w as Json)
+      )
     );
+    return new Set(by.map((x) => x.actor)).size >=
+      Math.max(least, guard?.quorum ?? 1);
+  };
   if (r.kind === "challenge") {
     // As Warrant has it (docs/V3.md §5): it stands until a version after the
     // one it is against is in effect. A version with no guard never is.
@@ -204,7 +215,7 @@ export async function named(lines: string, id: string): Promise<Named | null> {
     for (const at of later) {
       for (const [v, x] of recs) {
         if (x.kind !== "entity" || x.lineage !== at) continue;
-        if (x.guard?.quorum === 0 || (x.guard && accepted(v))) {
+        if (x.guard && accepted(v)) {
           return says("a later version answered it");
         }
         later.push(v);
@@ -215,9 +226,9 @@ export async function named(lines: string, id: string): Promise<Named | null> {
       : says("what it is against is not in the store");
   }
   if (r.schema?.startsWith("claim@")) {
-    return accepted(id)
+    return accepted(id, 1)
       ? says("it is accepted")
-      : says("a claim nobody has accepted", true);
+      : says("a claim not accepted as its guard asks", true);
   }
   return r.body.state === "open"
     ? says(`${r.schema} in state open`, true)

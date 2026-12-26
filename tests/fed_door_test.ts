@@ -524,6 +524,68 @@ async function cases(): Promise<void> {
     );
   }
 
+  // --- what the round's last reading first shows -------------------------
+  {
+    // Five passes of three readings, kept going by a seal that is not listed.
+    const at = async (first: number, door = bookInMemory()) => {
+      const got = await run(
+        [...cards, a1, q, bad],
+        "WRONG 14034",
+        { door },
+        sleeper,
+        (l, nth) => nth < first ? cards : l,
+        async (keys, roster, hub, opts) =>
+          await answerRound(keys, roster, hub, "f".repeat(64), [
+            await envelopeId(a1),
+          ], { ...opts, door, wait: () => Promise.resolve() }),
+      );
+      return got.posted.map((e) => e.type).join();
+    };
+    const spent = bookInMemory();
+    await spent(() => ({
+      [T.slice(0, 10)]: { [sleeper.pub]: { asks: {}, shown: 1 } },
+    }));
+    const got = [await at(14), await at(15), await at(14, spent)];
+    check("DOOR-LAST", got.join("|") === "challenge||", got);
+  }
+
+  // --- a post that ends without a clear word -----------------------------
+  {
+    const door = bookInMemory();
+    const pass = async (word: Record<string, unknown>) => {
+      let sent = 0;
+      await nodeOnce(
+        { node: "n", operator: op, members: { m: sleeper } },
+        roster,
+        {
+          label: "mem",
+          log: () => Promise.resolve([...cards, a1, a2, a3]),
+          post: () => {
+            sent++;
+            return Promise.resolve({ ok: false, problems: ["x"], ...word });
+          },
+        },
+        {
+          stances: false,
+          log: () => {},
+          now: new Date(T),
+          door,
+          chatFn: () =>
+            Promise.resolve({
+              text: "RIGHT",
+              eval_ms: 0,
+              done_reason: "stop",
+              num_predict: 1024,
+            }),
+        },
+      );
+      return sent;
+    };
+    // Refused, the share is given back; unsure, it is spent.
+    const got = [await pass({}), await pass({ unsure: true }), await pass({})];
+    check("DOOR-UNSAID", got.join() === "2,2,0", got);
+  }
+
   // --- a pass that runs over midnight ------------------------------------
   {
     const eve = "2027-02-14", day = "2027-02-15";

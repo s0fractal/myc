@@ -462,6 +462,13 @@ async function cases() {
     { lineage: base, body: { statement: "no guard" } },
   );
   const [finding, bare, newer, unguarded] = then.ids;
+  // Two are asked for: one, or one twice, does not settle it.
+  const pair = { quorum: 2, match: { verdict: "accept", scope: "all" } };
+  const two = await store(
+    { lineage: base, body: { statement: "by two" }, guard: pair },
+    { schema: "claim@1", body: { text: "It MUST." }, guard: guard(2) },
+  );
+  const [byTwo, claim2] = two.ids;
   const last = await store(
     { lineage: newer, body: { statement: "third" }, guard: guard(1) },
     against(newer),
@@ -474,9 +481,15 @@ async function cases() {
   });
   const openAt = async (id: string, ...more: Record<string, unknown>[]) =>
     await is(
-      bases.text + then.text + last.text + (await store(...more)).text,
+      bases.text + then.text + last.text + two.text +
+        (await store(...more)).text,
       id,
     );
+  const sworn = (actor: string, more = {}) => ({
+    ...verdictOn(byTwo, actor),
+    body: { target: byTwo, verdict: "accept", scope: "all" },
+    ...more,
+  });
   const stands = [
     await openAt(finding),
     await openAt(bare),
@@ -485,10 +498,16 @@ async function cases() {
     await openAt(finding, verdictOn(base, "b")), // the version it is against
     await openAt(finding, verdictOn(unguarded, "b")),
     await openAt(last.ids[1], verdictOn(newer, "b")),
+    await openAt(finding, sworn("b")),
+    await openAt(finding, sworn("b"), sworn("b", { at: 9 }), sworn("a")),
+    await openAt(finding, sworn("b"), verdictOn(byTwo, "c")), // not all of it
+    await openAt(claim2, verdictOn(claim2, "b")),
   ];
   const settled = [
     await openAt(finding, verdictOn(newer, "b")),
     await openAt(finding, verdictOn(last.ids[0], "b")),
+    await openAt(finding, sworn("b"), sworn("c")),
+    await openAt(claim2, verdictOn(claim2, "b"), verdictOn(claim2, "c")),
     await openAt(finding, {
       lineage: base,
       body: { text: "n" },
