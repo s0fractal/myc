@@ -366,6 +366,19 @@ async function typed(): Promise<void> {
   for (const option of ["threshold-bps", "min-shared", "as-of"]) {
     await say("INVALID_OPTION", "diversity", `--${option}=`);
   }
+  // An option left empty or mistyped is refused, not left out: the answer
+  // would be about another hub or another day than was asked.
+  for (
+    const args of [
+      ["--as-of", ""],
+      ["--min-shared", "--both"],
+      ["--asof=2028-02-29"],
+      ["--hbu", "http://other.example"],
+      ["-x"],
+    ]
+  ) {
+    await say("INVALID_OPTION", "diversity", ...args);
+  }
   await say("INVALID_WINDOW", "witnesses", "--window=0.99999999999999999");
   await say("", "diversity", "--threshold-bps=10000", "--min-shared=1");
   await say("", "diversity", "--threshold-bps=1");

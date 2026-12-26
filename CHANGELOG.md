@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **`fed` refuses an option it does not have, and one left empty.** `fed verify --hbu https://myc.md` verified the hub of this machine and ended in success;
+  an option with nothing after it, or an unset shell variable, was read as if it had not been given or ended in a crash. Both are `INVALID_OPTION` now.
 - **`fed budget --rule sole`: a budget that grows only for what no other member gave** (MYC-19, claim FED-5.2.1-7). Beside §5.2's rule and changing
   nothing in it. Over the live log of 2026-12-26 it leaves one member of eight awake, where §5.2 leaves seven: the questions asked so far are
   ones that most members answer alike. Read as a counterfactual: under it the log itself would have been another, for those asleep would not have

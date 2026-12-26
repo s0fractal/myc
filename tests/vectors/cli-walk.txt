@@ -77,7 +77,7 @@ no member named nobody
 (exit 1)
 
 $ fed ask How many letters 'r' are in 'raspberry'? --to 
---to names no member
+INVALID_OPTION --to (a value is missing)
 (exit 1)
 
 $ fed ask How many letters 'r' are in 'raspberry'? --to ,

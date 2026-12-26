@@ -712,6 +712,8 @@ MUTANTS += [
     ("DM11", DIV, '          if (verdict === "silent") continue;',
      "", DIV_T, ["DIV-WRONG-APART"]),
     ("DM12", CLI, '/^-?\\d+$/.test(given ?? "") ? Number(given) : NaN', "Number(given)", DIV_T, ["CLI-WHOLE"]),
+    ("FM200", CLI, '(k.endsWith("=") || a[k] === "")', 'k.endsWith("=")', DIV_T, ["CLI-WHOLE"]),
+    ("FM201", CLI, "  if (strange) die(", "  if (false) die(", DIV_T, ["CLI-WHOLE"]),
     ("DM18", CLI, "  if (bare) die(", "  if (false) die(", DIV_T, ["CLI-WHOLE"]),
     ("DM13", BG, "  if (!isMoment(at)) {", "  if (false) {", DIV_T, ["DAY-GIVEN"]),
     ("DM14", CLI, 'if (a["as-of"] !== undefined) dayGiven(a["as-of"]);', "", DIV_T, ["DAY-GIVEN"]),

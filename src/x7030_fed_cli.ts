@@ -251,6 +251,7 @@ export function positionals(argv: string[]): string[] {
 }
 
 export async function main(argv: string[]): Promise<void> {
+  const unknown: string[] = [];
   const a = parseArgs(argv, {
     // "_" keeps positionals as text: an id prefix like 7e95 is not a number.
     string: [
@@ -293,13 +294,24 @@ export async function main(argv: string[]): Promise<void> {
       "read",
       "run",
     ],
+    unknown: (arg) => {
+      if (arg.startsWith("-")) unknown.push(arg);
+      return true;
+    },
   });
   const [cmd, ...rest] = a._.map(String);
   if (!cmd || a.help) return console.log(HELP);
   // The parser reads `--name=` as an option called "name=", which no command
-  // looks at; `--rule=` has its own refusal.
-  const bare = Object.keys(a).find((k) => k.endsWith("=") && k !== "rule=");
+  // looks at, and `--name` with nothing after it as "", which an unset shell
+  // variable gives too; `--rule` has its own refusal of both.
+  const bare = Object.keys(a).find((k) =>
+    k !== "rule" && k !== "rule=" && (k.endsWith("=") || a[k] === "")
+  );
   if (bare) die(`INVALID_OPTION --${bare} (a value is missing)`);
+  // `fed verify --hbu URL` verified the hub of this machine and said so in
+  // passing: an option nobody reads is refused, not left out.
+  const strange = unknown.find((k) => !k.startsWith("--rule="));
+  if (strange) die(`INVALID_OPTION ${strange} (no command has it)`);
   try {
     if (a["as-of"] !== undefined) dayGiven(a["as-of"]);
   } catch (err) {
