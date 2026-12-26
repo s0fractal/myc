@@ -442,8 +442,8 @@ export interface ChatResult {
 export const THINKING_PREDICT = 8192;
 
 /** Whether a question shows a program to run. What one prints is worked out and
- * not recalled: of ten such questions gemma4:31b answered four at once and ten
- * after thinking, and an answer that shows its work is read by the first number
+ * not recalled: of fifty such questions the five members with the switch
+ * answered ten at once and forty-two after thinking, and an answer that shows its work is read by the first number
  * of the work. */
 export const showsProgram = (prompt: string): boolean =>
   /^```\n[^]*^print\([^]*^```$/m.test(prompt);

@@ -14,7 +14,12 @@
   protocol is the same and no day already asked changes. They are models, written by hand and naming the finding they came from, for the
   replayer runs none of the 487 functions those repairs changed as it stands. A question that shows a program is asked with the model's thinking
   on, where it has the switch, and the answer's `options` say `think`, so `fed replay` asks the same way: of ten such questions
-  `gemma4:31b` answered four at once and ten after thinking. Cases ROUND-RUN, CHAT-PROGRAM, ANSWER-THOUGHT; mutants RR01-RR04, TH01-TH05.
+  the five members with the switch answered 4, 3, 1, 1 and 1 at once and 10, 7,
+  10, 10 and 5 after thinking (gemma4:31b, gemma4:26b, qwen3.6:35b, qwen3.8:27b,
+  qwen3-vl:8b; 2026-12-26, one run, each of the 8 missed ones cut off at 120 s);
+  gemma3:27b and qwen3-coder:30b lack it and answered none. An answer has no
+  limit of time, only of tokens: a clock would make it depend on the machine.
+  Cases ROUND-RUN, CHAT-PROGRAM, ANSWER-THOUGHT; mutants RR01-RR04, TH01-TH05.
 - **`fed ask --to ""` asks nobody, and `--seed` takes a whole number.** An empty `--to`, as a script's unset variable leaves it, went to every
   member; `--seed seven` was read as 0. Both are refused before anything is signed. `fed show` no longer prints `undefined ms` for an answer
   that states no time. Found by a transcript of the whole command line, which no test read before: what the reading commands print of two fixed
