@@ -725,7 +725,7 @@ def fresh_copies(n):
     return copies
 
 
-def run(test, copy):
+def run(test, copy, cases=()):
     tmp = tempfile.gettempdir()
     # WORLDS starts python3 under a runner's LD_LIBRARY_PATH, which Deno allows only to a test that may run anything
     may = {DOOR_FILE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"],
@@ -734,7 +734,7 @@ def run(test, copy):
            NODE_T: ["--allow-write", "--allow-run"],
            CLI_T: ["--allow-write"]}.get(test, [])
     r = subprocess.run(["deno", "test", "--allow-read", "--allow-env", *may, test], cwd=copy, capture_output=True, text=True,
-                       timeout=300, env={**os.environ, "NO_COLOR": "1"})
+                       timeout=300, env={**os.environ, "NO_COLOR": "1", **({"FED0_ONLY": " ".join(cases)} if cases and test == WORLDS else {})})
     return r.stdout + r.stderr
 
 
@@ -746,7 +746,7 @@ def try_mutant(mutant, copy):
         return {"id": i, "outcome": "STALE", "detail": f"the find text does not occur once in {path}"}
     target.write_text(text.replace(find, repl))
     try:
-        out = run(test, copy)
+        out = run(test, copy, cases)
     except subprocess.TimeoutExpired:
         return {"id": i, "outcome": "TIMEOUT"}
     finally:

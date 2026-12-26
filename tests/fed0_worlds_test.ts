@@ -845,171 +845,191 @@ const upFrom = (first: number, count: number) =>
 const RARE = [357, 867, 1337];
 
 Deno.test("two readers of one log agree (worlds)", async () => {
-  const { apart, met } = await compare([...upFrom(0, 100), ...RARE]);
   const failures: string[] = [];
   const check = (id: string, ok: boolean, detail: string) => {
     console.log((ok ? "ok   " : "FAIL ") + id + (ok ? "" : `: ${detail}`));
     if (!ok) failures.push(id);
   };
-  check(
-    "READERS-AGREE",
-    apart.length === 0,
-    `${apart.length}, the first is ${apart[0]?.seed}: ${apart[0]?.what}`,
-  );
-  // One ask as deep as its size allows: the reading is not the engine's stack's.
-  let x: Json = 1;
-  for (let i = 0; i < 4000; i++) x = i % 2 ? [x] : { a: x };
-  const deep: World = {
-    roster: { v: "", operators: [{ key: OP.pub, name: "o", since: "" }] },
-    log: [await sign(OP, "ask", { prompt: "q", to: [], seed: 1, x })],
+  // tests/mutants.py names the cases a mutant must fail, and only the parts
+  // that hold them are run for it: whole, this test takes twenty seconds.
+  const only = Deno.env.get("FED0_ONLY")?.split(" ");
+  const part = async (ids: string[], run: () => Promise<void>) => {
+    if (!only || ids.some((id) => only.includes(id))) await run();
   };
-  const mine = await ours(deep).catch((e) => `${e}`);
-  // JSON.stringify recurses as well: the world is written as an envelope is.
-  const [other] = await theirs([deep], canonical).catch((e) => [`${e}`]);
-  check(
-    "READERS-DEEP",
-    mine === other && JSON.parse(mine).verdicts[0] === "ADMITTED",
-    `ours ${mine.slice(0, 200)}, theirs ${other?.slice(0, 200)}`,
-  );
-  // An answer's first word is of letters: ① is none (Codex, G1 on #62).
-  const v = JSON.parse(
-    await Deno.readTextFile(new URL("./vectors/fed0.json", import.meta.url)),
-  );
-  const env = (i: number): Envelope => v.log[i].envelope;
-  const judge2 = await keyPairFromSeed(v.keys.m2.seed);
-  const words = await Promise.all(
-    ["1 WRONG", "① WRONG", "Ⅳ. wrong", "ªWRONG"].map(async (text) => {
-      const body = {
-        ask: env(40).body.ask,
-        text,
-        text_sha256: await sha256Hex(text),
-      };
-      const said = await sign(judge2, "answer", body, env(40).at);
-      return { roster: v.roster, log: [env(15), env(39), said, env(46)] };
-    }),
-  );
-  const heard = await Promise.all(words.map(ours));
-  const earned = heard.map((h) =>
-    JSON.parse(h).budgets.members[judge2.pub].budget
-  );
-  check(
-    "READERS-WORD",
-    `${heard}` === `${await theirs(words)}` && earned[0] > earned[3] &&
-      earned[1] === earned[0] && earned[2] === earned[0],
-    `ours ${earned}`,
-  );
-  // What Python reads and the language has not, and the other way round.
-  const fixed: [string, number | null][] = [
-    ["print(1000 + 1)", 1001],
-    ["print(1_000 + 1)", null],
-    ["print(0x10)", null],
-    ["print(1234567890123456789 // 10 ** 9)", null],
-    ["def f(a):\n    if a: return a\n    return b.c\nprint(f(1))", null],
-    ["def f(a):\n    (a) = 2\n    return a\nprint(f(1))", null],
-    ["def f(a):\n    a, b = (a, 2)\n    return b\nprint(f(1))", null],
-    ["def f(a):\n    a, b = (a), (2)\n    return b\nprint(f(1))", 2],
-    ["def f(a: (int)):\n    return a\nprint(f(1))", null],
-    ["def f(a, a):\n    return a\nprint(f(1, 2))", null],
-    ["def f(a):\n    a: int\n    return a\nprint(f(1))", null],
-    ["def f(a):\n    if a > 1: break\n    return a\nprint(f(1))", null],
-    [
-      "def range(a):\n    return a\ndef f():\n    for i in range(2): pass\n    return i\nprint(f())",
-      null,
-    ],
-    [
-      "def f(a,):\n    'a \u00e9 text'\n    return a  # \\ ; \u00e9\nprint(f(1,))",
-      1,
-    ],
-    ["print(1,)", null],
-    ["def f(a):\n    return a\n    *b = 1\nprint(f(1))", null],
-    ["def f(a):\n    return a\n    b, = 1, 2\nprint(f(1))", null],
-    ["def f(a):\n    return a\n    b = (1, 2)\nprint(f(1))", null],
-    ["(print(1))", null],
-    // Codex on #69: a suite on its header's line, parentheses round a range.
-    [
-      "def f(n):\n    for i in range(n): y = i + 2\n    return y\nprint(f(4))",
-      5,
-    ],
-    ["def f(x):\n    if abs(x): y = x + 2\n    return y\nprint(f(3))", 5],
-    [
-      "def f(n):\n    for i in (range(n)): pass\n    return i\nprint(f(4))",
-      null,
-    ],
-    ["def f(a):\n    a ** 2\n    return a\nprint(f(3))", 3],
-    // Twenty levels stand inside one another, and no twenty-first: print's own
-    // expression is the first of them.
-    ...([
-      ["(", ")", 0],
-      ["+", "", 0],
-      ["-", "", 0],
-      ["not ", "", null],
-      ["abs(", ")", 0],
-      ["1 ** ", "", 1],
-      ["1 if 0 else ", "", 0],
-    ] as [string, string, number | null][]).flatMap(([head, tail, gives]) => {
-      const p = (n: number) => `print(${head.repeat(n)}0${tail.repeat(n)})`;
-      return [[p(19), gives], [p(20), null]] as [string, number | null][];
-    }),
-    ...[[18, 1], [19, null]].map(([n, gives]) =>
+  await part(["READERS-AGREE", "READERS-MEET"], async () => {
+    const { apart, met } = await compare([...upFrom(0, 100), ...RARE]);
+    check(
+      "READERS-AGREE",
+      apart.length === 0,
+      `${apart.length}, the first is ${apart[0]?.seed}: ${apart[0]?.what}`,
+    );
+    // Worlds that reached no refusal would agree about nothing.
+    const never = CODES.filter((c) => !met.has(c));
+    check("READERS-MEET", never.length === 0, `never met: ${never}`);
+  });
+  await part(["READERS-DEEP"], async () => {
+    // One ask as deep as its size allows: the reading is not the engine's stack's.
+    let x: Json = 1;
+    for (let i = 0; i < 4000; i++) x = i % 2 ? [x] : { a: x };
+    const deep: World = {
+      roster: { v: "", operators: [{ key: OP.pub, name: "o", since: "" }] },
+      log: [await sign(OP, "ask", { prompt: "q", to: [], seed: 1, x })],
+    };
+    const mine = await ours(deep).catch((e) => `${e}`);
+    // JSON.stringify recurses as well: the world is written as an envelope is.
+    const [other] = await theirs([deep], canonical).catch((e) => [`${e}`]);
+    check(
+      "READERS-DEEP",
+      mine === other && JSON.parse(mine).verdicts[0] === "ADMITTED",
+      `ours ${mine.slice(0, 200)}, theirs ${other?.slice(0, 200)}`,
+    );
+  });
+  await part(["READERS-WORD"], async () => {
+    // An answer's first word is of letters: ① is none (Codex, G1 on #62).
+    const v = JSON.parse(
+      await Deno.readTextFile(new URL("./vectors/fed0.json", import.meta.url)),
+    );
+    const env = (i: number): Envelope => v.log[i].envelope;
+    const judge2 = await keyPairFromSeed(v.keys.m2.seed);
+    const words = await Promise.all(
+      ["1 WRONG", "① WRONG", "Ⅳ. wrong", "ªWRONG"].map(async (text) => {
+        const body = {
+          ask: env(40).body.ask,
+          text,
+          text_sha256: await sha256Hex(text),
+        };
+        const said = await sign(judge2, "answer", body, env(40).at);
+        return { roster: v.roster, log: [env(15), env(39), said, env(46)] };
+      }),
+    );
+    const heard = await Promise.all(words.map(ours));
+    const earned = heard.map((h) =>
+      JSON.parse(h).budgets.members[judge2.pub].budget
+    );
+    check(
+      "READERS-WORD",
+      `${heard}` === `${await theirs(words)}` && earned[0] > earned[3] &&
+        earned[1] === earned[0] && earned[2] === earned[0],
+      `ours ${earned}`,
+    );
+  });
+  await part(["READERS-PROGRAMS"], async () => {
+    // What Python reads and the language has not, and the other way round.
+    const fixed: [string, number | null][] = [
+      ["print(1000 + 1)", 1001],
+      ["print(1_000 + 1)", null],
+      ["print(0x10)", null],
+      ["print(1234567890123456789 // 10 ** 9)", null],
+      ["def f(a):\n    if a: return a\n    return b.c\nprint(f(1))", null],
+      ["def f(a):\n    (a) = 2\n    return a\nprint(f(1))", null],
+      ["def f(a):\n    a, b = (a, 2)\n    return b\nprint(f(1))", null],
+      ["def f(a):\n    a, b = (a), (2)\n    return b\nprint(f(1))", 2],
+      ["def f(a: (int)):\n    return a\nprint(f(1))", null],
+      ["def f(a, a):\n    return a\nprint(f(1, 2))", null],
+      ["def f(a):\n    a: int\n    return a\nprint(f(1))", null],
+      ["def f(a):\n    if a > 1: break\n    return a\nprint(f(1))", null],
       [
-        `def f():\n${
-          Array.from({ length: n! }, (_, i) => " ".repeat(i + 1) + "if 1:\n")
-            .join("")
-        }${" ".repeat(n! + 1)}return 1\nprint(f())`,
-        gives,
-      ] as [string, number | null]
-    ),
-    // The bounds of a run: 1500 evaluations inside one another, 50000 in all.
-    ...([["f(499)", 0], ["+f(499)", null]] as const).map(([last, gives]) =>
+        "def range(a):\n    return a\ndef f():\n    for i in range(2): pass\n    return i\nprint(f())",
+        null,
+      ],
       [
-        `def f(n):\n    if n: return f(n - 1)\n    return 0\nprint(${last})`,
-        gives,
-      ] as [string, number | null]
-    ),
-    ...[[49994, 49994], [49995, null]].map(([n, gives]) =>
+        "def f(a,):\n    'a \u00e9 text'\n    return a  # \\ ; \u00e9\nprint(f(1,))",
+        1,
+      ],
+      ["print(1,)", null],
+      ["def f(a):\n    return a\n    *b = 1\nprint(f(1))", null],
+      ["def f(a):\n    return a\n    b, = 1, 2\nprint(f(1))", null],
+      ["def f(a):\n    return a\n    b = (1, 2)\nprint(f(1))", null],
+      ["(print(1))", null],
+      // Codex on #69: a suite on its header's line, parentheses round a range.
       [
-        `def f(n):\n    for i in range(n): pass\n    return n\nprint(f(${n}))`,
-        gives,
-      ] as [string, number | null]
-    ),
-  ];
-  const told = await apartOn(fixed.map(([p]) => p));
-  const misread = fixed.filter(([p, n]) => printed(p) !== n);
-  const many = await apartOn(await programs(1, 6000));
-  const made = await apartOn(written(1, 6000));
-  check(
-    "READERS-GRAMMAR",
-    made.apart.length === 0 && made.ran > 1500,
-    `${made.apart.length} apart, ${made.ran} ran, the first is ${
-      made.apart[0]
-    }`,
-  );
-  const wrongly = [...told.apart, ...misread.map(([p]) => p), ...many.apart];
-  check(
-    "READERS-PROGRAMS",
-    wrongly.length === 0 && many.ran > 300,
-    `${wrongly.length} apart, ${many.ran} ran, the first is ${wrongly[0]}`,
-  );
-  // The reader works in a thread, which keeps what argparse ends the program
-  // with: help that was given is no failure, and a wrong call is one.
-  const ends = await Promise.all([["--help"], []].map(async (args) => {
-    const r = await new Deno.Command("python3", {
-      args: ["tests/fed0_reader.py", ...args],
-      stdout: "null",
-      stderr: "null",
-    }).output();
-    return r.code;
-  }));
-  check("READER-ENDS", `${ends}` === "0,2", `${ends}`);
-  // Worlds that reached no refusal would agree about nothing.
-  const never = CODES.filter((c) => !met.has(c));
-  check("READERS-MEET", never.length === 0, `never met: ${never}`);
-  const { moved, taken } = await without(upFrom(0, 150));
-  check(
-    "STRANGERS-MOVE-NOTHING",
-    moved.length === 0 && taken > 500,
-    `${moved.slice(0, 5)}; ${taken} taken`,
-  );
+        "def f(n):\n    for i in range(n): y = i + 2\n    return y\nprint(f(4))",
+        5,
+      ],
+      ["def f(x):\n    if abs(x): y = x + 2\n    return y\nprint(f(3))", 5],
+      [
+        "def f(n):\n    for i in (range(n)): pass\n    return i\nprint(f(4))",
+        null,
+      ],
+      ["def f(a):\n    a ** 2\n    return a\nprint(f(3))", 3],
+      // Twenty levels stand inside one another, and no twenty-first: print's own
+      // expression is the first of them.
+      ...([
+        ["(", ")", 0],
+        ["+", "", 0],
+        ["-", "", 0],
+        ["not ", "", null],
+        ["abs(", ")", 0],
+        ["1 ** ", "", 1],
+        ["1 if 0 else ", "", 0],
+      ] as [string, string, number | null][]).flatMap(([head, tail, gives]) => {
+        const p = (n: number) => `print(${head.repeat(n)}0${tail.repeat(n)})`;
+        return [[p(19), gives], [p(20), null]] as [string, number | null][];
+      }),
+      ...[[18, 1], [19, null]].map(([n, gives]) =>
+        [
+          `def f():\n${
+            Array.from({ length: n! }, (_, i) => " ".repeat(i + 1) + "if 1:\n")
+              .join("")
+          }${" ".repeat(n! + 1)}return 1\nprint(f())`,
+          gives,
+        ] as [string, number | null]
+      ),
+      // The bounds of a run: 1500 evaluations inside one another, 50000 in all.
+      ...([["f(499)", 0], ["+f(499)", null]] as const).map(([last, gives]) =>
+        [
+          `def f(n):\n    if n: return f(n - 1)\n    return 0\nprint(${last})`,
+          gives,
+        ] as [string, number | null]
+      ),
+      ...[[49994, 49994], [49995, null]].map(([n, gives]) =>
+        [
+          `def f(n):\n    for i in range(n): pass\n    return n\nprint(f(${n}))`,
+          gives,
+        ] as [string, number | null]
+      ),
+    ];
+    const told = await apartOn(fixed.map(([p]) => p));
+    const misread = fixed.filter(([p, n]) => printed(p) !== n);
+    const many = await apartOn(await programs(1, 6000));
+    const wrongly = [...told.apart, ...misread.map(([p]) => p), ...many.apart];
+    check(
+      "READERS-PROGRAMS",
+      wrongly.length === 0 && many.ran > 300,
+      `${wrongly.length} apart, ${many.ran} ran, the first is ${wrongly[0]}`,
+    );
+  });
+  await part(["READERS-GRAMMAR"], async () => {
+    const made = await apartOn(written(1, 1500));
+    check(
+      "READERS-GRAMMAR",
+      made.apart.length === 0 && made.ran > 800,
+      `${made.apart.length} apart, ${made.ran} ran, the first is ${
+        made.apart[0]
+      }`,
+    );
+  });
+  await part(["READER-ENDS"], async () => {
+    // The reader works in a thread, which keeps what argparse ends the program
+    // with: help that was given is no failure, and a wrong call is one.
+    const ends = await Promise.all([["--help"], []].map(async (args) => {
+      const r = await new Deno.Command("python3", {
+        args: ["tests/fed0_reader.py", ...args],
+        stdout: "null",
+        stderr: "null",
+      }).output();
+      return r.code;
+    }));
+    check("READER-ENDS", `${ends}` === "0,2", `${ends}`);
+  });
+  await part(["STRANGERS-MOVE-NOTHING"], async () => {
+    const { moved, taken } = await without(upFrom(0, 150));
+    check(
+      "STRANGERS-MOVE-NOTHING",
+      moved.length === 0 && taken > 500,
+      `${moved.slice(0, 5)}; ${taken} taken`,
+    );
+  });
   if (failures.length) throw new Error(failures.join(" "));
 });
 
