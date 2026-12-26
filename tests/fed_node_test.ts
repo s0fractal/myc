@@ -61,7 +61,7 @@ async function world() {
   );
   const roster: Roster = {
     v: "myc.fed/0",
-    operators: [{ key: op.pub, name: "o", since: "2026-12-25" }],
+    operators: [{ key: op.pub, name: "o", since: "2026-01-01" }],
   };
   const be = new MemoryBackend();
   const put = async (kp: KeyPair, type: string, body: Body, at = AT) => {
@@ -70,13 +70,13 @@ async function world() {
     if (!j.ok) throw new Error(`${type}: ${j.problems}`);
     return await envelopeId(env);
   };
-  const card = (kp: KeyPair, name: string) =>
+  const card = (kp: KeyPair, name: string, at = AT) =>
     put(op, "card", {
       member: kp.pub,
       name,
       node: "n",
       model: { runtime: "ollama", name, digest: "d" },
-    });
+    }, at);
   const ask = (prompt: string, to: string[] = []) =>
     put(op, "ask", { prompt, to, seed: 7 });
   const answer = async (kp: KeyPair, id: string, text: string) =>
@@ -174,6 +174,19 @@ async function rounds(): Promise<void> {
     // a card revoked after the member answered
     await w.put(w.op, "revoke", { member: w.b.pub });
     want("revoked", await w.round({ "m:b": w.b }, true), [0, ""]);
+  }
+  {
+    // One dormant member beside it is no reason for the others to judge.
+    const w = await world();
+    await w.card(w.c, "c", "2026-01-02T00:00:00Z");
+    await w.card(w.a, "a");
+    await w.card(w.b, "b");
+    const q = await w.ask("q");
+    await w.answer(w.a, q, "one");
+    await w.answer(w.b, q, "two");
+    const both = { "m:c": w.c, "m:a": w.a };
+    want("beside, told not to", await w.round(both, false), [0, ""]);
+    want("beside", await w.round(both, true), [1, "m:a|judge"]);
   }
   check("NODE-JUDGES", bad.length === 0, bad.join("; "));
 
