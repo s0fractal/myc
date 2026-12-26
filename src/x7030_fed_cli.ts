@@ -185,6 +185,15 @@ function whole(given: string | undefined): number {
   return /^-?\d+$/.test(given ?? "") ? Number(given) : NaN;
 }
 
+/** An ask's seed as it was given, 42 where none was. */
+function seedOf(given: string | undefined): number {
+  const n = given === undefined ? 42 : whole(given);
+  if (!Number.isSafeInteger(n)) {
+    die(`INVALID_SEED ${given} (expected a whole number)`);
+  }
+  return n;
+}
+
 function resolveId(ids: Iterable<string>, prefix: string): string {
   const m = [...ids].filter((i) => i.startsWith(prefix));
   if (m.length !== 1) {
@@ -411,10 +420,14 @@ export async function main(argv: string[]): Promise<void> {
     case "ask": {
       const k = loadKeys() ?? die("no keys: run `fed init` first");
       const prompt = rest.join(" ").trim() || die("ask needs a prompt");
+      const seed = seedOf(a.seed);
+      const names = a.to?.split(",").filter(Boolean);
+      // No name is not every name: an ask to nobody would go to all.
+      if (names && !names.length) die("--to names no member");
       const h = hub();
       const v = await view(roster, await h.log());
       const to: string[] = [];
-      for (const name of (a.to ?? "").split(",").filter(Boolean)) {
+      for (const name of names ?? []) {
         const hit = [...v.members].find(([, m]) =>
           m.name === name || m.model === name || m.name.startsWith(name)
         );
@@ -424,7 +437,7 @@ export async function main(argv: string[]): Promise<void> {
       const env = await sign(k.operator, "ask", {
         prompt,
         to,
-        seed: Number(a.seed ?? 42) | 0,
+        seed,
       });
       const j = await h.post(env);
       if (!j.ok) die(`refused: ${j.problems.join("; ")}`);
@@ -433,6 +446,7 @@ export async function main(argv: string[]): Promise<void> {
     }
     case "need": {
       const k = loadKeys() ?? die("no keys: run `fed init` first");
+      const seed = seedOf(a.seed);
       const { digest, q, why } = await readQuestion(
         await Deno.readFile(rest[0] ?? die("need which FILE?")),
       );
@@ -445,7 +459,7 @@ export async function main(argv: string[]): Promise<void> {
       const env = await sign(k.operator, "ask", {
         prompt: needPrompt(q, rec.words),
         to: [],
-        seed: Number(a.seed ?? 42) | 0,
+        seed,
         need: {
           repository: q.repository,
           record: q.record,
@@ -1000,7 +1014,7 @@ export async function main(argv: string[]): Promise<void> {
         );
       }
       for (const ans of v.answers.get(askId) ?? []) {
-        const b = ans.env.body as { text: string; eval_ms: number };
+        const b = ans.env.body as { text: string; eval_ms?: number };
         const st = v.stances.get(ans.id) ?? [];
         const tally = (s: string) =>
           st.filter((x) => (x.env.body as { stance: string }).stance === s)
@@ -1008,9 +1022,9 @@ export async function main(argv: string[]): Promise<void> {
         console.log(
           `## ${memberName(v, ans.env.from, roster)}  [${
             ans.id.slice(0, 12)
-          }]  ${b.eval_ms} ms  agree ${tally("agree")} / disagree ${
-            tally("disagree")
-          } / unsure ${tally("unsure")}`,
+          }]  ${b.eval_ms === undefined ? "" : `${b.eval_ms} ms  `}agree ${
+            tally("agree")
+          } / disagree ${tally("disagree")} / unsure ${tally("unsure")}`,
         );
         const verdict = cb ? answerVerdict(b.text, cb.expect, ab.prompt) : null;
         if (verdict) console.log(`check: ${verdict}`);

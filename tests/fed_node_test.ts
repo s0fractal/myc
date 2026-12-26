@@ -35,8 +35,10 @@ import {
   openSeals,
   postSealed,
   remoteHub,
+  serveHub,
   THINKING_PREDICT,
   view,
+  writeWhole,
 } from "../src/x7020_fed_node.ts";
 
 const failures: string[] = [];
@@ -501,12 +503,71 @@ async function staysUp(): Promise<void> {
   );
 }
 
+/** The hub in a file, as another process and as HTTP see it. */
+async function fileHub(): Promise<void> {
+  const w = await world();
+  const home = Deno.makeTempDirSync(), path = join(home, "h.json");
+  const one = localHub(w.roster, path), two = localHub(w.roster, path);
+  // A log longer than one page is read whole, each entry once. Were a page
+  // asked for again and again, the tenth asking ends it.
+  const env = await sign(w.op, "ask", { prompt: "q", to: [], seed: 1 }, AT);
+  const many = Object.fromEntries(
+    Array.from({ length: 1001 }, (_, i) => [
+      `fed:log:${String(i).padStart(5, "0")}`,
+      JSON.stringify({ ...env, at: String(i) }),
+    ]),
+  );
+  Deno.writeTextFileSync(path, JSON.stringify(many));
+  const list = one.be.list.bind(one.be);
+  let asked = 0;
+  one.be.list = (...x) => {
+    if (++asked > 10) throw new Error("endless");
+    return list(...x);
+  };
+  const log = await got(async () => (await one.log()).map((e) => e.at));
+  check(
+    "FILE-HUB-PAGES",
+    Array.isArray(log) && log.length === 1001 && new Set(log).size === 1001,
+    `${Array.isArray(log) ? log.length : log}`,
+  );
+  // One key asked for, with no listing before it, is the file's as it stands.
+  writeWhole(path, JSON.stringify({ ...many, "fed:id:x": "there" }));
+  const there = await two.be.get("fed:id:x");
+  check("FILE-HUB-ONE-KEY", there === "there", `${there}`);
+  // A name that cannot be written over leaves no half of it beside.
+  Deno.mkdirSync(join(home, "dir", "in"), { recursive: true });
+  const fell = await got(() => writeWhole(join(home, "dir"), "x"));
+  const names = [...Deno.readDirSync(home)].map((e) => e.name).sort();
+  check(
+    "WRITE-LEAVES-NOTHING",
+    `${fell}`.startsWith("fell: ") && names.join() === "dir,h.json",
+    `${fell} ${names}`,
+  );
+  const server = serveHub(w.roster, 0, path);
+  const { port } = server.addr as Deno.NetAddr;
+  const read = async (at: string) => {
+    const r = await fetch(`http://127.0.0.1:${port}${at}`);
+    return `${r.status} ${await r.text()}`;
+  };
+  const spec = await read("/fed/v0/spec"), other = await read("/fed/v1/log");
+  await server.shutdown();
+  const kept = Deno.readTextFileSync(
+    new URL("../protocols/fed/SPEC.md", import.meta.url),
+  );
+  check(
+    "SERVE-ROUTES",
+    spec === `200 ${kept}` && other.startsWith("404 myc.fed/0 hub"),
+    `${spec.slice(0, 80)} | ${other.slice(0, 80)}`,
+  );
+}
+
 Deno.test("myc.fed/0 a node's round, its hub and its models", async () => {
   await rounds();
   await views();
   await overHttp();
   await models();
   await files();
+  await fileHub();
   await staysUp();
   if (failures.length) throw new Error(`FAIL ${failures.join(" ")}`);
 });
