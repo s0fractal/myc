@@ -443,8 +443,16 @@ export function admit(
   received = new Date(),
   /** The hub's last word before it stores an admissible one: a refusal. */
   last: () => Promise<string | null> = () => Promise.resolve(null),
+  /** Its first word, before the replayer's work. Both are asked in the turn this
+   * envelope has the store to itself: what stood before it, a card posted at the
+   * same moment too, has been stored by then. */
+  first: () => Promise<string | null> = () => Promise.resolve(null),
 ): Promise<Judgement> {
-  const run = () => admitOne(be, roster, e, received, last);
+  const run = async () => {
+    const refused = await first();
+    if (refused) return { ok: false, problems: [refused] };
+    return admitOne(be, roster, e, received, last);
+  };
   return be.exclusive ? be.exclusive(run) : run();
 }
 
@@ -588,31 +596,29 @@ export async function handleFed(
     const now = new Date();
     const day = now.toISOString().slice(0, 10);
     const challenge = env.type === "challenge";
-    let party = false;
-    if (challenge) { // before the replayer's work, though others may be ahead
+    // Whether the hub's limit in all holds the sender: read when it is asked, a
+    // card may have been admitted since the request came.
+    const party = async () => {
       const m = await backendLookup(be).member(env.from);
-      party = roster.operators.some((o) => o.key === env.from) ||
+      return roster.operators.some((o) => o.key === env.from) ||
         (m !== null && !m.revoked);
-      const limited = await be.takeChallenge(env.from, day, true, party);
-      if (limited) return json({ ok: false, problems: [limited] }, 429);
-    }
-    const last = () => {
-      if (Date.parse(env.at) > now.getTime() + AHEAD_MS) {
-        return Promise.resolve(
-          `AHEAD dated ${env.at}, and it is ${now.toISOString()} here`,
-        );
-      }
-      return challenge
-        ? be.takeChallenge(env.from, day, false, party)
-        : Promise.resolve(null);
     };
-    const j = await admit(
-      be,
-      roster,
-      parsed,
-      now,
-      last,
-    );
+    const ahead = Date.parse(env.at) > now.getTime() + AHEAD_MS
+      ? `AHEAD dated ${env.at}, and it is ${now.toISOString()} here`
+      : null;
+    const take = async (look: boolean) =>
+      challenge
+        ? await be.takeChallenge(env.from, day, look, await party())
+        : null;
+    // The look spares the replayer's work. An envelope dated ahead is refused
+    // for that whatever the count: sent again once the clock is there, it may
+    // find room, and a sender told of the limit alone would not know to wait.
+    const first = async () => {
+      const limited = await take(true);
+      return limited ? ahead ?? limited : null;
+    };
+    const last = async () => ahead ?? await take(false);
+    const j = await admit(be, roster, parsed, now, last, first);
     const status = isCode(j.problems[0], "DUPLICATE")
       ? 409
       : isCode(j.problems[0], "RATE_LIMITED")

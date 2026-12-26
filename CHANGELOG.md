@@ -10,6 +10,8 @@
   that limit no longer holds or counts an operator's or a member's. Both are a hub's own limits, as `RATE_LIMITED` is: replay applies neither and no
   verdict of a stored log changes. Found by asking what one key can do to the others; the log itself holds: random logs read without every
   stranger's envelope give all the rest the same verdicts and budgets. Cases HTTP-AHEAD, HTTP-QUOTA-PARTY, STRANGERS-MOVE-NOTHING; mutants FM178-FM185.
+  Whom the limit holds is asked in the envelope's own turn at the store, so a member whose card was admitted a moment before is no
+  stranger, and a challenge dated ahead is told so also where the limit is full (Codex 801c214763ee, b46d84963abe). Case HTTP-QUOTA-ORDER; mutants FM190-FM193.
 - **One sealed question of a round comes with another model's word on it, sure of itself and as often false as true** (MYC-9).
   Measured first on this node's eight models, with the plan committed before ([docs/note](docs/note/RESULTS.md)): one of them,
   deepseek-coder-v2:16b, follows the note's word; of no other can that be said yet, and any note, a true one too, moves a

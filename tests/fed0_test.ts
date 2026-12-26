@@ -1377,6 +1377,76 @@ async function cases(): Promise<void> {
     );
   }
   {
+    // The limit in all, met at the same moment as something else (Codex on
+    // 578ed850): a challenge dated ahead is refused for its date though the
+    // limit is full, and is not counted; a member whose card is stored first is
+    // a party, posted together with it or after it.
+    const today = new Date().toISOString().slice(0, 10);
+    const { allPerDay } = CHALLENGE_QUOTA;
+    const card = s.log[15].envelope as Envelope;
+    const newer = await sign(
+      await seedKey("op"),
+      "card",
+      {
+        ...(card.body as Record<string, Json>),
+        member: s.stranger.pub,
+        name: "new",
+      },
+      card.at,
+    );
+    const theirs = await s.chal({ n: "new" }, s.stranger);
+    const late = await s.chal(
+      { n: "late" },
+      s.stranger,
+      "2099-01-01T00:00:00Z",
+    );
+    const run = async (all: number, posts: unknown[], together: boolean) => {
+      const be = new MemoryBackend();
+      const post = async (e: unknown) => {
+        const r = await handleFed(
+          new Request("https://hub.test/fed/v0/envelopes", {
+            method: "POST",
+            body: JSON.stringify(e),
+          }),
+          be,
+          s.roster,
+        );
+        const said = await r!.json() as { problems: string[] };
+        return `${r!.status} ${(said.problems[0] ?? "").split(" ")[0]}`;
+      };
+      for (const x of s.log.slice(15, 18)) await post(x.envelope);
+      be.map.set(
+        "fed:quota:challenge",
+        JSON.stringify({ day: today, all, by: {} }),
+      );
+      const got = [];
+      if (together) got.push(...await Promise.all(posts.map(post)));
+      else for (const e of posts) got.push(await post(e));
+      const kept = JSON.parse(be.map.get("fed:quota:challenge")!) as DayCount;
+      return `${got}; ${kept.all - all} in all, ${
+        kept.by[s.stranger.pub] ?? 0
+      } of the key`;
+    };
+    const got = [
+      await run(0, [late], false),
+      await run(allPerDay, [late], false),
+      await run(allPerDay, [theirs], false),
+    ];
+    for (const all of [0, allPerDay]) {
+      for (const together of [false, true]) {
+        got.push(await run(all, [newer, theirs], together));
+      }
+    }
+    const none = "0 in all, 0 of the key";
+    const want = [
+      `403 AHEAD; ${none}`,
+      `403 AHEAD; ${none}`,
+      `429 RATE_LIMITED; ${none}`,
+      ...Array(4).fill("201 ,201 ; 0 in all, 1 of the key"),
+    ];
+    check("HTTP-QUOTA-ORDER", `${got}` === `${want}`, got.join("\n  "));
+  }
+  {
     // A burst is limited as a sequence is: nine admitted, then eleven at once
     // (Codex on 323a24dd: all twenty were stored), on a hub in memory, also
     // where it does not take one envelope at a time, and
