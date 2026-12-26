@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- **An option of `fed` that names no whole number, or no day, is refused** (claim FED-5.2.2-2). `--threshold-bps 10000.0000000000001` was read as
+  10000 and `--min-shared 0.99999999999999999` as 1; `--as-of 2026-02-29` counted up to 1 March; and `--min-shared=` was passed over. `budget`,
+  `silence` and `witnesses` read a day the same way, `witnesses --window` and `challenge --claimed` a number, and refuse alike now
+  (Codex d46aa248f516, dfbe3fd0b5bf). Cases CLI-WHOLE, DAY-GIVEN; mutants DM12-DM18.
 - **One sealed question of a round comes with another model's word on it, sure of itself and as often false as true** (MYC-9).
   Measured first on this node's eight models, with the plan committed before ([docs/note](docs/note/RESULTS.md)): one of them,
   deepseek-coder-v2:16b, follows the note's word; of no other can that be said yet, and any note, a true one too, moves a

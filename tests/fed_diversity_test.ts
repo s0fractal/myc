@@ -14,7 +14,9 @@ import {
 import { replay, type Roster } from "../src/x7010_fed_hub.ts";
 import { revealBody, type Sealed, sealOf } from "../src/x7055_fed_seal.ts";
 import { diversity } from "../src/x7085_fed_diversity.ts";
-import { diversityJson } from "../src/x7030_fed_cli.ts";
+import { diversityJson, main } from "../src/x7030_fed_cli.ts";
+import { budgets } from "../src/x7060_fed_budget.ts";
+import { budgetByRule, witnesses } from "../src/x7070_fed_selection.ts";
 
 const VECTORS = new URL("./vectors/fed0.json", import.meta.url);
 const failures: string[] = [];
@@ -286,7 +288,88 @@ async function cases(): Promise<void> {
   );
 }
 
+/** What a person types: an option that names no whole number, or no day, is
+ * refused before anything is counted, by every projection that takes one. */
+async function typed(): Promise<void> {
+  const real = {
+    fetch: globalThis.fetch,
+    log: console.log,
+    error: console.error,
+    exit: Deno.exit,
+  };
+  const run = async (...args: string[]) => {
+    let out = "", err = "";
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        Response.json({ envelopes: [], cursor: null, complete: true }),
+      )) as typeof fetch;
+    console.log = (x: string) => void (out += x);
+    console.error = (x: string) => void (err += x);
+    Deno.exit = (() => {
+      throw new Error("exit");
+    }) as typeof Deno.exit;
+    try {
+      await main([...args, "--json", "--hub", "http://hub.example"]);
+    } catch (e) {
+      if ((e as Error).message !== "exit") err ||= `threw ${e}`;
+    } finally {
+      globalThis.fetch = real.fetch;
+      console.log = real.log;
+      console.error = real.error;
+      Deno.exit = real.exit;
+    }
+    return err ? err.split(" ")[0] : (JSON.parse(out).as_of ?? "said");
+  };
+  const got: string[] = [];
+  const want: string[] = [];
+  const say = async (word: string, ...args: string[]) => {
+    want.push(`${args.join(" ")} ${word}`);
+    got.push(`${args.join(" ")} ${await run(...args)}`);
+  };
+  for (const n of ["10000.0000000000001", "0", "10001", "1e3", "0x10"]) {
+    await say("INVALID_THRESHOLD", "diversity", `--threshold-bps=${n}`);
+  }
+  for (const n of ["0.99999999999999999", "0", "9007199254740993"]) {
+    await say("INVALID_MIN_SHARED", "diversity", `--min-shared=${n}`);
+  }
+  for (const option of ["threshold-bps", "min-shared", "as-of"]) {
+    await say("INVALID_OPTION", "diversity", `--${option}=`);
+  }
+  await say("INVALID_WINDOW", "witnesses", "--window=0.99999999999999999");
+  await say("", "diversity", "--threshold-bps=10000", "--min-shared=1");
+  await say("", "diversity", "--threshold-bps=1");
+  check("CLI-WHOLE", `${got}` === `${want}`, got.join("; "));
+
+  got.length = want.length = 0;
+  for (const cmd of ["budget", "silence", "witnesses", "diversity"]) {
+    for (const day of ["2026-02-29", "2026-13-01", "2026-2-1", "tomorrow"]) {
+      await say("INVALID_DAY", cmd, `--as-of=${day}`);
+    }
+  }
+  await say("2028-02-29", "diversity", "--as-of=2028-02-29");
+  const read: [string, (asOf: string) => { as_of: string }][] = [
+    ["budgets", (asOf) => budgets([], asOf)],
+    ["budgetByRule", (asOf) => budgetByRule([], "floor", asOf)],
+    ["witnesses", (asOf) => witnesses([], { asOf })],
+    ["diversity", (asOf) => diversity([], { asOf })],
+  ];
+  for (const [name, f] of read) {
+    for (const [day, word] of [["2026-02-29", ""], ["2028-02-29", "read"]]) {
+      let is = "read";
+      try {
+        f(day);
+      } catch (e) {
+        is = (e as Error).message.startsWith("INVALID_DAY") ? "" : `${e}`;
+      }
+      want.push(`${name} ${day} ${word}`);
+      got.push(`${name} ${day} ${is}`);
+    }
+  }
+  check("DAY-GIVEN", `${got}` === `${want}`, got.join("; "));
+}
+
 Deno.test("myc.fed/0 behavioral diversity projection", async () => {
   await cases();
+  await typed();
   if (failures.length) throw new Error(`FAIL ${failures.join(" ")}`);
 });

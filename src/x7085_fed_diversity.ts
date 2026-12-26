@@ -11,6 +11,7 @@
 // is not the same as independent. Nothing here rewrites the log or alters §5.2
 // budgets.
 
+import { dayGiven } from "./x7060_fed_budget.ts";
 import type { Envelope } from "./x7000_fed_envelope.ts";
 import { answerVerdict, isSeal, statedInteger } from "./x7050_fed_check.ts";
 import { SealReader } from "./x7055_fed_seal.ts";
@@ -107,9 +108,7 @@ export function diversity(
       known.delete(pub);
     }
   }
-  const endDay = opts.asOf !== undefined
-    ? dayOf(`${opts.asOf}T00:00:00Z`)
-    : lastDay;
+  const endDay = opts.asOf !== undefined ? dayGiven(opts.asOf) : lastDay;
   const asOfName = endDay === null ? "" : dayName(endDay);
 
   const members = new Map<

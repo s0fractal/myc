@@ -20,7 +20,7 @@ import {
   reproduceCheck,
   stanceScore,
 } from "./x7050_fed_check.ts";
-import { budgets } from "./x7060_fed_budget.ts";
+import { budgets, dayGiven } from "./x7060_fed_budget.ts";
 import {
   BUDGET_RULES,
   budgetByRule,
@@ -176,6 +176,12 @@ function die(msg: string): never {
   Deno.exit(1);
 }
 
+/** The whole number an option gives, NaN for any other text: Number reads
+ * 0.99999999999999999 as 1, and a bound or a claim would be another's. */
+function whole(given: string | undefined): number {
+  return /^-?\d+$/.test(given ?? "") ? Number(given) : NaN;
+}
+
 function resolveId(ids: Iterable<string>, prefix: string): string {
   const m = [...ids].filter((i) => i.startsWith(prefix));
   if (m.length !== 1) {
@@ -275,6 +281,15 @@ export async function main(argv: string[]): Promise<void> {
   });
   const [cmd, ...rest] = a._.map(String);
   if (!cmd || a.help) return console.log(HELP);
+  // The parser reads `--name=` as an option called "name=", which no command
+  // looks at; `--rule=` has its own refusal.
+  const bare = Object.keys(a).find((k) => k.endsWith("=") && k !== "rule=");
+  if (bare) die(`INVALID_OPTION --${bare} (a value is missing)`);
+  try {
+    if (a["as-of"] !== undefined) dayGiven(a["as-of"]);
+  } catch (err) {
+    die((err as Error).message);
+  }
   const roster = loadRoster(a.roster);
   const hub = () => openHub(a.hub, roster);
 
@@ -576,7 +591,7 @@ export async function main(argv: string[]): Promise<void> {
       const check = checkOf(a, prompt);
       // A test quotes the answer's program and claims the number it names.
       const quote = a.test ? programOf(String(ans.text ?? "")) : a.quote;
-      const claimed = a.test ? testClaims(a.test) : Number(a.claimed);
+      const claimed = a.test ? testClaims(a.test) : whole(a.claimed);
       if (!quote || !Number.isSafeInteger(claimed) || !check) {
         die(
           "challenge needs --quote, --claimed N and --count NEEDLE --in TEXT, --arith EXPR or --run; " +
@@ -772,7 +787,7 @@ export async function main(argv: string[]): Promise<void> {
         die((err as Error).message);
       }
       const windowDays = a.window !== undefined
-        ? Number(a.window)
+        ? whole(a.window)
         : WITNESS_WINDOW_DAYS;
       if (!Number.isSafeInteger(windowDays) || windowDays < 1) {
         die(`INVALID_WINDOW ${a.window} (expected positive integer)`);
@@ -823,10 +838,10 @@ export async function main(argv: string[]): Promise<void> {
     }
     case "diversity": {
       const thresholdBps = a["threshold-bps"] !== undefined
-        ? Number(a["threshold-bps"])
+        ? whole(a["threshold-bps"])
         : DIVERSITY_THRESHOLD_BPS;
       const minShared = a["min-shared"] !== undefined
-        ? Number(a["min-shared"])
+        ? whole(a["min-shared"])
         : DIVERSITY_MIN_SHARED;
       const v = await view(roster, await hub().log());
       let rep;

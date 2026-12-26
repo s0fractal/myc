@@ -457,6 +457,13 @@ MUTANTS += [
      '              ? "refuted"', DIV_T, ["DIV-WRONG-APART"]),
     ("DM11", DIV, '          if (verdict === "silent") continue;',
      "", DIV_T, ["DIV-WRONG-APART"]),
+    ("DM12", CLI, '/^-?\\d+$/.test(given ?? "") ? Number(given) : NaN', "Number(given)", DIV_T, ["CLI-WHOLE"]),
+    ("DM18", CLI, "  if (bare) die(", "  if (false) die(", DIV_T, ["CLI-WHOLE"]),
+    ("DM13", BG, "  if (!isMoment(at)) {", "  if (false) {", DIV_T, ["DAY-GIVEN"]),
+    ("DM14", CLI, 'if (a["as-of"] !== undefined) dayGiven(a["as-of"]);', "", DIV_T, ["DAY-GIVEN"]),
+    ("DM15", SEL, "const stop = asOf !== undefined ? dayGiven(asOf)", "const stop = asOf !== undefined ? dayOf(`${asOf}T00:00:00Z`)", DIV_T, ["DAY-GIVEN"]),
+    ("DM16", SEL, "dayGiven(opts.asOf)", "dayOf(`${opts.asOf}T00:00:00Z`)", DIV_T, ["DAY-GIVEN"]),
+    ("DM17", DIV, "dayGiven(opts.asOf)", "dayOf(`${opts.asOf}T00:00:00Z`)", DIV_T, ["DAY-GIVEN"]),
 ]
 
 
