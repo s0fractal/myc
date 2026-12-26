@@ -1,0 +1,69 @@
+// G1, s0fractal/myc#62 at 0c308e24d12baea85cff7456141233f74f379e05.
+// From that checkout, run this blob with
+// deno run --ext=ts --allow-read --allow-run=python3 PATH_TO_BLOB
+// Uses only the public conformance keys. No hub access or writes.
+//
+// The sealed answer begins with U+2460 CIRCLED DIGIT ONE, Unicode category No.
+// src/x7055_fed_seal.ts callOf reads the first sequence of Unicode letters.
+// tests/fed0_reader.py calls includes this numeral in its first word.
+// The run check uses a digit separator accepted by Python's ast.parse but
+// rejected by tokens in src/x7040_fed_replayer.ts. It needs just one addition.
+// Both differences are outside the agreed exceptions for resource limits
+// and mistakes the readers share. Specify the two lexical rules and keep
+// the examples as conformance cases.
+const root = new URL("file://" + Deno.cwd() + "/");
+const { ours, theirs } = await import(
+  new URL("tests/fed0_worlds_test.ts", root).href
+);
+const { keyPairFromSeed, sha256Hex, envelopeId, sign } = await import(
+  new URL("src/x7000_fed_envelope.ts", root).href
+);
+const v = JSON.parse(await Deno.readTextFile("tests/vectors/fed0.json"));
+const op = await keyPairFromSeed(v.keys.op.seed);
+const m2 = await keyPairFromSeed(v.keys.m2.seed);
+const env = (i: number) => v.log[i].envelope;
+const at = env(40).at;
+const answer = async (ask: string, text: string) =>
+  await sign(
+    m2,
+    "answer",
+    { ask, text, text_sha256: await sha256Hex(text) },
+    at,
+  );
+async function compare(label: string, log: unknown[]) {
+  const w = { roster: v.roster, log };
+  const ts = await ours(w), [py] = await theirs([w]);
+  for (const [reader, data] of [["TS", ts], ["Python", py]]) {
+    const { verdicts, budgets } = JSON.parse(data);
+    console.log(
+      label,
+      reader,
+      verdicts.join(" "),
+      budgets.members[m2.pub].budget,
+    );
+  }
+  return ts !== py;
+}
+let differences = 0;
+// Both admit all four. The control earns 82 in both. With ① the final
+// budgets are 82 (TS) and 72 (Python) after three days of decay.
+for (const text of ["1 WRONG", "① WRONG"]) {
+  const a = await answer(env(40).body.ask, text);
+  if (await compare(text, [env(15), env(39), a, env(46)])) differences++;
+}
+// The control check is admitted by both. With 1_000 the verdict is
+// NOT_REPRODUCED in TS and ADMITTED in Python, budgets 72 and 82.
+for (const text of ["print(1000 + 1)", "print(1_000 + 1)"]) {
+  const q = await sign(op, "ask", { prompt: text, to: [], seed: 0 }, at);
+  const ask = await envelopeId(q);
+  const c = await sign(op, "check", {
+    ask,
+    check: { op: "run", text },
+    expect: 1001,
+  }, at);
+  if (await compare(text, [env(15), q, await answer(ask, "1001"), c])) {
+    differences++;
+  }
+}
+console.log("Worlds read differently", differences);
+if (differences) Deno.exit(1);

@@ -6,6 +6,7 @@ neither this repository's code nor the hub can run it.
     python3 tests/fed0_reader.py https://myc.md                 # the hub's log under the hub's roster
     python3 tests/fed0_reader.py LOG.json --roster ROSTER.json  # a list of envelopes from a file
     python3 tests/fed0_reader.py --worlds < WORLDS.json         # many logs at once (tests/fed0_worlds_test.ts)
+    python3 tests/fed0_reader.py --programs < PROGRAMS.json     # what each program prints, null for one that does not run
 
 Prints JSON: how many were admitted, what was refused and why, and the budgets. Exit 1 when an envelope was refused.
 What it does not show: that the hub showed everything (SPEC section 8), or that an answer is true."""
@@ -17,6 +18,7 @@ import json
 import re
 import sys
 import threading
+import unicodedata
 import urllib.request
 
 # ---- Ed25519 (RFC 8032), without the cofactor, by keys that are canonical points and not of small order
@@ -248,11 +250,119 @@ BINARY = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: la
           ast.Pow: lambda a, b: a**b if b >= 0 and (b <= 256 or a in (-1, 0, 1)) else big()}
 COMPARE = {ast.Eq: lambda a, b: a == b, ast.NotEq: lambda a, b: a != b, ast.Lt: lambda a, b: a < b,
            ast.LtE: lambda a, b: a <= b, ast.Gt: lambda a, b: a > b, ast.GtE: lambda a, b: a >= b}
-UNARY = {ast.USub: lambda a: -a, ast.UAdd: lambda a: +a, ast.Invert: lambda a: ~a, ast.Not: lambda a: not a}
+UNARY = {ast.USub: lambda a: -a, ast.UAdd: lambda a: +a, ast.Invert: lambda a: ~int(a), ast.Not: lambda a: not a}
 
 
 def big():
     raise Unfit("no number of the language")
+
+
+WORD = re.compile(r"""(?P<space>\ +)|(?P<line>\n)|(?P<note>\#[^\n]*)|(?P<name>(?!__)[A-Za-z_][A-Za-z0-9_]*)
+    |(?P<int>(?:0|[1-9][0-9]{0,17})(?![A-Za-z0-9_.]))
+    |(?P<text>\"{3}[^\\]*?\"{3}|'{3}[^\\]*?'{3}|"(?!"")[^"\\\n]*"|'(?!'')[^'\\\n]*')
+    |(?P<op>(?:\*\*|//|<<|>>|[-+*%&|^])=|\*\*|//|<<|>>|==|!=|<=|>=|->|[-+*%&|^~<>()=:,])""", re.X)
+
+
+def lines_of(source):
+    """The words of each line of a program as section 5.4 writes them, a line running on inside parentheses. Python
+    reads more than the language has (1_000, a tab, `;`), and its tree no longer tells how a thing was written."""
+    if re.search(r"[\x00-\x09\x0b-\x1f\x7f]", source):
+        raise Unfit("a control character")
+    out, depth, at = [[]], 0, 0
+    while at < len(source):
+        m = WORD.match(source, at)
+        if m is None:
+            raise Unfit(f"{source[at]!r} is not in the language")
+        at, kind = m.end(), m.lastgroup
+        if kind == "line" and depth == 0:
+            out.append([])
+        elif kind not in ("space", "line", "note"):
+            depth += {"(": 1, ")": -1}.get(m[0], 0)
+            if kind == "text" and depth:
+                raise Unfit("a text in parentheses")
+            out[-1].append("" if kind == "text" else m[0])
+    return [words for words in out if words]
+
+
+def written_plainly(words):
+    """Refuses, in one line, what the tree of the line does not show: parentheses round what is no value, a comma too many."""
+    depth, parts, commas = 0, [[]], [0]
+    for i, w in enumerate(words):
+        before, after = words[i - 1] if i else ":", words[i + 1] if i + 1 < len(words) else None
+        if w == "" and not (before == ":" and after is None) or w == "None" and not (before == "return" and after is None) \
+                or before == ")" and (w == "(" or re.fullmatch(r"(?!==)[^\w<>!=].?=|<<=|>>=", w)) or w == "(" and (before in ("for", "->") or before == ":" and depth) or w == ")" and before == "," and words[0] == "print" and after is None:
+            raise Unfit(f"{before} {w} {after}")
+        depth += {"(": 1, ")": -1}.get(w, 0)
+        if w == "=" and depth == 0:
+            parts.append([])
+            commas.append(0)
+            continue
+        commas[-1] += w == "," and depth == 0
+        parts[-1].append(w)
+    if words[-1] == ",":
+        raise Unfit("a comma at the end")
+    *names, value = parts
+    if any("(" in n or n[-1:] == [","] for n in names) or names and commas[-1] != (commas[0] if len(names) == 1 else 0) \
+            or len(names) > 1 and any(commas):
+        raise Unfit("names and values differ in number")
+
+
+def plain(n):
+    """Refuses an expression the language does not have, also where the program would never come to it."""
+    if isinstance(n, ast.Call):
+        ok = isinstance(n.func, ast.Name) and not n.keywords
+        inside = n.args
+    else:
+        ok = isinstance(n, ast.Constant) and type(n.value) in (int, bool) or isinstance(n, (ast.Name, ast.UnaryOp, ast.BoolOp, ast.IfExp)) \
+            or isinstance(n, ast.BinOp) and type(n.op) in BINARY or isinstance(n, ast.Compare) and all(type(o) in COMPARE for o in n.ops)
+        inside = [x for x in ast.iter_child_nodes(n) if isinstance(x, ast.expr)]
+    if not ok:
+        raise Unfit(type(n).__name__)
+    for x in inside:
+        plain(x)
+
+
+def hint(n):
+    if n is not None and not (isinstance(n, ast.Name) and n.id in ("int", "bool")):
+        raise Unfit("a type that is neither int nor bool")
+
+
+def plain_block(body, looped):
+    for s in body:
+        if isinstance(s, (ast.If, ast.While)):
+            plain(s.test)
+            plain_block(s.body, looped or isinstance(s, ast.While))
+            plain_block(s.orelse, looped)
+        elif isinstance(s, ast.For):
+            c = s.iter
+            if not isinstance(s.target, ast.Name) or not isinstance(c, ast.Call) or not isinstance(c.func, ast.Name) or c.func.id != "range":
+                raise Unfit("no range")
+            plain(c)
+            plain_block(s.body, True)
+        elif isinstance(s, (ast.Break, ast.Continue)):
+            if not looped:
+                raise Unfit("outside a loop")
+        elif isinstance(s, ast.AnnAssign):
+            if s.value is None:
+                raise Unfit("a name without a value")
+            hint(s.annotation)
+            plain(s.value)
+        elif isinstance(s, ast.Assign):
+            names, values = ([x.elts if isinstance(x, ast.Tuple) else [x] for x in xs] for xs in (s.targets, [s.value]))
+            if not all(isinstance(x, ast.Name) for xs in names for x in xs) or {len(xs) for xs in names} != {len(values[0])}:
+                raise Unfit("names and values differ in number")
+            for x in values[0]:
+                plain(x)
+        elif isinstance(s, ast.AugAssign):
+            plain(s.target)
+            plain(s.value)
+        elif isinstance(s, (ast.Return, ast.Expr)):
+            if s.value is not None and not (isinstance(s.value, ast.Constant) and (s.value.value is None or isinstance(s.value.value, str))):
+                plain(s.value)
+        elif not isinstance(s, ast.Pass):
+            raise Unfit(type(s).__name__)
+        if isinstance(s, (ast.While, ast.For)) and s.orelse:
+            raise Unfit("an else after a loop")
 
 
 class Machine:
@@ -260,6 +370,11 @@ class Machine:
     the very bounds of a run it and another reader may part; both refuse a program far beyond them."""
 
     def __init__(self, source, prints):
+        lines = lines_of(source)
+        for words in lines:
+            written_plainly(words)
+        if prints and (not lines or lines[-1][0] != "print"):
+            raise Unfit("no print at the end")
         try:
             tree = ast.parse(source).body
         except (SyntaxError, ValueError, RecursionError, MemoryError) as why:
@@ -271,6 +386,11 @@ class Machine:
             if a is None or f.decorator_list or a.vararg or a.kwarg or a.defaults or a.kwonlyargs or a.posonlyargs \
                     or f.name in self.fns or f.name == "print":
                 raise Unfit("not a plain function")
+            if len({x.arg for x in a.args}) < len(a.args):
+                raise Unfit("two parameters of one name")
+            for h in [f.returns, *(x.annotation for x in a.args)]:
+                hint(h)
+            plain_block(f.body, False)
             self.fns[f.name] = f
         if prints:
             call = last.value if isinstance(last, ast.Expr) else None
@@ -278,6 +398,7 @@ class Machine:
                     or len(call.args) != 1 or call.keywords:
                 raise Unfit("no print at the end")
             self.last = call.args[0]
+            plain(self.last)
 
     def step(self):
         self.steps += 1
@@ -404,6 +525,8 @@ class Machine:
             c = s.iter
             if not isinstance(c, ast.Call) or not isinstance(c.func, ast.Name) or c.func.id != "range" or c.keywords:
                 raise Unfit("no range")
+            if "range" in self.names or "range" in self.fns:
+                raise Unfit("another range")
             turns = iter(range(*[self.exp(a, v) for a in c.args]))
         while True:
             if turns is None:
@@ -449,6 +572,13 @@ def gives(c, program=None):
     if not whole(got):
         raise Unfit("the result is no safe integer")
     return got
+
+
+def printed(program):
+    try:
+        return gives({"op": "run", "text": program})
+    except Unfit:
+        return None
 
 
 def taken_from(source, c):
@@ -582,8 +712,8 @@ def reads(answer, expect, question):
 
 def calls(answer, right):
     """True when the answer calls the sealed statement what it is, False when it does not, None when it does neither."""
-    first = re.search(r"[^\W\d_]+", answer)
-    word = first[0].lower() if first else ""
+    letters = "".join(c if unicodedata.category(c)[0] == "L" else " " for c in answer).split(" ")
+    word = next(filter(None, letters), "").lower()
     return None if word not in ("right", "wrong") else (word == "right") is right
 
 
@@ -699,10 +829,14 @@ def main():
     a.add_argument("--roster")
     a.add_argument("--as-of")
     a.add_argument("--worlds", action="store_true")
+    a.add_argument("--programs", action="store_true")
     o = a.parse_args()
     if o.worlds:
         out = [read(w["roster"], w["log"], w.get("as_of")) for w in parsed(sys.stdin.read())]
         json.dump([{"verdicts": v, "budgets": b} for v, b in out], sys.stdout)
+        return 0
+    if o.programs:
+        json.dump([printed(p) for p in parsed(sys.stdin.read())], sys.stdout)
         return 0
     if not o.log:
         a.error("a hub or a file is needed")
