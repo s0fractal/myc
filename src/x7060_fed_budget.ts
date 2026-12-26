@@ -38,6 +38,7 @@ export const BUDGET_RULES = [
   "canary-door",
   "floor",
   "equal-operator",
+  "sole",
 ] as const;
 export type BudgetRule = typeof BUDGET_RULES[number];
 
@@ -177,6 +178,15 @@ export function replayBudgets(
 
   const askerOf = (ask: string) => (open.get(ask) ?? seals.open.get(ask))?.from;
 
+  const isRight = (text: string, exp: number, q: string) =>
+    answerVerdict(text, exp, q) === "confirmed";
+
+  /** What an event brings a member when `right` members were right of it. Under
+   * `sole` one that others gave as well brings nothing: a member is kept for
+   * what would be missed without it. */
+  const gainOf = (m: Replayed, step: number, right: number): number =>
+    rule === "sole" && right > 1 ? 0 : stepOf(m, step);
+
   const stepOf = (m: Replayed, step: number): number => {
     if (rule !== "equal-operator") return step;
     let count = 0;
@@ -223,17 +233,13 @@ export function replayBudgets(
     envId: string,
     at: string,
     from: string,
-    text: string,
-    exp: number,
-    q: string,
+    right: number,
   ) => {
-    const m = state.get(from);
-    if (!m || answerVerdict(text, exp, q) !== "confirmed") return false;
+    const m = state.get(from)!;
     const was = m.budget;
-    m.budget += stepOf(m, BUDGET.ANSWER);
+    m.budget += gainOf(m, BUDGET.ANSWER, right);
     m.confirmed++;
     noteWake(envId, at, from, m, was, "check");
-    return true;
   };
 
   // The first challenge, by any key, that refuted the answer is the one that
@@ -312,14 +318,19 @@ export function replayBudgets(
     }
     advance(dayOf(env.at));
     const b = env.body as Record<string, unknown>;
-    for (const { from, outcome } of seals.next(id, env)) {
-      const m = state.get(from);
-      if (!m || outcome === "silent") continue;
-      const won = outcome === "caught" || outcome === "kept";
+    const calls = seals.next(id, env).filter((c) => state.has(c.from));
+    const isWon = (outcome: string) =>
+      outcome === "caught" || outcome === "kept";
+    const right = calls.filter((c) => isWon(c.outcome)).length;
+    for (const { from, outcome } of calls) {
+      const m = state.get(from)!;
+      if (outcome === "silent") continue;
+      const won = isWon(outcome);
       const was = m.budget;
       m.budget = Math.max(
         0,
-        m.budget + (won ? 1 : -1) * stepOf(m, BUDGET.SEALED),
+        m.budget +
+          (won ? gainOf(m, BUDGET.SEALED, right) : -stepOf(m, BUDGET.SEALED)),
       );
       if (m.budget <= 0 && m.silentSince === null) {
         m.silentSince = dayName(dayOf(env.at));
@@ -406,11 +417,12 @@ export function replayBudgets(
         if (!ask) break;
         open.delete(String(b.ask));
         const op = (b.check as { op?: unknown } | undefined)?.op;
-        for (const [from, text] of ask.heard) {
-          if (
-            credit(id, env.at, from, text, b.expect as number, ask.prompt) &&
-            isCheckOp(op)
-          ) {
+        const right = [...ask.heard].filter(([from, text]) =>
+          state.has(from) && isRight(text, b.expect as number, ask.prompt)
+        );
+        for (const [from] of right) {
+          credit(id, env.at, from, right.length);
+          if (isCheckOp(op)) {
             told.push({
               cls: op,
               member: from,

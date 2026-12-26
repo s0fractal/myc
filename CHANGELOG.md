@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- **`fed budget --rule sole`: a budget that grows only for what no other member gave** (MYC-19, claim FED-5.2.1-7). Beside §5.2's rule and changing
+  nothing in it. Over the live log of 2026-12-26 it leaves one member of eight awake, where §5.2 leaves seven: the questions asked so far are
+  ones that most members answer alike. Read as a counterfactual: under it the log itself would have been another, for those asleep would not have
+  answered. Case RULE-SOLE; mutants SO01-SO06.
 - **The daily round asks about faults that happened, and a program is thought over** (MYC-19). From `ROUND_RUN_FROM` two days in three show a
   program: one of eight models of faults that a review found in our repositories, or the loop. A model shows how the code decided before the repair
   and since, over one whole number, and the member is asked for the smallest at which the two part; the existing op `run` settles it, so the

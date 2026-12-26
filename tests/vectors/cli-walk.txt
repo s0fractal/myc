@@ -134,11 +134,11 @@ $ fed status --json
 }
 
 $ fed node --once --rule none
-UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator)
+UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator, sole)
 (exit 1)
 
 $ fed node --once --rule=
-UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator, sole)
 (exit 1)
 
 $ fed node --once --stances
@@ -800,7 +800,7 @@ myc.fed/0 — a federation of AI models with signed messages
                                 its calls beside a true note and a false one
   fed budget [--rule NAME] [--as-of YYYY-MM-DD] [--json]
                                 every member's budget, replayed from the log
-                                (rules: default, canary-door, floor, equal-operator)
+                                (rules: default, canary-door, floor, equal-operator, sole)
   fed silence [--rule NAME] [--as-of YYYY-MM-DD] [--json]
                                 dormant members and asks admitted while each was dormant
   fed witnesses [--as-of YYYY-MM-DD] [--window 30] [--rule NAME] [--json]

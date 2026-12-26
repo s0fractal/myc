@@ -205,6 +205,85 @@ async function cases(): Promise<void> {
     );
   }
 
+  // --- RULE-SOLE -------------------------------------------------------
+  {
+    // What two were right of brings neither anything; a false call still costs.
+    const op = await seedKey("sole-op");
+    const [a, b, c] = await Promise.all(
+      ["a", "b", "c"].map((x) => seedKey(`sole-${x}`)),
+    );
+    const t0 = "2026-12-01T00:00:00Z";
+    const log: Envelope[] = [];
+    for (const [k, n] of [[a, "a"], [b, "b"], [c, "c"]] as const) {
+      log.push(await card(op, k, n, "m", t0));
+    }
+    const sum = async (
+      n: number,
+      said: [KeyPair, string][],
+      gone?: KeyPair,
+    ) => {
+      const text = `${n} * 7`;
+      const q = await sign(op, "ask", {
+        prompt: `What is ${text}?`,
+        to: [],
+        seed: n,
+      }, t0);
+      const id = await envelopeId(q);
+      log.push(q);
+      for (const [k, t] of said) log.push(await ans(k, id, t, t0));
+      if (gone) log.push(await sign(op, "revoke", { member: gone.pub }, t0));
+      log.push(
+        await sign(op, "check", {
+          ask: id,
+          check: { op: "arith", text },
+          expect: n * 7,
+        }, t0),
+      );
+    };
+    const sealed = async (said: [KeyPair, string][]) => {
+      const q = await sign(op, "ask", {
+        prompt: `Right or wrong?\n\n${WRONG_SEAL.statement}`,
+        to: [],
+        seed: log.length,
+        sealed: await sealOf(WRONG_SEAL),
+      }, t0);
+      const id = await envelopeId(q);
+      log.push(q);
+      for (const [k, t] of said) log.push(await ans(k, id, t, t0));
+      log.push(await sign(op, "reveal", revealBody(id, WRONG_SEAL), t0));
+    };
+    const r = rosterOf(["op", op]);
+    const at = async (rule: "sole" | "default" = "sole") => {
+      const m = budgetByRule((await replay(r, log)).admitted, rule).members;
+      return [a, b, c].map((k) => `${m[k.pub]?.budget}/${m[k.pub]?.confirmed}`)
+        .join();
+    };
+    const seen: string[] = [];
+    await sum(11, [[a, "77"], [b, "78"]]);
+    seen.push(await at()); // a alone
+    await sum(12, [[a, "84"], [b, "84"], [c, "85"]]);
+    seen.push(await at()); // two of them
+    await sealed([[a, "RIGHT"], [b, "WRONG"], [c, "no word"]]);
+    seen.push(await at()); // b alone, a misses, c says nothing
+    await sealed([[a, "RIGHT"], [b, "WRONG"], [c, "WRONG"]]);
+    seen.push(await at()); // a misses what two caught
+    await sum(13, [[a, "91"], [b, "91"]], b);
+    seen.push(await at(), await at("default")); // b is no member any more
+    const got = seen.join(" ");
+    check(
+      "RULE-SOLE",
+      got === [
+        "110/1,100/0,100/0",
+        "110/2,100/1,100/0",
+        "100/2,110/1,100/0",
+        "90/2,110/1,100/0",
+        "100/3,undefined/undefined,100/0",
+        "110/3,undefined/undefined,110/0",
+      ].join(" "),
+      got,
+    );
+  }
+
   // --- RULE-EQUAL-OP ---------------------------------------------------
   {
     const op1 = await seedKey("eq-op1");
