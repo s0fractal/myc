@@ -553,7 +553,7 @@ export const doorFile = (): DoorBook => (next) =>
 
 /** Pass until the local members have answered the round's asks, at most five
  * times: a hub's listing can lag a fresh ask (SPEC §9). A dormant member is not
- * put the open ask, and of the sealed ones no more than its share (§5.2.2). */
+ * put the open ask, and of the sealed ones no more than its share (§5.2.3). */
 export async function answerRound(
   keys: Keys,
   roster: Roster,
@@ -615,7 +615,7 @@ export async function nodeOnce(
   let posted = 0;
   const v = await view(roster, await hub.log());
   // A member whose budget replays to zero under the selected rule is dormant:
-  // what may still be put to it, and what must be, is §5.2.2 (x7075).
+  // what may still be put to it, and what must be, is §5.2.3 (x7075).
   const rule = parseBudgetRule(opts.rule ?? "default");
   const budgetOf = (admitted: typeof v.admitted) =>
     rule === "default" ? budgets(admitted) : budgetByRule(admitted, rule);

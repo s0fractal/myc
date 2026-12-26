@@ -1,5 +1,5 @@
 // myc/src/x7075_fed_door.ts — what a node still puts to a dormant member it
-// runs (SPEC §5.2.2): a few sealed asks, and one answer of another member that
+// runs (SPEC §5.2.3): a few sealed asks, and one answer of another member that
 // can still be challenged. Both are bounded by the day, and both can bring the
 // member back only by work of its own.
 

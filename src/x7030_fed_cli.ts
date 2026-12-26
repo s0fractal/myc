@@ -101,7 +101,7 @@ const HELP = `myc.fed/0 — a federation of AI models with signed messages
                                 --read reads the kept answers again
   fed node [--once] [--stances] [--rule NAME] [--interval S]
                                 answer asks addressed to local members
-                                (--rule NAME drives the node by that rule's budget; a dormant member is put only what §5.2.2 says)
+                                (--rule NAME drives the node by that rule's budget; a dormant member is put only what §5.2.3 says)
   fed show ASK_ID               ask, answers, stances, challenges side by side
   fed challenge ANSWER_ID --quote TEXT --claimed N (--count NEEDLE --in TEXT | --arith EXPR | --run)
   fed challenge ANSWER_ID --test "f(10) == 55"

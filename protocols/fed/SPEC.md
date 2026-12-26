@@ -218,7 +218,7 @@ The `silence` projection MUST list every member left dormant at `as_of` and ever
 
 The `witnesses` projection MUST report, for each of the six checkable classes (`count`, `arith`, `run`, `test`, `sealed_right`, `sealed_wrong`) over the last 30 days ending at `as_of`, the non-revoked members and distinct operators that told it apart, mark classes with one witness as `last_witness` and zero as `lost`, and ignore a non-member challenge's timestamp when choosing `as_of`.
 
-#### 5.2.2 The door back
+#### 5.2.3 The door back
 
 Dormancy saves work, and it must not be a grave: a budget grows only by a member's own evidence, so a member that is asked nothing can bring none.
 What a node owes the dormant members it runs is small, bounded by the UTC day, and nobody can know beforehand what it will be worth.

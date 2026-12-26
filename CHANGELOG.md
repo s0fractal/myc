@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-- **A dormant member's day is one, whatever the hub lists and however often its node is started** (§5.2.2, claims FED-5.2.2-1 to -3). What a
+- **A dormant member's day is one, whatever the hub lists and however often its node is started** (§5.2.3, claims FED-5.2.3-1 to -3). What a
   node put to it is kept beside the keys in `door.json`: a second `fed node --once` shows no second answer, and an answer a hub took counts
   before it is listed. `fed round` waits for the sealed asks a dormant member is still owed before it opens them. A question whose fenced text
   does not run no longer takes the day's one answer; and only a whole number alone after `WRONG` is the member's: `WRONG .5` was read as 5 and

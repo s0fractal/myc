@@ -1,5 +1,5 @@
 // tests/fed_door_test.ts — what a node owes a dormant member it runs (SPEC
-// §5.2.2, MYC-16). Prints `ok   ID` or `FAIL ID: detail` as tests/mutants.py
+// §5.2.3, MYC-16). Prints `ok   ID` or `FAIL ID: detail` as tests/mutants.py
 // reads. The log grows as the node posts, and every envelope is admitted by the
 // protocol's own replay, so a challenge here is one a hub would store.
 

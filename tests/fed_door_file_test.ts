@@ -1,5 +1,5 @@
 // tests/fed_door_file_test.ts — a node started again and again keeps one day's
-// share for a dormant member it runs (SPEC §5.2.2). The commands a scheduler
+// share for a dormant member it runs (SPEC §5.2.3). The commands a scheduler
 // runs, with a hub and a model in memory; only the node's own folder is real.
 // Prints `ok   ID` or `FAIL ID: detail` as tests/mutants.py reads.
 
