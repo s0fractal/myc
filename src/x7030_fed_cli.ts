@@ -511,8 +511,6 @@ export async function main(argv: string[]): Promise<void> {
             const question = ids[i];
             const has = (k: Kept[]) =>
               k.some((x) => x.question === question && x.model === model);
-            // Read again: another `draft` may write the same file meanwhile.
-            kept = readStore(store);
             if (has(kept)) continue;
             console.error(`${file} by ${model}`);
             const { text } = await chat(model, needPrompt(q, q.words), 42);

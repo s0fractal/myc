@@ -24,6 +24,7 @@ import {
   BUDGET_RULES,
   budgets,
   parseBudgetRule,
+  replayBudgets,
 } from "../src/x7060_fed_budget.ts";
 import { revealBody, type Sealed, sealOf } from "../src/x7055_fed_seal.ts";
 import {
@@ -854,6 +855,125 @@ async function cases(): Promise<void> {
         w.classes.count.members[0].name === "m1-new" &&
         b.members[m1.pub].name === "m1-new",
       JSON.stringify({ wm: w.classes.count.members, bm: b.members[m1.pub] }),
+    );
+  }
+
+  // --- WITNESS-ONCE ----------------------------------------------------
+  {
+    // Who refutes one answer twice told it apart once, on the later of the two
+    // days and by the model it was then, whichever the log holds first; and a
+    // seal opened again settles nothing again.
+    const op = await seedKey("once-op");
+    const m1 = await seedKey("once-m1"), m2 = await seedKey("once-m2");
+    const r = rosterOf(["op", op]);
+    const on = (day: number) => `2026-12-0${day}T00:00:00Z`;
+    const q = await sign(op, "ask", {
+      prompt: `Right or wrong?\n\n${WRONG_SEAL.statement}`,
+      to: [],
+      seed: 1,
+      sealed: await sealOf(WRONG_SEAL),
+    }, on(1));
+    const said = await ans(m2, await envelopeId(q), "RIGHT, 4 letters", on(1));
+    const target = await envelopeId(said);
+    const against = async (day: number, quote: string) =>
+      await sign(m1, "challenge", {
+        target,
+        quote,
+        claimed: WRONG_SEAL.claimed,
+        check: WRONG_SEAL.check,
+        expect: WRONG_SEAL.expect,
+      }, on(day));
+    const opened = revealBody(await envelopeId(q), WRONG_SEAL);
+    const seen: string[] = [];
+    for (const days of [[2, 4], [4, 2]]) {
+      const log = [
+        await card(op, m1, "m1", "first", on(1)),
+        await card(op, m2, "m2", "x", on(1)),
+        q,
+        said,
+        await against(days[0], "RIGHT, 4"),
+        await card(op, m1, "m1", "second", on(days[1])),
+        await against(days[1], "4 letters"),
+        await sign(op, "reveal", opened, on(5)),
+        await sign(op, "reveal", opened, on(6)),
+      ];
+      const { admitted, rejected } = await replay(r, log);
+      const w = witnesses(admitted, { asOf: "2026-12-09" });
+      seen.push(JSON.stringify([
+        rejected.length,
+        replayBudgets(admitted, "default").told.length,
+        ...w.classes.count.members.concat(w.classes.arith.members)
+          .map((x) => [x.count, x.last_day, x.model]),
+      ]));
+    }
+    check(
+      "WITNESS-ONCE",
+      seen.join() ===
+        '[0,2,[1,"2026-12-04","second"]],[0,2,[1,"2026-12-04","first"]]',
+      seen.join(),
+    );
+
+    // Over two questions the model named is the one of the newest hit.
+    const log = [await card(op, m1, "m1", "first", on(1))];
+    for (const day of [1, 3]) {
+      if (day === 3) log.push(await card(op, m1, "m1", "second", on(2)));
+      const ask = await sign(op, "ask", {
+        prompt: "How many r in 'strawberry'?",
+        to: [],
+        seed: day,
+      }, on(day));
+      const id = await envelopeId(ask);
+      log.push(
+        ask,
+        await ans(m1, id, "3", on(day)),
+        await sign(op, "check", {
+          ask: id,
+          check: { op: "count", text: "strawberry", needle: "r" },
+          expect: 3,
+        }, on(day)),
+      );
+    }
+    const { admitted } = await replay(r, log);
+    const [hit] = witnesses(admitted, { asOf: "2026-12-09" }).classes.count
+      .members;
+    check(
+      "WITNESS-NEWEST-MODEL",
+      hit.count === 2 && hit.model === "second" &&
+        hit.last_day === "2026-12-03",
+      JSON.stringify(hit),
+    );
+    const windows = [0, -1, 1.5, NaN, Infinity].map((windowDays) => {
+      try {
+        return witnesses(admitted, { windowDays }).as_of;
+      } catch (e) {
+        return (e as Error).message.split(" ")[0];
+      }
+    });
+    check(
+      "WITNESS-WINDOW",
+      windows.every((x) => x === "INVALID_WINDOW"),
+      windows.join(),
+    );
+  }
+
+  // --- SILENCE-NAMED ---------------------------------------------------
+  {
+    // An ask to named members silences nobody it was not put to.
+    const op = await seedKey("named-op");
+    const [m1, m2] = [await seedKey("named-m1"), await seedKey("named-m2")];
+    const late = "2027-02-15T00:00:00Z";
+    const { admitted } = await replay(rosterOf(["op", op]), [
+      await card(op, m1, "m1", "x", "2026-12-01T00:00:00Z"),
+      await card(op, m2, "m2", "x", "2026-12-01T00:00:00Z"),
+      await sign(op, "ask", { prompt: "q", to: [m1.pub], seed: 1 }, late),
+      await sign(op, "ask", { prompt: "q", to: [], seed: 2 }, late),
+    ]);
+    const by = silenceByRule(admitted, "default", "2027-02-15")
+      .silenced_by_member;
+    check(
+      "SILENCE-NAMED",
+      by[m1.pub] === 2 && by[m2.pub] === 1,
+      JSON.stringify(by),
     );
   }
 

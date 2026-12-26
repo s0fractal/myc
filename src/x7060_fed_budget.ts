@@ -151,7 +151,6 @@ export function replayBudgets(
   asOf?: string,
 ): Replay {
   const state = new Map<string, Replayed>();
-  const revoked = new Set<string>();
   // Asks no check has settled yet, with each member's first answer.
   const open = new Map<
     string,
@@ -187,10 +186,7 @@ export function replayBudgets(
 
   let day: number | null = null;
   const advance = (to: number) => {
-    if (day === null) {
-      day = to;
-      return;
-    }
+    day ??= to;
     for (; day < to; day++) {
       const nextDay = dayName(day + 1);
       for (const m of state.values()) {
@@ -295,7 +291,7 @@ export function replayBudgets(
         refute(envId, at, c);
       }
     }
-    waiting.delete(ask);
+    waiting.delete(ask); // the log may open a seal again
   };
 
   const stop = asOf !== undefined ? dayGiven(asOf) : null;
@@ -330,31 +326,27 @@ export function replayBudgets(
     }
     switch (env.type) {
       case "card": {
-        const pub = String(b.member);
-        if (!revoked.has(pub)) {
-          const modelObj = (b.model ?? {}) as Record<string, unknown>;
-          const cur = state.get(pub);
-          if (cur) {
-            cur.name = String(b.name);
-            cur.model = String(modelObj.name ?? "");
-          } else {
-            state.set(pub, {
-              name: String(b.name),
-              first: String(b.name),
-              operator: env.from,
-              model: String(modelObj.name ?? ""),
-              budget: BUDGET.START,
-              dormant: false,
-              confirmed: 0,
-              challenges: 0,
-              silentSince: null,
-            });
-          }
+        const pub = String(b.member), name = String(b.name);
+        const { name: m } = (b.model ?? {}) as Record<string, unknown>;
+        const model = String(m ?? "");
+        const cur = state.get(pub);
+        if (cur) Object.assign(cur, { name, model });
+        else {
+          state.set(pub, {
+            name,
+            first: name,
+            operator: env.from,
+            model,
+            budget: BUDGET.START,
+            dormant: false,
+            confirmed: 0,
+            challenges: 0,
+            silentSince: null,
+          });
         }
         break;
       }
       case "revoke":
-        revoked.add(String(b.member));
         state.delete(String(b.member));
         break;
       case "ask": {

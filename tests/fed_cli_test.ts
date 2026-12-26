@@ -269,11 +269,12 @@ async function walked(home: string): Promise<void> {
     ...question,
     record: await sha256Hex(canonical(done)),
   });
+  let installed = ["ann:1", "bob:1", "bge-m3"], publicReads = 0;
   // No port is opened: the models, the public store and two hubs answer here.
   const model = (url: string, init?: RequestInit) => {
     if (url.endsWith("/api/tags")) {
       return Response.json({
-        models: ["ann:1", "bob:1", "bge-m3"].map((name) => ({
+        models: installed.map((name) => ({
           name,
           digest: `${name}-digest`,
         })),
@@ -298,6 +299,7 @@ async function walked(home: string): Promise<void> {
   const reply = async (url: string, init?: RequestInit) => {
     if (url.startsWith("http://ollama.example/")) return model(url, init);
     if (url.startsWith("https://raw.githubusercontent.com/")) {
+      publicReads++;
       const lines = [record, done].map((r) => JSON.stringify({ record: r }));
       return new Response(lines.join("\n") + "\n");
     }
@@ -375,6 +377,9 @@ async function walked(home: string): Promise<void> {
     await run("check", one, ...count);
     await run("check", one, "--count", "a", "--in", "raspberry");
     await run("replay", ann);
+    installed = ["bob:1"];
+    await run("replay", ann);
+    installed = ["ann:1", "bob:1", "bge-m3"];
     await run("mirror");
     await run("mirror", "--to", `file:${other}`, "--diff");
     await run("mirror", "--to", `file:${other}`);
@@ -395,8 +400,14 @@ async function walked(home: string): Promise<void> {
     await run("need", over);
     await run("need", q, "--by", "ann", "--dry-run");
     const served = (await run("need", q, "--by", "ann")).out.trim();
+    Deno.mkdirSync(join(folder, "drafts")); // no question, and not read as one
     await run("needs", "--dir", folder);
     await run("node", "--once");
+    // Two asks of one store: it is fetched once.
+    await run("need", q);
+    publicReads = 0;
+    await run("needs", "--dir", folder, "--json");
+    check("CLI-NEEDS-ONCE", publicReads === 1, `${publicReads} fetches`);
     await run("needs", "--dir", folder);
     await run("needs", "--dir", folder, "--json");
     const shut = ["--hub", "https://shut.example"];
@@ -429,6 +440,31 @@ async function walked(home: string): Promise<void> {
     await run("status");
     await run("verify");
     await run("nothing");
+    {
+      // `serve` listens on this machine only, on the port it is told, and a
+      // node with no --once waits its interval between two rounds.
+      const real = { serve: Deno.serve, timer: globalThis.setTimeout };
+      const at: unknown[] = [];
+      Object.assign(Deno, { serve: (o: unknown) => void at.push(o) });
+      globalThis.setTimeout = ((_f: unknown, ms: number) => {
+        at.push(ms);
+        throw new Exit(0);
+      }) as unknown as typeof setTimeout;
+      let served: Ran;
+      try {
+        served = await fed("serve", "--port", "8123", "--roster", roster);
+        await fed("node", "--interval", "7", "--roster", roster);
+      } finally {
+        Object.assign(Deno, { serve: real.serve });
+        globalThis.setTimeout = real.timer;
+      }
+      check(
+        "CLI-WAITS",
+        JSON.stringify(at) === '[{"port":8123,"hostname":"127.0.0.1"},7000]' &&
+          served.err.includes("http://127.0.0.1:8123/fed/v0"),
+        JSON.stringify([at, served]),
+      );
+    }
     const help = await fed();
     check("CLI-HELP", help.code === 0 && text.includes(help.out), help.err);
   } finally {

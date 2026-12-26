@@ -136,6 +136,16 @@ function shapes(): void {
     ],
     ["reveal", "claimed", [null, "3", true], "reveal.claimed"],
     ["reveal", "expect", [null, "2", true], "reveal.expect"],
+    ...(["check", "reveal"] as const).map((
+      t,
+    ): [string, string, unknown[], string] => [t, "check", [
+      ...ODD,
+      [],
+      {},
+      { op: "arith" },
+      { op: "arith", text: "1 + 1", needle: "1" },
+      { op: "test", text: "f(1) == 2" },
+    ], `${t}.check`]),
   ];
   const passed = Object.keys(BODIES).filter((t) =>
     shapeProblems(whole(t)).length

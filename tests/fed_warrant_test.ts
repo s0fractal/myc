@@ -13,7 +13,10 @@ import {
 } from "../src/x7000_fed_envelope.ts";
 import { replay, type Roster } from "../src/x7010_fed_hub.ts";
 import { localHub } from "../src/x7020_fed_node.ts";
-import { exportRoundToWarrant } from "../src/x7040_fed_warrant.ts";
+import {
+  exportRoundToWarrant,
+  warrantRecordId,
+} from "../src/x7040_fed_warrant.ts";
 import { main as cliMain } from "../src/x7030_fed_cli.ts";
 
 const AT = "2026-12-11T00:00:00Z";
@@ -235,6 +238,12 @@ Deno.test("an export of every type, with the texts a member may send, is a store
       const out = join(tmp, name);
       const summary = await exportRoundToWarrant(out, roster, [...some], opts);
       assertEquals(summary.exported, want);
+      // The store's lines are in the order of their ids, whoever wrote them.
+      const ids = await Promise.all(
+        Deno.readTextFileSync(join(out, ".warrant", "records.jsonl")).trim()
+          .split("\n").map((l) => warrantRecordId(JSON.parse(l).record)),
+      );
+      assertEquals(ids, ids.toSorted());
       if (!runner) continue;
       const status = await warrantStatus(runner, out);
       assertEquals(status.rejected, 0);
