@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+- **The daily round asks about faults that happened, and a program is thought over** (MYC-19). From `ROUND_RUN_FROM` two days in three show a
+  program: one of eight models of faults that a review found in our repositories, or the loop. A model shows how the code decided before the repair
+  and since, over one whole number, and the member is asked for the smallest at which the two part; the existing op `run` settles it, so the
+  protocol is the same and no day already asked changes. They are models, written by hand and naming the finding they came from, for the
+  replayer runs none of the 487 functions those repairs changed as it stands. A question that shows a program is asked with the model's thinking
+  on, where it has the switch, and the answer's `options` say `think`, so `fed replay` asks the same way: of ten such questions
+  `gemma4:31b` answered four at once and ten after thinking. Cases ROUND-RUN, CHAT-PROGRAM, ANSWER-THOUGHT; mutants RR01-RR04, TH01-TH05.
 - **`fed ask --to ""` asks nobody, and `--seed` takes a whole number.** An empty `--to`, as a script's unset variable leaves it, went to every
   member; `--seed seven` was read as 0. Both are refused before anything is signed. `fed show` no longer prints `undefined ms` for an answer
   that states no time. Found by a transcript of the whole command line, which no test read before: what the reading commands print of two fixed

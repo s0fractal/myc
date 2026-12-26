@@ -15,7 +15,6 @@ import {
 } from "./x7000_fed_envelope.ts";
 import {
   answerVerdict,
-  dailyQuestion,
   isSeal,
   reproduceCheck,
   stanceScore,
@@ -84,6 +83,7 @@ import {
   unlike,
   wordsIn,
 } from "./x7090_fed_need.ts";
+import { dailyQuestion } from "./x7095_fed_round.ts";
 import { exportRoundToWarrant, mirrorSync } from "./x7040_fed_warrant.ts";
 
 /** Two a day with a fair coin each: about 30 wrong statements in 30 days. */
@@ -1092,7 +1092,7 @@ export async function main(argv: string[]): Promise<void> {
         ask: string;
         text_sha256: string;
         model: { name: string; digest: string };
-        options: { seed: number; num_predict?: number };
+        options: { seed: number; num_predict?: number; think?: boolean };
       };
       const ask = v.byId.get(b.ask)!.body as { prompt: string };
       const local = (await localModels()).find((m) => m.name === b.model.name);
@@ -1101,7 +1101,8 @@ export async function main(argv: string[]): Promise<void> {
         b.model.name,
         ask.prompt,
         b.options.seed,
-        b.options.num_predict,
+        b.options.num_predict ?? 1024,
+        b.options.think === true,
       );
       const h = await sha256Hex(res.text);
       console.log(JSON.stringify(

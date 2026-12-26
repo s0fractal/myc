@@ -23,7 +23,7 @@ import {
 } from "../src/x7010_fed_hub.ts";
 import {
   chat,
-  type FileBackend,
+  FileBackend,
   type Hub,
   hubRoutes,
   initKeys,
@@ -41,6 +41,7 @@ import {
   view,
   writeWhole,
 } from "../src/x7020_fed_node.ts";
+import { main } from "../src/x7030_fed_cli.ts";
 
 const failures: string[] = [];
 function check(id: string, ok: boolean, detail = ""): void {
@@ -449,6 +450,97 @@ async function models(): Promise<void> {
       'fell: ollama m: HTTP 500 {"error":"e"} true:1024',
     ],
   ];
+  // A question that shows a program: thought over, under the longer limit, and
+  // said to be so only where the model has the switch.
+  const program = "What does it print?\n\n```\nprint(1 + 1)\n```\n\nSay it.";
+  type Asked = { think?: boolean; options: { num_predict: number } };
+  const how = async (refuses: boolean, prompt: string, first?: number) => {
+    const calls: string[] = [];
+    const out = await serving(async (r) => {
+      const b = await r.json() as Asked;
+      calls.push(`${b.think}:${b.options.num_predict}`);
+      return refuses && b.think !== undefined
+        ? Response.json({}, { status: 400 })
+        : Response.json({ message: { content: "2" }, done_reason: "stop" });
+    }, async (base) => {
+      Deno.env.set("OLLAMA_HOST", base);
+      const x = await chat("m", prompt, 1, first);
+      return `${x.think}/${x.num_predict}`;
+    });
+    return `${out} ${calls}`;
+  };
+  const thought = [
+    await how(false, program),
+    await how(true, program),
+    await how(false, program, 200),
+    await how(false, "Write a program.\n\n```\ndef f(n):\n```\n"),
+    await how(false, "What does print(1) print?"),
+  ].join("; ");
+  check(
+    "CHAT-PROGRAM",
+    thought ===
+      `true/${T} true:${T}; undefined/${T} true:${T},undefined:${T}; ` +
+        "undefined/200 false:200; undefined/1024 false:1024; " +
+        "undefined/1024 false:1024",
+    thought,
+  );
+  {
+    // The answer says that it was thought over, and a replay asks the same way.
+    const w = await world(), home = Deno.makeTempDirSync();
+    await w.card(w.a, "m:a");
+    const q = await w.ask(program);
+    const seen: string[] = [];
+    const real = { log: console.log, home: Deno.env.get("MYC_FED_HOME") };
+    let told = "";
+    try {
+      await serving(async (r) => {
+        if (new URL(r.url).pathname === "/api/tags") {
+          return Response.json({ models: [{ name: "m:a", digest: "d" }] });
+        }
+        const b = await r.json() as Asked;
+        seen.push(`${b.think}:${b.options.num_predict}`);
+        return Response.json({
+          message: { content: "2" },
+          done_reason: "stop",
+        });
+      }, async (base) => {
+        Deno.env.set("OLLAMA_HOST", base);
+        Deno.env.set("MYC_FED_HOME", home);
+        await nodeOnce(
+          { node: "n", operator: w.op, members: { "m:a": w.a } },
+          w.roster,
+          w.hub,
+          { stances: false, log: () => {} },
+        );
+        const log = await w.hub.log();
+        const ans = log.find((e) => e.type === "answer" && e.body.ask === q)!;
+        told = canonical(ans.body.options as Json);
+        const at = join(home, "h.json"), ros = join(home, "roster.json");
+        Deno.writeTextFileSync(ros, JSON.stringify(w.roster));
+        const held = new FileBackend(at);
+        for (const e of log) await admit(held, w.roster, e);
+        console.log = () => {};
+        await main([
+          "replay",
+          await envelopeId(ans),
+          "--hub",
+          `file:${at}`,
+          "--roster",
+          ros,
+        ]);
+      });
+    } finally {
+      console.log = real.log;
+      if (real.home === undefined) Deno.env.delete("MYC_FED_HOME");
+      else Deno.env.set("MYC_FED_HOME", real.home);
+    }
+    check(
+      "ANSWER-THOUGHT",
+      told === `{"num_predict":${T},"seed":7,"temperature":0,"think":true}` &&
+        seen.join() === `true:${T},true:${T}`,
+      `${told} ${seen}`,
+    );
+  }
   if (was === undefined) Deno.env.delete("OLLAMA_HOST");
   else Deno.env.set("OLLAMA_HOST", was);
   const bad = cases.filter(([g, w]) => g !== w).map((x) => x.join(" not "));

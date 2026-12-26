@@ -433,11 +433,20 @@ export interface ChatResult {
   done_reason: string;
   /** The token limit of the call that gave the text. */
   num_predict: number;
+  /** Whether the model was let think before it wrote. */
+  think?: true;
 }
 
 /** The second limit: some models (qwen3-vl:8b) think whatever `think` says,
  * and spend the first limit before they write a word. */
 export const THINKING_PREDICT = 8192;
+
+/** Whether a question shows a program to run. What one prints is worked out and
+ * not recalled: of ten such questions gemma4:31b answered four at once and ten
+ * after thinking, and an answer that shows its work is read by the first number
+ * of the work. */
+export const showsProgram = (prompt: string): boolean =>
+  /^```\n[^]*^print\([^]*^```$/m.test(prompt);
 
 /** One reply of a local model. A reply cut at the limit with no text in it is
  * asked for once more under THINKING_PREDICT. */
@@ -445,9 +454,11 @@ export async function chat(
   model: string,
   prompt: string,
   seed: number,
-  numPredict = 1024,
+  numPredict?: number,
+  think = numPredict === undefined && showsProgram(prompt),
 ): Promise<ChatResult> {
-  let limit = numPredict;
+  let limit = numPredict ?? (think ? THINKING_PREDICT : 1024);
+  let thought = think;
   const call = async (think: boolean | undefined) => {
     const body: Record<string, unknown> = {
       model,
@@ -464,9 +475,10 @@ export async function chat(
     });
   };
   const reply = async () => {
-    let r = await call(false);
+    let r = await call(think);
     if (r.status === 400) {
       await r.body?.cancel();
+      thought = false;
       r = await call(undefined); // the model has no thinking switch
     }
     if (!r.ok) {
@@ -486,7 +498,12 @@ export async function chat(
     limit = THINKING_PREDICT;
     got = await reply();
   }
-  return { ...got, eval_ms: Date.now() - t0, num_predict: limit };
+  return {
+    ...got,
+    eval_ms: Date.now() - t0,
+    num_predict: limit,
+    ...(thought ? { think: true as const } : {}),
+  };
 }
 
 // ---- reading a log ------------------------------------------------------
@@ -780,6 +797,7 @@ export async function nodeOnce(
           temperature: 0,
           seed: b.seed,
           num_predict: res.num_predict,
+          ...(res.think ? { think: true } : {}),
         },
         eval_ms: res.eval_ms,
         done_reason: res.done_reason,

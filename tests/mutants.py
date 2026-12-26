@@ -26,6 +26,7 @@ WORKERS = min(4, os.cpu_count() or 1)     # what a hosted runner has; one by one
 T = "tests/fed0_test.ts"
 ENV, HUB, WAR = "src/x7000_fed_envelope.ts", "src/x7010_fed_hub.ts", "src/x7040_fed_warrant.ts"
 RP = "src/x7040_fed_replayer.ts"
+RND = "src/x7095_fed_round.ts"
 CK, BG = "src/x7050_fed_check.ts", "src/x7060_fed_budget.ts"
 SEL = "src/x7070_fed_selection.ts"
 TS = "tests/fed_selection_test.ts"
@@ -60,10 +61,17 @@ MUTANTS = [
     ("FP4", NODE, "    spec = Deno.readTextFileSync(SPEC_PATH);\n", "", NODE_T, ["SERVE-ROUTES"]),
     ("FP5", HUB, "if (!url.pathname.startsWith(FED_PREFIX)) return null;", "", NODE_T, ["SERVE-ROUTES"]),
     ("NR33", CLI, 'if (!(interval > 0)) die("--interval', 'if (false) die("--interval', NODE_T, ["NODE-INTERVAL"]),
-    # the round's program: from its day, one day in three, its number not shown
-    ("RR01", CK, "day >= ROUND_RUN_FROM && ", "", T, ["ROUND-RUN"]),
-    ("RR02", CK, "h[15] % 3 === 0", "h[15] % 1 === 0", T, ["ROUND-RUN"]),
-    ("RR03", CK, "!integerTokens(text).includes(gives) && ", "", T, ["ROUND-RUN"]),
+    # the round's program: from its day, two days in three, its number not shown
+    ("RR01", RND, "day >= ROUND_RUN_FROM && ", "", T, ["ROUND-RUN"]),
+    ("RR02", RND, "h[15] % 3 > 0", "h[15] % 3 >= 0", T, ["ROUND-RUN"]),
+    ("RR03", RND, "if (!integerTokens(text).includes(gives) && gives > 0) return text;", "if (gives > 0) return text;", T, ["ROUND-RUN"]),
+    ("RR04", RND, "    if (!integerTokens(text).includes(gives)) return text;", "    return text;", T, ["ROUND-RUN"]),
+    # a question that shows a program is thought over, and the answer says so
+    ("TH01", NODE, "think = numPredict === undefined && showsProgram(prompt),", "think = false,", NODE_T, ["CHAT-PROGRAM"]),
+    ("TH02", NODE, "think = numPredict === undefined && showsProgram(prompt),", "think = showsProgram(prompt),", NODE_T, ["CHAT-PROGRAM"]),
+    ("TH03", NODE, "      thought = false;\n", "", NODE_T, ["CHAT-PROGRAM"]),
+    ("TH04", NODE, "          ...(res.think ? { think: true } : {}),\n", "", NODE_T, ["ANSWER-THOUGHT"]),
+    ("TH05", CLI, "        b.options.think === true,\n", "", NODE_T, ["ANSWER-THOUGHT"]),
     # a node's round, its hub over HTTP, its models, its files
     ("NR01", NODE, 'if (now.members[name])',
      'if (now.members[name] === null)', NODE_T, ["KEYS-STAY"]),
@@ -361,14 +369,14 @@ MUTANTS = [
     ("FM63", NODE, 'got.text === "" && got.done_reason === "length" && limit < THINKING_PREDICT', "limit < THINKING_PREDICT",
      T, ["CHAT-ONCE"]),
     ("FM53", BG, "Math.ceil((b * BUDGET.DECAY_NUM)", "Math.floor((b * BUDGET.DECAY_NUM)", T, ["BUDGET-DORMANT"]),
-    ("FM55", CK, "const needle = letters[h[2] % letters.length];", 'const needle = "z";', T, ["ROUND-DAY"]),
+    ("FM55", RND, "const needle = letters[h[2] % letters.length];", 'const needle = "z";', T, ["ROUND-DAY"]),
     ("FM56", RP, "for (const f of term.split(\"*\")) prod *= Number(f.trim());",
      "for (const f of term.split(\"*\")) prod += Number(f.trim());", T, ["ARITH-RUN"]),
     ("FM57", RP, "if (!Number.isSafeInteger(prod) || !Number.isSafeInteger(sum)) {", "if (false) {", T, ["ARITH-RUN"]),
     ("FM58", RP, "if (keys !== want) {", "if (false) {", T, ["ARITH-SHAPE"]),
     ("FM59", RP, "export const ARITH = /^ *[0-9]{1,9}( *[+*] *[0-9]{1,9})* *$/;",
      "export const ARITH = /^[0-9 +*()-]+$/;", T, ["ARITH-SHAPE"]),
-    ("FM60", CK, "if (day >= ROUND_MIX_FROM && h[5] % 2 === 0) {", "if (h[5] % 2 === 0) {", T, ["ROUND-MIX"]),
+    ("FM60", RND, "if (day >= ROUND_MIX_FROM && h[5] % 2 === 0) {", "if (h[5] % 2 === 0) {", T, ["ROUND-MIX"]),
     ("FM61", CK, "return integerTokens(text).find((n) => !given.has(n)) ?? null;", "return integerTokens(text).at(-1) ?? null;", T, ["CHECK-TOKEN"]),
     ("FM64", SL, "if (await sealOf(body) !== ask.sealed) {", "if (false) {", T, ["SEAL-MATCH", "VEC-JUDGE"]),
     ("FM65", SL, 'if (!isSeal(ask.sealed)) return "NOT_SEALED the ask carries no seal";', "", T, ["SEAL-NONE"]),
@@ -501,7 +509,7 @@ MUTANTS = [
     ("DL3", WAR, "const start = selected[0]?.env.at ?? nowAt();", "const start = nowAt();", T, ["EXPORT-TIMES"]),
     ("DL4", WAR, "cardByMember.set(m, signed.id);", "cardByMember.set(m, item.id);", T, ["EXPORT-REVOKE"]),
     ("DL5", CK, '  p.push(...checkObjectShape(body.check, "reveal"));\n', "", SHAPE_T, ["SHAPE-FIELDS"]),
-    ("DL6", CK, "  if (w2 === w1) w2 = ROUND_WORDS[(h[1] + 1) % ROUND_WORDS.length];\n", "", T, ["ROUND-WORDS"]),
+    ("DL6", RND, "  if (w2 === w1) w2 = ROUND_WORDS[(h[1] + 1) % ROUND_WORDS.length];\n", "", T, ["ROUND-WORDS"]),
     ("DL7", SL, '  if (r.length !== 32) throw new Error("a sealed question needs 32 bytes");\n', "", T, ["SEAL-DRAW"]),
     ("DL8", CLI, "        stores.set(name, text);\n", "", CLI_T, ["CLI-NEEDS-ONCE"]),
     ("DL9", CLI, '        if (!e.name.endsWith(".json")) continue;\n', "", CLI_T, ["CLI-WALK"]),

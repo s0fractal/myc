@@ -61,12 +61,15 @@ import {
 } from "../src/x7040_fed_replayer.ts";
 import {
   answerVerdict,
-  dailyQuestion,
   reproduceCheck,
-  ROUND_RUN_FROM,
   stanceScore,
   statedInteger,
 } from "../src/x7050_fed_check.ts";
+import {
+  dailyQuestion,
+  FAULTS,
+  ROUND_RUN_FROM,
+} from "../src/x7095_fed_round.ts";
 import { BUDGET, budgets } from "../src/x7060_fed_budget.ts";
 import {
   callOf,
@@ -2001,7 +2004,7 @@ async function cases(): Promise<void> {
         `${old.check.op} ${mixed.check.text}`,
       );
       {
-        // A program one day in three or so, from its first day and not before:
+        // A program two days in three or so, from its first day and not before:
         // a day asked keeps its question. Its number is none that it shows, so
         // an answer that gives it is read by it.
         const days = Array.from(
@@ -2012,11 +2015,28 @@ async function cases(): Promise<void> {
         );
         const bad: string[] = [];
         const kinds = new Map<string, number>();
+        const shown = new Set<string>();
         for (const day of days) {
           const q = await dailyQuestion(day);
           if (q.check.op !== "run") continue;
           const n = runCheck(q.check);
           kinds.set(q.check.text, n);
+          const fault = FAULTS.find((f) => q.prompt.includes(f.words));
+          shown.add(fault?.finding ?? "the loop");
+          // It is the first number at which the two part, and not the last tried.
+          const at = (f: string, x: number) =>
+            runCheck({
+              op: "run",
+              text: q.check.text.replace(
+                /print\(.*\)$/,
+                `print(${f}(${x}) + 0)`,
+              ),
+            });
+          if (
+            fault &&
+            (n >= 2000 || at("was", n) === at("now", n) ||
+              at("was", n - 1) !== at("now", n - 1))
+          ) bad.push(`${day} ${fault.finding}`);
           if (
             day < ROUND_RUN_FROM ||
             answerVerdict(`${n}. The loop adds up.`, n, q.prompt) !==
@@ -2027,7 +2047,8 @@ async function cases(): Promise<void> {
         const all = days.length - 100;
         check(
           "ROUND-RUN",
-          !bad.length && kinds.size > all / 5 && kinds.size < all / 2 &&
+          !bad.length && kinds.size > all / 2 && kinds.size < all * 4 / 5 &&
+            shown.size === FAULTS.length + 1 &&
             new Set(kinds.values()).size > 40,
           `${bad.slice(0, 3)}; ${kinds.size} programs of ${all} days, ${
             new Set(kinds.values()).size
