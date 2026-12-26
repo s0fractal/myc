@@ -499,6 +499,27 @@ const CORS = {
 function json(body: unknown, status = 200): Response {
   return written(JSON.stringify(body, null, 2), status);
 }
+/** The largest request body read: an envelope of 65536 canonical bytes may be
+ * sent with some space around its members, or its letters escaped. */
+const MAX_BODY_BYTES = 210_000;
+/** The body of `request`, or null once it is longer than `max` bytes: a sender
+ * decides how much it sends, the hub how much it holds. */
+async function bounded(request: Request, max: number): Promise<string | null> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  const reader = request.body?.getReader();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    parts.push(value);
+  }
+  return await new Blob(parts as BlobPart[]).text();
+}
 /** A response of JSON already written. What senders wrote goes out this way, in
  * the bytes stored: indented, an envelope of 4 kB nested two thousand deep made
  * a page of 8 MB, and anyone may have a challenge stored. */
@@ -588,8 +609,8 @@ export async function handleFed(
     return m ? json(m) : json({ error: "not a member" }, 404);
   }
   if (path === "/envelopes" && request.method === "POST") {
-    const text = await request.text();
-    if (text.length > 70000) {
+    const text = await bounded(request, MAX_BODY_BYTES);
+    if (text === null) {
       return json({ ok: false, problems: ["TOO_LARGE request body"] }, 413);
     }
     let parsed: unknown;

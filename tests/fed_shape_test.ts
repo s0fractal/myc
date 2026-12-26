@@ -486,8 +486,30 @@ async function http(): Promise<void> {
 
   bad.length = 0;
   const before = be.map.size;
-  const huge = await get("/envelopes", post(`"${"x".repeat(70000)}"`));
+  const huge = await get("/envelopes", post(`"${"x".repeat(210_000)}"`));
   want("large", huge.status === 413 && huge.text.includes("TOO_LARGE"), huge);
+  // A body without end is left once it is too long, not read to its end.
+  let sent = 0, left = false;
+  const endless = await get("/envelopes", {
+    method: "POST",
+    body: new ReadableStream({
+      pull(c) {
+        if (sent > 5_000_000) return c.close();
+        sent += 10_000;
+        c.enqueue(new Uint8Array(10_000).fill(32));
+      },
+      cancel() {
+        left = true;
+      },
+    }),
+  });
+  want(
+    "endless",
+    endless.status === 413 && sent < 400_000 && left,
+    { status: endless.status, sent, left },
+  );
+  const empty = await get("/envelopes", { method: "POST" });
+  want("no body", empty.status === 400 && empty.text.includes("SHAPE"), empty);
   const text = await get("/envelopes", post("{"));
   want("no JSON", text.status === 400 && text.text.includes("SHAPE"), text);
   const shape = await get(

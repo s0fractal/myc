@@ -918,14 +918,21 @@ export async function main(argv: string[]): Promise<void> {
         die((err as Error).message);
       }
       const interval = Number(a.interval ?? 30) * 1000;
+      if (!(interval > 0)) die("--interval needs a number of seconds");
       const door = doorFile();
       while (true) {
-        const n = await nodeOnce(k, roster, hub(), {
-          stances: a.stances,
-          door,
-          rule,
-        });
-        console.error(`posted ${n}`);
+        try {
+          const n = await nodeOnce(k, roster, hub(), {
+            stances: a.stances,
+            door,
+            rule,
+          });
+          console.error(`posted ${n}`);
+        } catch (err) {
+          // A hub out of reach for a moment does not end the node.
+          if (a.once) throw err;
+          console.error(`round failed: ${(err as Error).message}`);
+        }
         if (a.once) return;
         await new Promise((r) => setTimeout(r, interval));
       }

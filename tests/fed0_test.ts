@@ -63,6 +63,7 @@ import {
   answerVerdict,
   dailyQuestion,
   reproduceCheck,
+  ROUND_RUN_FROM,
   stanceScore,
   statedInteger,
 } from "../src/x7050_fed_check.ts";
@@ -1987,6 +1988,40 @@ async function cases(): Promise<void> {
           mixed.check.text === "439 * 31 + 425",
         `${old.check.op} ${mixed.check.text}`,
       );
+      {
+        // A program one day in three or so, from its first day and not before:
+        // a day asked keeps its question. Its number is none that it shows, so
+        // an answer that gives it is read by it.
+        const days = Array.from(
+          { length: 400 },
+          (_, i) =>
+            new Date(Date.parse(ROUND_RUN_FROM) + (i - 100) * 86_400_000)
+              .toISOString().slice(0, 10),
+        );
+        const bad: string[] = [];
+        const kinds = new Map<string, number>();
+        for (const day of days) {
+          const q = await dailyQuestion(day);
+          if (q.check.op !== "run") continue;
+          const n = runCheck(q.check);
+          kinds.set(q.check.text, n);
+          if (
+            day < ROUND_RUN_FROM ||
+            answerVerdict(`${n}. The loop adds up.`, n, q.prompt) !==
+              "confirmed" ||
+            reproduceCheck({ check: q.check, expect: n }, q.prompt).problem
+          ) bad.push(day);
+        }
+        const all = days.length - 100;
+        check(
+          "ROUND-RUN",
+          !bad.length && kinds.size > all / 5 && kinds.size < all / 2 &&
+            new Set(kinds.values()).size > 40,
+          `${bad.slice(0, 3)}; ${kinds.size} programs of ${all} days, ${
+            new Set(kinds.values()).size
+          } numbers`,
+        );
+      }
     }
     // The log before its sealed asks: their budgets have cases of their own.
     const unsealed = s.log.slice(0, s.sealedFrom);

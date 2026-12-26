@@ -154,6 +154,33 @@ export function stanceScore(
  * letter-count question they were asked. */
 export const ROUND_MIX_FROM = "2026-12-17";
 
+/** The first day whose round may show a program and ask what it prints. Until
+ * then no round asked one, and no member had shown that it can tell. */
+export const ROUND_RUN_FROM = "2027-01-05";
+
+/** A short program drawn from a day's hash: a loop with a branch, so its number
+ * is worked out and not looked up: three rounds of it on one day, ten on another. No number it prints stands in it: the
+ * reading of an answer passes over the numbers of its question. */
+export function dailyProgram(h: Uint8Array): string {
+  const n = 3 + (h[11] % 8), a = 2 + (h[12] % 2), c = 1 + (h[14] % 5);
+  for (let b = 2 + (h[13] % 8);; b++) {
+    const text = [
+      "def f(n):",
+      `    total = ${c}`,
+      "    for i in range(1, n + 1):",
+      `        if i % ${a} == 0:`,
+      `            total += i * ${b}`,
+      "        else:",
+      "            total -= i",
+      "    return total",
+      "",
+      `print(f(${n}))`,
+    ].join("\n");
+    const gives = runCheck({ op: "run", text });
+    if (!integerTokens(text).includes(gives) && gives > 0) return text;
+  }
+}
+
 /** Words a daily round draws from: common, mixed letters, no apostrophes. */
 export const ROUND_WORDS = [
   "mississippi",
@@ -203,7 +230,7 @@ export async function dailyQuestion(day: string): Promise<{
   prompt: string;
   seed: number;
   check: { op: "count"; text: string; needle: string } | {
-    op: "arith";
+    op: "arith" | "run";
     text: string;
   };
 }> {
@@ -214,6 +241,16 @@ export async function dailyQuestion(day: string): Promise<{
     ),
   );
   const seed = ((h[3] << 8) | h[4]) & 0x7fff;
+  // From ROUND_RUN_FROM on, one day in three shows a program.
+  if (day >= ROUND_RUN_FROM && h[15] % 3 === 0) {
+    const text = dailyProgram(h);
+    return {
+      prompt: "What number does this program print?\n\n```\n" + text +
+        "\n```\n\nReply with the number first, then one sentence.",
+      seed,
+      check: { op: "run", text },
+    };
+  }
   // From ROUND_MIX_FROM on, one day in two (by the day's hash) asks an
   // arithmetic question instead: a * b + c, settled by the arith op.
   if (day >= ROUND_MIX_FROM && h[5] % 2 === 0) {

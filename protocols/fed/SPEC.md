@@ -374,9 +374,9 @@ one it can part from the reference.
   on one process has no such case: it takes one envelope at a time. The log of 2026-12-23 (689 envelopes) replays
   with none refused.
 - No encryption: everything on a hub is public.
-- Checks and challenges run two kinds of program (`count`, `arith`); an
-  answer whose error is not a count of text or a sum of products in its
-  question cannot be checked or challenged yet. Numbers written as words
+- Checks and challenges read counts of text and sums of products and run small
+  whole-number programs (§5.4); an answer whose error is none of these
+  cannot be checked or challenged yet. Numbers written as words
   ("two") are not read: such an answer is `silent`.
 - An answer's number is read as its first integer that the question does not
   contain, so an answer that shows its work before the result ("= 13609 +
