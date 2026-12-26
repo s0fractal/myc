@@ -727,10 +727,16 @@ def main():
 
 def deep(run):
     """What `run` returns, on a stack that holds the nesting an envelope's 65536 bytes can: Python's own JSON recurses."""
-    said = [2]
+    said = [1]
+
+    def held():
+        try:
+            said[0] = run()
+        except SystemExit as e:                  # argparse ends --help and a wrong call this way, and a thread keeps it
+            said[0] = e.code
     sys.setrecursionlimit(200000)
     threading.stack_size(1 << 29)
-    t = threading.Thread(target=lambda: said.__setitem__(0, run()))
+    t = threading.Thread(target=held)
     t.start()
     t.join()
     return said[0]

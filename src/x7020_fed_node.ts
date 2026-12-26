@@ -15,6 +15,7 @@ import {
 import { revealBody, type Sealed, sealedQuestion } from "./x7055_fed_seal.ts";
 import { isSeal } from "./x7050_fed_check.ts";
 import {
+  canonical,
   type Envelope,
   envelopeId,
   generateKeyPair,
@@ -304,7 +305,9 @@ export function remoteHub(base: string): Hub {
       const r = await fetch(`${root}/envelopes`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(env),
+        // Not the engine's own JSON, which recurses: a mirror passes on what
+        // others wrote, as deep as an envelope's size allows.
+        body: canonical(env),
       });
       const body = await r.json();
       return {

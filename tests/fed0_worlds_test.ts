@@ -686,6 +686,17 @@ Deno.test("two readers of one log agree (worlds)", async () => {
     mine === other && JSON.parse(mine).verdicts[0] === "ADMITTED",
     `ours ${mine.slice(0, 200)}, theirs ${other?.slice(0, 200)}`,
   );
+  // The reader works in a thread, which keeps what argparse ends the program
+  // with: help that was given is no failure, and a wrong call is one.
+  const ends = await Promise.all([["--help"], []].map(async (args) => {
+    const r = await new Deno.Command("python3", {
+      args: ["tests/fed0_reader.py", ...args],
+      stdout: "null",
+      stderr: "null",
+    }).output();
+    return r.code;
+  }));
+  check("READER-ENDS", `${ends}` === "0,2", `${ends}`);
   // Worlds that reached no refusal would agree about nothing.
   const never = CODES.filter((c) => !met.has(c));
   check("READERS-MEET", never.length === 0, `never met: ${never}`);

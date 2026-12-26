@@ -858,7 +858,9 @@ export async function main(argv: string[]): Promise<void> {
       const ask = v.byId.get(askId)!;
       const ab = ask.body as { prompt: string; to: string[] };
       if (a.json) {
-        return console.log(JSON.stringify(
+        // As a hub serves it: what senders wrote may be nested past what the
+        // engine's own writer holds, and indented it would be megabytes.
+        return console.log(canonical(
           {
             ask: { id: askId, ...ask },
             check: v.checks.has(askId)
@@ -879,9 +881,7 @@ export async function main(argv: string[]): Promise<void> {
                 ...y.env,
               })),
             })),
-          },
-          null,
-          2,
+          } as unknown as Json,
         ));
       }
       console.log(

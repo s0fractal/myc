@@ -165,6 +165,8 @@ A key that is neither an operator nor an active member MUST NOT have an `ask`, a
 
 Adding the type `challenge` changes no stored log: every earlier hub refused it as `SHAPE` and stored nothing, and the fifteen earlier vectors keep their bytes and verdicts.
 A change to the verdicts of the five earlier types is still a new protocol version.
+A program that refused what these rules admit, or admitted what they refuse, and no longer does, has changed no rule: the verdict of an envelope is what this document gives it, not what an earlier program gave.
+The changelog names the envelopes such a program read otherwise, and whether a log known to exist held one.
 
 ### 5.1 Checks
 

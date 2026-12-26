@@ -47,6 +47,13 @@ MUTANTS = [
      '    else if (todo.length > 6000) throw new Error("too deep");\n    else out.push(opened(next.value, todo));', SHAPE_T, ["NEST-ONE-READING"]),
     ("SH02", RD, '        plain, v = todo.pop()\n',
      '        plain, v = todo.pop()\n        if len(todo) > 3000:\n            raise ValueError("too deep")\n', WORLDS, ["READERS-DEEP"]),
+    ("SH90", NODE, 'body: canonical(env),', 'body: JSON.stringify(env),', SHAPE_T, ["MIRROR-DEEP"]),
+    ("SH91", CLI, """return console.log(canonical(
+          {
+            ask:""", """return console.log(JSON.stringify(
+          {
+            ask:""", SHAPE_T, ["SHOW-DEEP"]),
+    ("SH92", RD, "            said[0] = e.code\n", "            pass\n", WORLDS, ["READER-ENDS"]),
     ("SH03", HUB, 'if (raw) envelopes.push(raw);',
      'if (raw) envelopes.push(JSON.stringify(JSON.parse(raw), null, 2));', SHAPE_T, ["LOG-AS-STORED"]),
     ("SH04", HUB, 'return raw ? written(raw)',

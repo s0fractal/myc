@@ -22,6 +22,9 @@ import {
   replay,
   type Roster,
 } from "../src/x7010_fed_hub.ts";
+import { remoteHub } from "../src/x7020_fed_node.ts";
+import { main } from "../src/x7030_fed_cli.ts";
+import { mirrorSync } from "../src/x7040_fed_warrant.ts";
 
 const failures: string[] = [];
 function check(id: string, ok: boolean, detail = ""): void {
@@ -318,6 +321,82 @@ async function depth(): Promise<void> {
   check("LOG-AS-STORED", !said, said);
 }
 
+/** Two hubs over HTTP: what one admitted reaches the other, however deep, and
+ * what came after it too; and one ask is shown as it was signed. */
+async function passedOn(): Promise<void> {
+  const w = await world();
+  const asked = [1, 16000].map((d) =>
+    // A numeric name first: with one the engine's writer takes its slow road.
+    sign(w.op, "ask", {
+      prompt: `${d}?`,
+      to: [],
+      seed: 1,
+      "0": true,
+      x: nested(d).value,
+    }, "2026-12-25T00:00:00Z")
+  );
+  const [plain, deep] = await Promise.all(asked);
+  // No network here: an address is one of two hubs in memory.
+  const hubs: Record<string, MemoryBackend> = {
+    "a.example": new MemoryBackend(),
+    "b.example": new MemoryBackend(),
+  };
+  const real = { fetch: globalThis.fetch, read: Deno.readTextFileSync };
+  globalThis.fetch = (async (to: string, init?: RequestInit) => {
+    const r = new Request(to, init);
+    return await handleFed(r, hubs[new URL(to).hostname], w.roster);
+  }) as typeof fetch;
+  Deno.readTextFileSync = (path) =>
+    path === "roster.example" ? JSON.stringify(w.roster) : real.read(path);
+  const [a, b] = Object.keys(hubs).map((h) => remoteHub(`http://${h}`));
+  let said = "";
+  const print = console.log;
+  try {
+    for (const e of [deep, plain]) {
+      const r = await a.post(e);
+      if (!r.ok) said ||= `${r.problems}`;
+    }
+    await mirrorSync(a, b, w.roster);
+    const ids = await Promise.all([deep, plain].map(envelopeId));
+    const have = await Promise.all((await b.log()).map(envelopeId));
+    if (`${have}` !== `${ids}`) said ||= `${have.length} of 2 passed on`;
+  } catch (err) {
+    said ||= `${err}`.slice(0, 200);
+  }
+  check("MIRROR-DEEP", !said, said);
+  said = "";
+  try {
+    for (const e of [deep, plain]) {
+      const id = await envelopeId(e);
+      let text = "";
+      console.log = (x: string) => void (text += x);
+      try {
+        await main([
+          "show",
+          id,
+          "--json",
+          "--hub",
+          "http://a.example",
+          "--roster",
+          "roster.example",
+        ]);
+      } finally {
+        console.log = print;
+      }
+      const shown = JSON.parse(text).ask;
+      const { id: named, ...rest } = shown;
+      if (named !== id || canonical(rest) !== canonical(e)) {
+        said ||= `${id.slice(0, 12)} shown as ${text.slice(0, 80)}`;
+      }
+    }
+  } catch (err) {
+    said ||= `${err}`.slice(0, 200);
+  }
+  check("SHOW-DEEP", !said, said);
+  globalThis.fetch = real.fetch;
+  Deno.readTextFileSync = real.read;
+}
+
 async function http(): Promise<void> {
   const w = await world();
   const be = new MemoryBackend();
@@ -473,6 +552,7 @@ async function hexed(): Promise<void> {
 Deno.test("myc.fed/0 shapes, depth and the hub's address", async () => {
   shapes();
   await depth();
+  await passedOn();
   await http();
   await hexed();
   if (failures.length) throw new Error(`FAIL ${failures.join(" ")}`);
