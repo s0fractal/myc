@@ -202,7 +202,8 @@ export async function named(lines: string, id: string): Promise<Named | null> {
     const by = all.filter((x) =>
       x.kind === "attest" && x.body.target === v && x.actor !== actor &&
       match.every(([k, w]) =>
-        canonical((x.body[k] ?? null) as Json) === canonical(w as Json)
+        Object.hasOwn(x.body, k) && // left out is not `null`
+        canonical(x.body[k] as Json) === canonical(w as Json)
       )
     );
     return new Set(by.map((x) => x.actor)).size >=
