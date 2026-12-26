@@ -28,6 +28,7 @@ import {
   hubRoutes,
   initKeys,
   keepSeal,
+  loadRoster,
   loadSeals,
   localHub,
   memberKeys,
@@ -42,6 +43,7 @@ import {
   writeWhole,
 } from "../src/x7020_fed_node.ts";
 import { main } from "../src/x7030_fed_cli.ts";
+import { localPlace } from "../src/x7080_fed_trace.ts";
 
 const failures: string[] = [];
 function check(id: string, ok: boolean, detail = ""): void {
@@ -352,6 +354,67 @@ async function serving<T>(
   }
 }
 
+/** The roster and a writer's key: a file that holds something else is an error
+ * that names the file. */
+async function ownFiles(): Promise<void> {
+  const dir = Deno.makeTempDirSync();
+  try {
+    const file = join(dir, "roster.json"), keys = join(dir, "trace-keys");
+    const op = { key: "a", name: "b", since: "c" };
+    const read = async (text: string) => {
+      Deno.writeTextFileSync(file, text);
+      return `${await got(() =>
+        Promise.resolve().then(() => loadRoster(file).operators.length)
+      )}`;
+    };
+    const whole = await read(JSON.stringify({ operators: [op, op] }));
+    const hurt = [];
+    for (
+      const text of [
+        "",
+        "{",
+        "null",
+        "[]",
+        "{}",
+        '{"operators":{}}',
+        '{"operators":[null]}',
+        JSON.stringify({ operators: [op, { ...op, key: 1 }] }),
+      ]
+    ) hurt.push(await read(text));
+    Deno.removeSync(file);
+    hurt.push(
+      `${await got(() =>
+        Promise.resolve().then(() => loadRoster(file).operators.length)
+      )}`,
+    );
+    check(
+      "ROSTER-READ",
+      whole === "2" &&
+        hurt.every((x) => x.startsWith(`fell: ${file} cannot be read: `)),
+      `${whole}; ${hurt.join("; ")}`,
+    );
+    Deno.mkdirSync(keys);
+    const said = [];
+    for (const text of ["", "{", "null", '{"pub":1,"priv":"a"}']) {
+      Deno.writeTextFileSync(join(keys, "ann.json"), text);
+      said.push(
+        `${await got(() =>
+          Promise.resolve().then(() => localPlace(dir).key("ann"))
+        )}`,
+      );
+    }
+    check(
+      "TRACE-KEY-FILE",
+      said.every((x) =>
+        x.startsWith(`fell: ${join(keys, "ann.json")} cannot be read: `)
+      ) && localPlace(dir).key("bob") === null,
+      said.join("; "),
+    );
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
+}
+
 async function overHttp(): Promise<void> {
   const w = await world();
   const e = await sign(w.op, "ask", { prompt: "q", to: [], seed: 1 }, AT);
@@ -384,6 +447,35 @@ async function overHttp(): Promise<void> {
       read[3].startsWith("fell: hub log: ") &&
       read[4] === "fell: hub log: HTTP 500 in 1",
     read.join("; "),
+  );
+  // A page of something else, or no JSON at all, is said in the same words.
+  const odd: string[] = [];
+  for (
+    const text of [
+      "<html>",
+      "null",
+      "[]",
+      "{}",
+      '{"complete":true}',
+      '{"envelopes":"ab","complete":true}',
+      '{"envelopes":null,"complete":true}',
+      '{"envelopes":[],"complete":"no"}',
+    ]
+  ) {
+    odd.push(
+      await serving(
+        () => new Response(text),
+        async (base) =>
+          `${await got(async () => (await remoteHub(base).log()).length)}`,
+      ),
+    );
+  }
+  const strange = await log([{ ...page(null, false), cursor: 7 }]);
+  check(
+    "HUB-LOG-PAGE",
+    odd.every((x) => x === "fell: hub log: the answer is no page of a log") &&
+      strange === "fell: hub log: not complete, and no next page in 1",
+    `${odd.join("; ")}; ${strange}`,
   );
   const post = (r: () => Response) =>
     serving(
@@ -790,6 +882,7 @@ Deno.test("myc.fed/0 a node's round, its hub and its models", async () => {
   await rounds();
   await views();
   await overHttp();
+  await ownFiles();
   await models();
   await files();
   await fileHub();

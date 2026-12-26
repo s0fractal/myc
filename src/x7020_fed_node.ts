@@ -56,10 +56,6 @@ const HERE = dirname(fromFileUrl(import.meta.url));
 export const ROSTER_PATH = join(HERE, "..", "protocols", "fed", "roster.json");
 export const SPEC_PATH = join(HERE, "..", "protocols", "fed", "SPEC.md");
 
-export function loadRoster(path = ROSTER_PATH): Roster {
-  return JSON.parse(Deno.readTextFileSync(path)) as Roster;
-}
-
 // ---- keys ---------------------------------------------------------------
 
 export interface Keys {
@@ -104,8 +100,24 @@ export function readJson<T>(
 /** An object whose every value is as `is` says. */
 const each = (is: (v: unknown) => boolean) => (x: unknown) =>
   isObj(x) && Object.values(x).every(is);
-const isPair = (x: unknown) =>
+export const isPair = (x: unknown) =>
   isObj(x) && typeof x.pub === "string" && typeof x.priv === "string";
+
+const isOperator = (x: unknown) =>
+  isObj(x) && [x.key, x.name, x.since].every((v) => typeof v === "string");
+
+/** The operators whose word counts. A file without them is an error that says
+ * which file: read as a roster of nobody, it would leave out every envelope. */
+export function loadRoster(path = ROSTER_PATH): Roster {
+  const r = readJson<Roster | null>(
+    path,
+    null,
+    (x) =>
+      isObj(x) && Array.isArray(x.operators) && x.operators.every(isOperator),
+  );
+  if (!r) throw new Error(`${path} cannot be read: no such file`);
+  return r;
+}
 
 /** The file itself where `path` is a link to one, so that both names keep
  * meaning one file. */
@@ -353,12 +365,19 @@ export function remoteHub(base: string): Hub {
           `${root}/log?limit=500&cursor=${encodeURIComponent(cursor)}`,
         );
         if (!r.ok) throw new Error(`hub log: HTTP ${r.status}`);
-        const page = await r.json();
-        out.push(...page.envelopes);
+        const page = await r.json().catch(() => null);
+        if (
+          !isObj(page) || !Array.isArray(page.envelopes) ||
+          typeof page.complete !== "boolean"
+        ) throw new Error("hub log: the answer is no page of a log");
+        for (const e of page.envelopes) out.push(e);
         if (page.complete) return out;
         // Half a log is not a log: a member would answer again what it has
         // answered, and a revocation not read would not hold.
-        if (!page.cursor || page.cursor === cursor) {
+        if (
+          typeof page.cursor !== "string" || !page.cursor ||
+          page.cursor === cursor
+        ) {
           throw new Error("hub log: not complete, and no next page");
         }
         cursor = page.cursor;

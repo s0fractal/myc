@@ -45,6 +45,10 @@ function memory(): Place & { files: Map<string, string> } {
   };
 }
 
+/** What `run` gives, or the words of its error. */
+const got = <T>(run: () => Promise<T>): Promise<T | string> =>
+  run().catch((e) => `fell: ${(e as Error).message}`);
+
 const NOW = Date.parse("2026-12-22T01:00:00Z");
 
 async function cases() {
@@ -412,6 +416,33 @@ async function cases() {
     sent,
     stored,
   });
+
+  {
+    // One writer's key, one file: what cannot be read is named, the rest shown.
+    const m = memory();
+    const good = await leaveTrace(m, note("ann", ["o/r:a"]), 1, NOW);
+    await leaveTrace(m, note("bob", ["o/r:b"]), 1, NOW);
+    m.write("a-folder.json", "");
+    const hurt: Place = {
+      ...m,
+      key(w) {
+        if (w === "bob") throw new Error("bob's key cannot be read");
+        return m.key(w);
+      },
+      read(n) {
+        if (n === "a-folder.json") throw new Error("it is a folder");
+        return m.read(n);
+      },
+    };
+    const r = await got(() => readTraces(hurt, NOW + 1000));
+    check(
+      "TRACE-HURT",
+      typeof r !== "string" && r.live.map((x) => x.id).join() === good.id &&
+        r.left_out.map((x) => x.why).sort().join() ===
+          "bob's key cannot be read,it is a folder",
+      r,
+    );
+  }
 
   check(
     "TRACE-SLUG",

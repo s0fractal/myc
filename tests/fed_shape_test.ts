@@ -351,13 +351,15 @@ async function passedOn(): Promise<void> {
     "a.example": new MemoryBackend(),
     "b.example": new MemoryBackend(),
   };
-  const real = { fetch: globalThis.fetch, read: Deno.readTextFileSync };
+  const real = { fetch: globalThis.fetch, read: Deno.readFileSync };
   globalThis.fetch = (async (to: string, init?: RequestInit) => {
     const r = new Request(to, init);
     return await handleFed(r, hubs[new URL(to).hostname], w.roster);
   }) as typeof fetch;
-  Deno.readTextFileSync = (path) =>
-    path === "roster.example" ? JSON.stringify(w.roster) : real.read(path);
+  Deno.readFileSync = (path) =>
+    path === "roster.example"
+      ? new TextEncoder().encode(JSON.stringify(w.roster))
+      : real.read(path);
   const [a, b] = Object.keys(hubs).map((h) => remoteHub(`http://${h}`));
   let said = "";
   const print = console.log;
@@ -404,7 +406,7 @@ async function passedOn(): Promise<void> {
   }
   check("SHOW-DEEP", !said, said);
   globalThis.fetch = real.fetch;
-  Deno.readTextFileSync = real.read;
+  Deno.readFileSync = real.read;
 }
 
 async function http(): Promise<void> {
