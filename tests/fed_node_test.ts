@@ -586,13 +586,21 @@ async function models(): Promise<void> {
     await how(false, program, 200),
     await how(false, "Write a program.\n\n```\ndef f(n):\n```\n"),
     await how(false, "What does print(1) print?"),
+    await how(false, program.replace("```\n", "```python\n")),
+    await how(false, program.replace("print(1", "print (1")),
+    await how(
+      false,
+      "Which prints 2?\n\n```\nprint(1)\n```\n\n```\nprint(2)\n```\n",
+    ),
+    await how(false, "Write one with print(n).\n\n```\ndef f(n):\n```\n"),
   ].join("; ");
   check(
     "CHAT-PROGRAM",
     thought ===
       `true/${T} true:${T}; undefined/${T} true:${T},undefined:${T}; ` +
         "undefined/200 false:200; undefined/1024 false:1024; " +
-        "undefined/1024 false:1024",
+        "undefined/1024 false:1024; " +
+        `true/${T} true:${T}; `.repeat(3) + "undefined/1024 false:1024",
     thought,
   );
   {

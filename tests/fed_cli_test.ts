@@ -4,7 +4,7 @@
 // difference before you keep it). The writing commands go once through a node
 // of their own, against a model that is ten lines here.
 
-import { join } from "jsr:@std/path@1.1.4";
+import { globToRegExp, join } from "jsr:@std/path@1.1.4";
 import {
   canonical,
   type Envelope,
@@ -287,6 +287,8 @@ async function shown(home: string): Promise<void> {
         [c, "--rule", "none"],
         [c, "--rule="],
       ]),
+      ["verify", "--rule="],
+      ["status", "--rule", ""],
       ["show", "zz"],
     ];
     text += `==== ${name}\n\n`;
@@ -558,6 +560,26 @@ async function walked(home: string): Promise<void> {
   kept("CLI-WALK", "cli-walk.txt", text);
 }
 
+/** Whoever checks a claim runs its witnesses in a copy that holds what
+ * `runner.files` names and nothing else: a test left out of it runs nowhere. */
+function claimsRun(): void {
+  const { runner } = JSON.parse(Deno.readTextFileSync(".warrant/claims.json"));
+  const held = runner.files.map((g: string) => globToRegExp(g));
+  const here = [...Deno.readDirSync("tests")].map((f) => f.name);
+  const cited = new Set<string>();
+  for (const l of Deno.readTextFileSync(".warrant/records.jsonl").split("\n")) {
+    const r = l && JSON.parse(l).record;
+    if (r && r.schema === "claim@1") {
+      for (const w of r.body.witnesses ?? []) cited.add(w.split(":")[0]);
+    }
+  }
+  const files = here.filter((f) => cited.has(f.replace(/\.[a-z]+$/, "")));
+  const out = files.filter((f) =>
+    !held.some((g: RegExp) => g.test(`tests/${f}`))
+  );
+  check("CLAIMS-RUN", files.length > 4 && !out.length, `${files}: ${out}`);
+}
+
 Deno.test("myc.fed/0 the command line", async () => {
   const home = Deno.makeTempDirSync();
   // A reader has no keys: those of whoever runs this must not be found.
@@ -571,5 +593,6 @@ Deno.test("myc.fed/0 the command line", async () => {
   }
   await dressed(home);
   await walked(home);
+  claimsRun();
   if (failures.length) throw new Error(`FAIL ${failures.join(" ")}`);
 });

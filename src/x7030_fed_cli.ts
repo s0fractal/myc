@@ -311,7 +311,7 @@ export async function main(argv: string[]): Promise<void> {
   if (!cmd || a.help) return console.log(HELP);
   // The parser reads `--name=` as an option called "name=", which no command
   // looks at, and `--name` with nothing after it as "", which an unset shell
-  // variable gives too; `--rule` has its own refusal of both.
+  // variable gives too; an empty `--rule` is refused below in its own words.
   const bare = Object.keys(a).find((k) =>
     k !== "rule" && k !== "rule=" && (k.endsWith("=") || a[k] === "")
   );
@@ -322,6 +322,7 @@ export async function main(argv: string[]): Promise<void> {
   if (strange) die(`INVALID_OPTION ${strange} (no command has it)`);
   try {
     if (a["as-of"] !== undefined) dayGiven(a["as-of"]);
+    if (a.rule === "" || Object.hasOwn(a, "rule=")) parseNodeRule("");
   } catch (err) {
     die((err as Error).message);
   }

@@ -288,7 +288,15 @@ no keys: run `fed init` first
 (exit 1)
 
 $ fed node --rule=
-no keys: run `fed init` first
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator, sole)
+(exit 1)
+
+$ fed verify --rule=
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator, sole)
+(exit 1)
+
+$ fed status --rule 
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator, sole)
 (exit 1)
 
 $ fed show zz
@@ -554,7 +562,15 @@ no keys: run `fed init` first
 (exit 1)
 
 $ fed node --rule=
-no keys: run `fed init` first
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator, sole)
+(exit 1)
+
+$ fed verify --rule=
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator, sole)
+(exit 1)
+
+$ fed status --rule 
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator, sole)
 (exit 1)
 
 $ fed show zz

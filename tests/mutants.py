@@ -94,6 +94,11 @@ MUTANTS = [
     # a question that shows a program is thought over, and the answer says so
     ("TH01", NODE, "think = numPredict === undefined && showsProgram(prompt),", "think = false,", NODE_T, ["CHAT-PROGRAM"]),
     ("TH02", NODE, "think = numPredict === undefined && showsProgram(prompt),", "think = showsProgram(prompt),", NODE_T, ["CHAT-PROGRAM"]),
+    ("TH06", NODE, "programOf(prompt) ?? prompt)", "programOf(prompt) ?? \"\")", NODE_T, ["CHAT-PROGRAM"]),
+    ("TH07", NODE, "programOf(prompt) ?? prompt)", "prompt)", NODE_T, ["CHAT-PROGRAM"]),
+    ("TH08", NODE, 'prompt.includes("```") && ', "", NODE_T, ["CHAT-PROGRAM"]),
+    ("OP90", CLI, '    if (a.rule === "" || Object.hasOwn(a, "rule=")) parseNodeRule("");\n', "", CLI_T, ["CLI-SHOWS"]),
+    ("CR01", ".warrant/claims.json", '"tests/fed_selection_test.ts", ', "", CLI_T, ["CLAIMS-RUN"]),
     ("TH03", NODE, "      thought = false;\n", "", NODE_T, ["CHAT-PROGRAM"]),
     ("TH04", NODE, "          ...(res.think ? { think: true } : {}),\n", "", NODE_T, ["ANSWER-THOUGHT"]),
     ("TH05", CLI, "        b.options?.think === true,\n", "", NODE_T, ["ANSWER-THOUGHT"]),

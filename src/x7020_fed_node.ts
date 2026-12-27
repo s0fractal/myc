@@ -13,6 +13,7 @@ import {
 } from "./x7060_fed_budget.ts";
 import { budgetByRule } from "./x7070_fed_selection.ts";
 import { revealBody, type Sealed, sealedQuestion } from "./x7055_fed_seal.ts";
+import { programOf } from "./x7040_fed_replayer.ts";
 import { isSeal } from "./x7050_fed_check.ts";
 import {
   answerOwed,
@@ -467,9 +468,11 @@ export const THINKING_PREDICT = 8192;
 /** Whether a question shows a program to run. What one prints is worked out and
  * not recalled: of fifty such questions the five members with the switch
  * answered ten at once and forty-two after thinking, and an answer that shows its work is read by the first number
- * of the work. */
+ * of the work. The fences are read as the op `run` reads them, so a tag of the
+ * language changes nothing; of a prompt with more than one it is enough that a
+ * `print` stands in it. */
 export const showsProgram = (prompt: string): boolean =>
-  /^```\n[^]*^print\([^]*^```$/m.test(prompt);
+  prompt.includes("```") && /\bprint\s*\(/.test(programOf(prompt) ?? prompt);
 
 /** One reply of a local model. A reply cut at the limit with no text in it is
  * asked for once more under THINKING_PREDICT. */
