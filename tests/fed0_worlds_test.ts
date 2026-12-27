@@ -16,6 +16,7 @@ import {
   type KeyPair,
   keyPairFromSeed,
   sha256Hex,
+  sign,
   toHex,
 } from "../src/x7000_fed_envelope.ts";
 import {
@@ -25,7 +26,15 @@ import {
   type Roster,
 } from "../src/x7010_fed_hub.ts";
 import { budgets } from "../src/x7060_fed_budget.ts";
-import { sealOf } from "../src/x7055_fed_seal.ts";
+import { catches, sealOf } from "../src/x7055_fed_seal.ts";
+import { diversity } from "../src/x7085_fed_diversity.ts";
+import {
+  returns,
+  silenceByRule,
+  witnesses,
+} from "../src/x7070_fed_selection.ts";
+import { selectRoundEnvelopes } from "../src/x7040_fed_warrant.ts";
+import { runProgram } from "../src/x7040_fed_replayer.ts";
 
 type Body = Record<string, unknown>;
 export interface World {
@@ -86,14 +95,18 @@ const SIGNERS = new Map(
   ),
 );
 
-export async function world(seed: number): Promise<World> {
+function random(seed: number): (n: number) => number { // mulberry32
   let state = seed + 1;
-  const rnd = (n: number) => { // mulberry32
+  return (n) => {
     state = (state + 0x6d2b79f5) | 0;
     let t = Math.imul(state ^ (state >>> 15), 1 | state);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) % n;
   };
+}
+
+export async function world(seed: number): Promise<World> {
+  const rnd = random(seed);
   const pick = <T>(xs: readonly T[]): T => xs[rnd(xs.length)];
   const odd = (n: number) => rnd(n) === 0;
 
@@ -606,22 +619,163 @@ export async function ours(w: World): Promise<string> {
   return canonical({ verdicts, budgets: b } as unknown as Json);
 }
 
-export async function theirs(ws: World[]): Promise<string[]> {
+export async function theirs(
+  ws: World[],
+  written: (ws: unknown) => string = JSON.stringify,
+): Promise<string[]> {
+  return (await reader("--worlds", written(ws))).map(canonical);
+}
+
+async function reader(mode: string, given: string): Promise<Json[]> {
   const p = new Deno.Command("python3", {
     args: [
       new URL("./fed0_reader.py", import.meta.url).pathname,
-      "--worlds",
+      mode,
     ],
     stdin: "piped",
     stdout: "piped",
     stderr: "inherit",
   }).spawn();
   const w = p.stdin.getWriter();
-  await w.write(new TextEncoder().encode(JSON.stringify(ws)));
+  await w.write(new TextEncoder().encode(given));
   await w.close();
   const out = await p.output();
-  return (JSON.parse(new TextDecoder().decode(out.stdout)) as Json[])
-    .map(canonical);
+  return JSON.parse(new TextDecoder().decode(out.stdout));
+}
+
+/** What a program is damaged with: what Python has and the language has not,
+ * and what stands where it may not. */
+const BITS =
+  ('( ) , = : \n 1 0 _ None return x range print int + - * ** // / ; \\ \t "" ' +
+    '\'a\' """ if else not and True x:int . 1_0 0x1 00 é ① break continue pass ' +
+    "def in is for ~ < == += # [ ] @ := -> 1234567890123456789 \r while (None) (a) " +
+    ",) f(1) bool str global *a a=1").split(" ");
+
+/** Programs of the corpus, each damaged in one to three places. */
+export async function programs(seed: number, count: number): Promise<string[]> {
+  const file = new URL("./vectors/run.json", import.meta.url);
+  const whole = (JSON.parse(await Deno.readTextFile(file)).programs as {
+    program: string;
+  }[]).map((p) => p.program);
+  const rnd = random(seed);
+  return Array.from({ length: count }, () => {
+    const parts = whole[rnd(whole.length)].match(
+      /[A-Za-z_]+|\d+| +|\n|[^\sA-Za-z_\d]+/g,
+    )!;
+    for (let n = 1 + rnd(3); n > 0; n--) {
+      const at = rnd(parts.length), bit = BITS[rnd(BITS.length)];
+      const way = rnd(4);
+      if (way === 0) parts[at] = "";
+      else if (way === 1) parts[at] = `(${parts[at]})`;
+      else parts[at] = way === 2 ? bit : `${bit} ${parts[at]}`;
+    }
+    return parts.join("");
+  });
+}
+
+/** Programs made up by the grammar of SPEC §5.4 itself, most of them within the
+ * language: blocks on the line of their `:` or below it, expressions of every
+ * kind, about the twenty levels that may stand inside one another. */
+export function written(seed: number, count: number): string[] {
+  const rnd = random(seed);
+  const one = (from: string) => {
+    const all = from.split(" ");
+    return all[rnd(all.length)];
+  };
+  const exp = (d: number): string => {
+    const e = () => exp(d - 1);
+    if (d <= 0) return one("a b n 0 1 2 7 True False");
+    return [
+      () => `${e()} ${one("+ - * // % & | ^ << >> **")} ${e()}`,
+      () => `${e()} ${one("== != < <= > >=")} ${e()}`,
+      () => `${e()} ${one("and or")} ${e()}`,
+      () => `${one("- + ~ not")} ${e()}`,
+      () => `(${e()})`,
+      () => `(${e()} if ${e()} else ${e()})`,
+      () => `${one("abs int")}(${e()}${one("- - - ,").replace("-", "")})`,
+      () => `${one("min max")}(${e()}, ${e()})`,
+      () => `${e()} + ${e()} - ${e()}`,
+      () => exp(0),
+    ][rnd(10)]();
+  };
+  // One kind of thing, inside itself so many times.
+  const deep = (n: number): string => {
+    const [head, tail] = [
+      ["(", ")"],
+      ["+", ""],
+      ["-", ""],
+      ["not ", ""],
+      [
+        "abs(",
+        ")",
+      ],
+      ["2 ** ", ""],
+      ["1 if a else ", ""],
+      ["~(", ")"],
+    ][rnd(8)];
+    return head.repeat(n) + "a" + tail.repeat(n);
+  };
+  const block = (d: number, pad: string, loop: boolean): string => {
+    const line = () => {
+      const v = one("a b n");
+      return [
+        () => `${v} = ${exp(2)}`,
+        () => `${v} ${one("+= -= *= //= %= &= |= ^= <<= >>= **=")} ${exp(1)}`,
+        () => `a, b = ${exp(1)}, ${exp(1)}`,
+        () => `a = b = ${exp(1)}`,
+        () => `${v}: ${one("int bool")} = ${exp(1)}`,
+        () => `return ${exp(2)}`,
+        () => loop ? one("break continue") : "pass",
+        () => rnd(6) ? exp(1) : `${v} = ${deep(17 + rnd(5))}`,
+      ][rnd(8)]();
+    };
+    const body = (inLoop: boolean) =>
+      rnd(3) === 0
+        ? ` ${line().replace(/^(break|continue)$/, inLoop ? "$1" : "pass")}\n`
+        : `\n${block(d - 1, pad + " ".repeat(1 + rnd(4)), inLoop)}`;
+    let out = "";
+    for (let n = 1 + rnd(3); n > 0; n--) {
+      const way = d > 0 ? rnd(6) : 5;
+      if (way === 0) {
+        out += `${pad}if ${exp(2)}:${body(loop)}`;
+        if (rnd(2)) out += `${pad}elif ${exp(1)}:${body(loop)}`;
+        if (rnd(2)) out += `${pad}else:${body(loop)}`;
+      } else if (way === 1) out += `${pad}while ${exp(1)}:${body(true)}`;
+      else if (way === 2) {
+        const range = ["range(3)", "range(a, 5)", "range(9, b, -2)"][rnd(3)];
+        const it = rnd(9) ? range : `(${range})`;
+        out += `${pad}for ${one("a n")} in ${it}:${body(true)}`;
+      } else out += `${pad}${line()}\n`;
+    }
+    return out;
+  };
+  return Array.from(
+    { length: count },
+    () =>
+      `def f(a, b):\n  n = 3\n${block(2, "  ", false)}  return a + b\nprint(f(${
+        rnd(9)
+      }, ${rnd(4)}) + 0)`,
+  );
+}
+
+const printed = (p: string): number | null => {
+  try {
+    return runProgram(p);
+  } catch {
+    return null;
+  }
+};
+
+/** The programs that one reader runs and the other does not, or otherwise. */
+export async function apartOn(ps: string[]) {
+  const mine = ps.map(printed);
+  const other = await reader("--programs", JSON.stringify(ps));
+  return {
+    ran: mine.filter((x) => x !== null).length,
+    apart: ps.flatMap((p, i) =>
+      mine[i] === other[i] ? [] : [`${mine[i]}, theirs ${other[i]}: ${p}`]
+    ),
+  };
 }
 
 /** The worlds whose two readings differ, and the verdicts met. */
@@ -649,6 +803,48 @@ export async function compare(seeds: number[]) {
   return { apart, met };
 }
 
+/** What the keys no operator is and no card names said, taken out of a log with
+ * all that speaks of it: the readings of the rest that change by it. A member's
+ * challenge may count once no stranger was the first to refute the same answer. */
+export async function without(seeds: number[]) {
+  const moved: string[] = [];
+  let taken = 0;
+  for (const seed of seeds) {
+    const w = await world(seed);
+    const log = w.log as (Envelope | null)[];
+    const known = new Set([
+      ...w.roster.operators.map((o) => o.key),
+      ...log.filter((e) => e?.type === "card").map((e) => e!.body?.member),
+    ]);
+    const stranger = (e: Envelope | null) =>
+      typeof e?.from === "string" && !known.has(e.from);
+    const gone = new Set<unknown>();
+    for (const e of log) {
+      if (stranger(e)) gone.add(await envelopeId(e!).catch(() => ""));
+    }
+    const rest = [...log.keys()].filter((i) =>
+      !stranger(log[i]) && !gone.has(log[i]?.body?.target) &&
+      !gone.has(log[i]?.body?.ask)
+    );
+    taken += log.length - rest.length;
+    const all = JSON.parse(await ours(w));
+    const few = JSON.parse(await ours({ ...w, log: rest.map((i) => log[i]) }));
+    if (`${rest.map((i) => all.verdicts[i])}` !== `${few.verdicts}`) {
+      moved.push(`${seed}: a verdict`);
+    }
+    if (all.budgets.as_of !== few.budgets.as_of) moved.push(`${seed}: the day`);
+    for (const [k, now] of Object.entries(few.budgets.members)) {
+      const m = now as { challenges: number };
+      const was = all.budgets.members[k];
+      if (was?.challenges < m.challenges) continue;
+      if (canonical(was ?? null) !== canonical(now as Json)) {
+        moved.push(`${seed}: the budget of ${k.slice(0, 8)}`);
+      }
+    }
+  }
+  return { moved, taken };
+}
+
 const upFrom = (first: number, count: number) =>
   Array.from({ length: count }, (_, i) => first + i);
 /** Worlds that hold what few do: a challenge by another number than the
@@ -656,20 +852,278 @@ const upFrom = (first: number, count: number) =>
 const RARE = [357, 867, 1337];
 
 Deno.test("two readers of one log agree (worlds)", async () => {
-  const { apart, met } = await compare([...upFrom(0, 100), ...RARE]);
   const failures: string[] = [];
   const check = (id: string, ok: boolean, detail: string) => {
     console.log((ok ? "ok   " : "FAIL ") + id + (ok ? "" : `: ${detail}`));
     if (!ok) failures.push(id);
   };
-  check(
-    "READERS-AGREE",
-    apart.length === 0,
-    `${apart.length}, the first is ${apart[0]?.seed}: ${apart[0]?.what}`,
-  );
-  // Worlds that reached no refusal would agree about nothing.
-  const never = CODES.filter((c) => !met.has(c));
-  check("READERS-MEET", never.length === 0, `never met: ${never}`);
+  // tests/mutants.py names the cases a mutant must fail, and only the parts
+  // that hold them are run for it: whole, this test takes twenty seconds.
+  const only = Deno.env.get("FED0_ONLY")?.split(" ");
+  const part = async (ids: string[], run: () => Promise<void>) => {
+    if (!only || ids.some((id) => only.includes(id))) await run();
+  };
+  await part(["READERS-AGREE", "READERS-MEET"], async () => {
+    const { apart, met } = await compare([...upFrom(0, 100), ...RARE]);
+    check(
+      "READERS-AGREE",
+      apart.length === 0,
+      `${apart.length}, the first is ${apart[0]?.seed}: ${apart[0]?.what}`,
+    );
+    // Worlds that reached no refusal would agree about nothing.
+    const never = CODES.filter((c) => !met.has(c));
+    check("READERS-MEET", never.length === 0, `never met: ${never}`);
+  });
+  await part(["READERS-DEEP"], async () => {
+    // One ask as deep as its size allows: the reading is not the engine's stack's.
+    let x: Json = 1;
+    for (let i = 0; i < 4000; i++) x = i % 2 ? [x] : { a: x };
+    const deep: World = {
+      roster: { v: "", operators: [{ key: OP.pub, name: "o", since: "" }] },
+      log: [await sign(OP, "ask", { prompt: "q", to: [], seed: 1, x })],
+    };
+    const mine = await ours(deep).catch((e) => `${e}`);
+    // JSON.stringify recurses as well: the world is written as an envelope is.
+    const [other] = await theirs([deep], canonical).catch((e) => [`${e}`]);
+    check(
+      "READERS-DEEP",
+      mine === other && JSON.parse(mine).verdicts[0] === "ADMITTED",
+      `ours ${mine.slice(0, 200)}, theirs ${other?.slice(0, 200)}`,
+    );
+  });
+  await part(["EXTRAS-MOVE-NOTHING"], async () => {
+    // Section 4 lets a signed body hold more than its type asks for. Under
+    // every name another type gives a meaning, as deep as an envelope can be
+    // or an id of the log, it moves none of what is read from the log.
+    const v = JSON.parse(
+      await Deno.readTextFile(new URL("./vectors/fed0.json", import.meta.url)),
+    );
+    const log = v.log.map((x: { envelope: Envelope }) => x.envelope);
+    const { admitted } = await replay(v.roster, log);
+    const asks = admitted.filter((x) => x.env.type === "ask");
+    const read = (a: typeof admitted) =>
+      Object.entries({
+        budgets: () => budgets(a),
+        catches: () => catches(a),
+        diversity: () => diversity(a, { minShared: 1 }),
+        witnesses: () => witnesses(a),
+        returns: () => returns(a),
+        silence: () => silenceByRule(a),
+        rounds: () =>
+          asks.map(({ id }) => selectRoundEnvelopes(a, id).map((x) => x.id)),
+      }).map(([name, f]) => {
+        try {
+          return [name, JSON.stringify(f())];
+        } catch (e) {
+          return [name, `${e}`];
+        }
+      });
+    const plain = Object.fromEntries(read(admitted));
+    let deep: Json = 1;
+    for (let i = 0; i < 12000; i++) deep = [deep];
+    const names = ["ask", "target", "member", "claimed", "expect", "salt"];
+    const moved: string[] = [];
+    for (const [what, x] of [["deep", deep], ["an id", asks[0].id]] as const) {
+      const dressed = admitted.map(({ id, env }) => ({
+        id,
+        env: {
+          ...env,
+          body: {
+            ...Object.fromEntries(names.map((n) => [n, x])),
+            ...env.body,
+          },
+        } as Envelope,
+      }));
+      for (const [name, got] of read(dressed)) {
+        if (got !== plain[name]) moved.push(`${what}: ${name} ${got}`);
+      }
+    }
+    check(
+      "EXTRAS-MOVE-NOTHING",
+      moved.length === 0 && plain.rounds.length > 200 &&
+        !Object.values(plain).some((s) => /^\w*Error/.test(String(s))),
+      moved.map((m) => m.slice(0, 120)).join("; ") || JSON.stringify(plain),
+    );
+  });
+  await part(["LETTERS-LISTED"], async () => {
+    // The list is Unicode 15.0.0's, where the host's Python has just that one
+    // (CI's 3.12 has); a later one still calls each of them a letter.
+    const { code, stdout, stderr } = await new Deno.Command("python3", {
+      args: [
+        "-c",
+        "import sys, unicodedata as u; sys.path.insert(0, 'tests'); import fed0_reader as f\n" +
+        "host = {c for c in range(0x110000) if u.category(chr(c))[0] == 'L'}\n" +
+        "print(len(f.LISTED), sorted(f.LISTED - host)[:3], sorted(host - f.LISTED)[:3] if u.unidata_version == '15.0.0' else [])",
+      ],
+      cwd: new URL("..", import.meta.url).pathname,
+      env: { LD_LIBRARY_PATH: "/none", PYTHONDONTWRITEBYTECODE: "1" },
+    }).output();
+    const said = new TextDecoder().decode(code ? stderr : stdout).trim();
+    check("LETTERS-LISTED", said === "136104 [] []", said);
+  });
+  await part(["READERS-WORD"], async () => {
+    // An answer's first word is of letters: ① is none (Codex, G1 on #62).
+    const v = JSON.parse(
+      await Deno.readTextFile(new URL("./vectors/fed0.json", import.meta.url)),
+    );
+    const env = (i: number): Envelope => v.log[i].envelope;
+    const judge2 = await keyPairFromSeed(v.keys.m2.seed);
+    const words = await Promise.all(
+      ["1 WRONG", "① WRONG", "Ⅳ. wrong", "ªWRONG", "\u1c89 WRONG"].map(
+        async (text) => {
+          const body = {
+            ask: env(40).body.ask,
+            text,
+            text_sha256: await sha256Hex(text),
+          };
+          const said = await sign(judge2, "answer", body, env(40).at);
+          return { roster: v.roster, log: [env(15), env(39), said, env(46)] };
+        },
+      ),
+    );
+    const heard = await Promise.all(words.map(ours));
+    const earned = heard.map((h) =>
+      JSON.parse(h).budgets.members[judge2.pub].budget
+    );
+    check(
+      "READERS-WORD",
+      `${heard}` === `${await theirs(words)}` && earned[0] > earned[3] &&
+        earned[1] === earned[0] && earned[2] === earned[0] &&
+        earned[4] === earned[0], // a letter since Unicode 16 (Codex on #69)
+      `ours ${earned}`,
+    );
+  });
+  await part(["READERS-PROGRAMS"], async () => {
+    // What Python reads and the language has not, and the other way round.
+    const fixed: [string, number | null][] = [
+      ["print(1000 + 1)", 1001],
+      ["print(1_000 + 1)", null],
+      ["print(0x10)", null],
+      ["print(1234567890123456789 // 10 ** 9)", null],
+      ["def f(a):\n    if a: return a\n    return b.c\nprint(f(1))", null],
+      ["def f(a):\n    (a) = 2\n    return a\nprint(f(1))", null],
+      ["def f(a):\n    a, b = (a, 2)\n    return b\nprint(f(1))", null],
+      ["def f(a):\n    a, b = (a), (2)\n    return b\nprint(f(1))", 2],
+      ["def f(a: (int)):\n    return a\nprint(f(1))", null],
+      ["def f(a, a):\n    return a\nprint(f(1, 2))", null],
+      ["def f(a):\n    a: int\n    return a\nprint(f(1))", null],
+      ["def f(a):\n    if a > 1: break\n    return a\nprint(f(1))", null],
+      [
+        "def range(a):\n    return a\ndef f():\n    for i in range(2): pass\n    return i\nprint(f())",
+        null,
+      ],
+      [
+        "def f(a,):\n    'a \u00e9 text'\n    return a  # \\ ; \u00e9\nprint(f(1,))",
+        1,
+      ],
+      // Codex on #69: outside a loop's head `range` is a name like any other.
+      ["def range(n): return n + 2\nprint(range(3))", 5],
+      [
+        "def f(n):\n    if n: return n + 2\n    return range(4)\nprint(f(3))",
+        5,
+      ],
+      ["def f(n):\n    if n: return n + 2\n    return g(h)\nprint(f(3))", 5],
+      ["def f(n):\n    if range(4): return n + 2\nprint(f(3))", null],
+      ["print(range(4))", null],
+      ["def f(range):\n    return range\nprint(f(3))", 3],
+      [
+        "def f(range):\n    for i in range(3): pass\n    return i\nprint(f(3))",
+        null,
+      ],
+      ["print(1,)", null],
+      ["def f(a):\n    return a\n    *b = 1\nprint(f(1))", null],
+      ["def f(a):\n    return a\n    b, = 1, 2\nprint(f(1))", null],
+      ["def f(a):\n    return a\n    b = (1, 2)\nprint(f(1))", null],
+      ["(print(1))", null],
+      // Codex on #69: a suite on its header's line, parentheses round a range.
+      [
+        "def f(n):\n    for i in range(n): y = i + 2\n    return y\nprint(f(4))",
+        5,
+      ],
+      ["def f(x):\n    if abs(x): y = x + 2\n    return y\nprint(f(3))", 5],
+      [
+        "def f(n):\n    for i in (range(n)): pass\n    return i\nprint(f(4))",
+        null,
+      ],
+      ["def f(a):\n    a ** 2\n    return a\nprint(f(3))", 3],
+      // Twenty levels stand inside one another, and no twenty-first: print's own
+      // expression is the first of them.
+      ...([
+        ["(", ")", 0],
+        ["+", "", 0],
+        ["-", "", 0],
+        ["not ", "", null],
+        ["abs(", ")", 0],
+        ["1 ** ", "", 1],
+        ["1 if 0 else ", "", 0],
+      ] as [string, string, number | null][]).flatMap(([head, tail, gives]) => {
+        const p = (n: number) => `print(${head.repeat(n)}0${tail.repeat(n)})`;
+        return [[p(19), gives], [p(20), null]] as [string, number | null][];
+      }),
+      ...[[18, 1], [19, null]].map(([n, gives]) =>
+        [
+          `def f():\n${
+            Array.from({ length: n! }, (_, i) => " ".repeat(i + 1) + "if 1:\n")
+              .join("")
+          }${" ".repeat(n! + 1)}return 1\nprint(f())`,
+          gives,
+        ] as [string, number | null]
+      ),
+      // The bounds of a run: 1500 evaluations inside one another, 50000 in all.
+      ...([["f(499)", 0], ["+f(499)", null]] as const).map(([last, gives]) =>
+        [
+          `def f(n):\n    if n: return f(n - 1)\n    return 0\nprint(${last})`,
+          gives,
+        ] as [string, number | null]
+      ),
+      ...[[49994, 49994], [49995, null]].map(([n, gives]) =>
+        [
+          `def f(n):\n    for i in range(n): pass\n    return n\nprint(f(${n}))`,
+          gives,
+        ] as [string, number | null]
+      ),
+    ];
+    const told = await apartOn(fixed.map(([p]) => p));
+    const misread = fixed.filter(([p, n]) => printed(p) !== n);
+    const many = await apartOn(await programs(1, 6000));
+    const wrongly = [...told.apart, ...misread.map(([p]) => p), ...many.apart];
+    check(
+      "READERS-PROGRAMS",
+      wrongly.length === 0 && many.ran > 300,
+      `${wrongly.length} apart, ${many.ran} ran, the first is ${wrongly[0]}`,
+    );
+  });
+  await part(["READERS-GRAMMAR"], async () => {
+    const made = await apartOn(written(1, 1500));
+    check(
+      "READERS-GRAMMAR",
+      made.apart.length === 0 && made.ran > 800,
+      `${made.apart.length} apart, ${made.ran} ran, the first is ${
+        made.apart[0]
+      }`,
+    );
+  });
+  await part(["READER-ENDS"], async () => {
+    // The reader works in a thread, which keeps what argparse ends the program
+    // with: help that was given is no failure, and a wrong call is one.
+    const ends = await Promise.all([["--help"], []].map(async (args) => {
+      const r = await new Deno.Command("python3", {
+        args: ["tests/fed0_reader.py", ...args],
+        stdout: "null",
+        stderr: "null",
+      }).output();
+      return r.code;
+    }));
+    check("READER-ENDS", `${ends}` === "0,2", `${ends}`);
+  });
+  await part(["STRANGERS-MOVE-NOTHING"], async () => {
+    const { moved, taken } = await without(upFrom(0, 150));
+    check(
+      "STRANGERS-MOVE-NOTHING",
+      moved.length === 0 && taken > 500,
+      `${moved.slice(0, 5)}; ${taken} taken`,
+    );
+  });
   if (failures.length) throw new Error(failures.join(" "));
 });
 

@@ -1,7 +1,7 @@
 // myc/src/x7090_fed_need.ts — questions from need (MYC-14): an ask that names
 // the record it serves, and its answers read back beside that record.
 //
-//   body.need = { repository, record, question }
+//   body.need = { repository, record, question, by? }
 //
 // The question puts the words of an open record to the members and asks each
 // for the function those words describe, over whole numbers. Every answer that
@@ -163,12 +163,15 @@ interface Rec {
   schema: string | null;
   lineage: string | null;
   body: Record<string, unknown>;
+  guard?: { quorum?: number; match?: Record<string, unknown> } | null;
 }
 
 /** The record `id` of a store's lines, and whether it is open: the newest
  * version of its lineage, and an obligation or a goal in state `open`, or a
- * claim no other actor has accepted. Signatures and roles are not read: this
- * says what the store shows, not what Warrant decides about it. */
+ * claim fewer other actors have accepted than its guard asks; or a finding (any
+ * challenge) that no settled later version of what it is against has answered.
+ * Signatures, roles and what a guard requires besides are not read: this says
+ * what the store shows, not what Warrant decides about it. */
 export async function named(lines: string, id: string): Promise<Named | null> {
   const recs = new Map<string, Rec>();
   for (const l of lines.split("\n")) {
@@ -190,13 +193,43 @@ export async function named(lines: string, id: string): Promise<Named | null> {
   if (all.some((x) => x.kind === "entity" && x.lineage === id)) {
     return says("a later version replaced it");
   }
-  if (r.schema?.startsWith("claim@")) {
-    return all.some((x) =>
-        x.kind === "attest" && x.body.target === id &&
-        x.body.verdict === "accept" && x.actor !== r.actor
+  /** Whether as many other actors have said of `v` what its guard matches as
+   * the guard asks, each counted once: with fewer it is not settled, whatever
+   * their roles. */
+  const accepted = (v: string, least = 0) => {
+    const { actor, guard } = recs.get(v)!;
+    const match = Object.entries(guard?.match ?? { verdict: "accept" });
+    const by = all.filter((x) =>
+      x.kind === "attest" && x.body.target === v && x.actor !== actor &&
+      match.every(([k, w]) =>
+        Object.hasOwn(x.body, k) && // left out is not `null`
+        canonical(x.body[k] as Json) === canonical(w as Json)
       )
+    );
+    return new Set(by.map((x) => x.actor)).size >=
+      Math.max(least, guard?.quorum ?? 1);
+  };
+  if (r.kind === "challenge") {
+    // As Warrant has it (docs/V3.md §5): it stands until a version after the
+    // one it is against is in effect. A version with no guard never is.
+    const later = [r.body.target];
+    for (const at of later) {
+      for (const [v, x] of recs) {
+        if (x.kind !== "entity" || x.lineage !== at) continue;
+        if (x.guard && accepted(v)) {
+          return says("a later version answered it");
+        }
+        later.push(v);
+      }
+    }
+    return recs.has(r.body.target as string)
+      ? says("a finding that stands", true)
+      : says("what it is against is not in the store");
+  }
+  if (r.schema?.startsWith("claim@")) {
+    return accepted(id, 1)
       ? says("it is accepted")
-      : says("a claim nobody has accepted", true);
+      : says("a claim not accepted as its guard asks", true);
   }
   return r.body.state === "open"
     ? says(`${r.schema} in state open`, true)
@@ -336,14 +369,21 @@ export interface Need {
   repository: string;
   record: string;
   question: string;
+  /** Who asked, by their own word. */
+  by?: string;
 }
 
-/** The record an ask says it serves, or null. */
+/** The record an ask says it serves, or null. What else the asker put there is
+ * nobody's to pass on: it may be as deep as an envelope's size allows. */
 export function needOf(body: Record<string, unknown>): Need | null {
-  const n = body.need as Need | undefined;
-  return n && typeof n === "object" && is(REPOSITORY, n.repository) &&
-      is(ID, n.record) && is(ID, n.question)
-    ? n
+  const { repository, record, question, by } = Object(body.need) as Need;
+  return is(REPOSITORY, repository) && is(ID, record) && is(ID, question)
+    ? {
+      ...(typeof by === "string" ? { by } : {}),
+      question,
+      record,
+      repository,
+    }
     : null;
 }
 

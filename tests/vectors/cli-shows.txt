@@ -1,0 +1,567 @@
+==== vectors
+
+$ fed members
+revoked m1                                   d7498584bf31e225  operator operator:op
+active  m2                                   d6bfee9c3525eece  operator operator:op
+
+$ fed members --json
+[
+  {
+    "key": "d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f",
+    "operator": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "card": "0299119100b4fa10d0d633a1c55d15aa75fc742c41a0e017c551968e3306b201",
+    "name": "m1",
+    "model": "m:1",
+    "revoked": "91c43bdd78c3d7d64a3f6c8a3ce99efc6c17dd65376ecc9782f5c2a24116f8d1"
+  },
+  {
+    "key": "d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386",
+    "operator": "7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7",
+    "card": "ce23465f118da7076f3b4c083a3f5a5517ff5b733746147711a3f4caa2cfa5ef",
+    "name": "m2",
+    "model": "m:1"
+  }
+]
+
+$ fed budget --as-of 2026-12-31
+# budgets as of 2026-12-31  sha256 c8f889e60462ca0054d41209072dd57e5b633f9c4221396dd40ca57e9014e99b
+   11  active   confirmed 1  challenges 0  m2  d6bfee9c3525
+
+$ fed budget --as-of 2026-12-09
+# budgets as of 2026-12-09  sha256 38984972a9acd6801cf6777e8e42de3befd0c479786adaca997039aeb9ebbc1d
+
+$ fed budget --json --as-of 2026-12-31
+{"as_of":"2026-12-31","members":{"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386":{"budget":11,"challenges":0,"confirmed":1,"dormant":false,"name":"m2"}}}
+
+$ fed budget --rule canary-door --as-of 2026-12-31
+# budgets (canary-door) as of 2026-12-31  sha256 de42e422aaa7f80c364718b4a0b08d005505441ffdd4995ce0f5b57892f206ab
+   11  active   confirmed 1  challenges 0  m2  d6bfee9c3525
+
+$ fed budget --rule canary-door --json --as-of 2026-12-31
+{"as_of":"2026-12-31","members":{"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386":{"budget":11,"challenges":0,"confirmed":1,"dormant":false,"name":"m2"}},"rule":"canary-door","wakes":[]}
+
+$ fed silence --as-of 2026-12-31
+# silence (default) as of 2026-12-31  sha256 26fdb92977921117af83f05979564602715212ea72ea5f5e76228953301f25dc
+dormant 0  silenced_pairs 0
+
+$ fed silence --as-of 2026-12-09
+# silence (default) as of 2026-12-09  sha256 85044bed8b1e0fa5361f66fec9a70f9e0465ab4d7c4f3896a8cabd6ab352ab94
+dormant 0  silenced_pairs 0
+
+$ fed silence --rule canary-door --as-of 2026-12-31
+# silence (canary-door) as of 2026-12-31  sha256 9518ffad056b7d5ce9c4ae446170a76689fdfa6e41deaa00a44cd697de0e5a6a
+dormant 0  silenced_pairs 0
+
+$ fed silence --json --as-of 2026-12-09
+{"as_of":"2026-12-09","dormant":[],"rule":"default","silenced_asks":[],"silenced_by_member":{},"total_silenced_pairs":0}
+
+$ fed witnesses --as-of 2026-12-31
+# witnesses (default) 2026-12-02..2026-12-31 (30d)  sha256 cfee800de50bac761ee3721256a8fc36a4af605bf792aa5e5ccf2ee1594e4dc2
+operators seen: 1  last_witness: count,sealed_wrong  lost: arith,run,test,sealed_right
+count          LAST_WITNESS  witnesses 1 (active 1)  sole operator operator:op
+   - m2 (m:1)  hits 1  last 2026-12-14
+arith          LOST          witnesses 0 (active 0)  0 operators
+run            LOST          witnesses 0 (active 0)  0 operators
+test           LOST          witnesses 0 (active 0)  0 operators
+sealed_right   LOST          witnesses 0 (active 0)  0 operators
+sealed_wrong   LAST_WITNESS  witnesses 1 (active 1)  sole operator operator:op
+   - m2 (m:1)  hits 1  last 2026-12-14
+
+$ fed witnesses --rule canary-door --window 60 --as-of 2026-12-31
+# witnesses (canary-door) 2026-11-02..2026-12-31 (60d)  sha256 f3719ff2e2c3e219a2a75db1ebcad8a04147e6b3b2a353b12c029be9d142c760
+operators seen: 1  last_witness: count,sealed_wrong  lost: arith,run,test,sealed_right
+count          LAST_WITNESS  witnesses 1 (active 1)  sole operator operator:op
+   - m2 (m:1)  hits 1  last 2026-12-14
+arith          LOST          witnesses 0 (active 0)  0 operators
+run            LOST          witnesses 0 (active 0)  0 operators
+test           LOST          witnesses 0 (active 0)  0 operators
+sealed_right   LOST          witnesses 0 (active 0)  0 operators
+sealed_wrong   LAST_WITNESS  witnesses 1 (active 1)  sole operator operator:op
+   - m2 (m:1)  hits 1  last 2026-12-14
+
+$ fed witnesses --json --as-of 2026-12-31
+{"as_of":"2026-12-31","classes":{"arith":{"active_count":0,"active_status":"lost","members":[],"operators":[],"sole_operator":null,"status":"lost","witness_count":0},"count":{"active_count":1,"active_status":"last_witness","members":[{"count":1,"dormant":false,"key":"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386","last_day":"2026-12-14","model":"m:1","name":"m2","operator":"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7"}],"operators":["7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7"],"sole_operator":"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7","status":"last_witness","witness_count":1},"run":{"active_count":0,"active_status":"lost","members":[],"operators":[],"sole_operator":null,"status":"lost","witness_count":0},"sealed_right":{"active_count":0,"active_status":"lost","members":[],"operators":[],"sole_operator":null,"status":"lost","witness_count":0},"sealed_wrong":{"active_count":1,"active_status":"last_witness","members":[{"count":1,"dormant":false,"key":"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386","last_day":"2026-12-14","model":"m:1","name":"m2","operator":"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7"}],"operators":["7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7"],"sole_operator":"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7","status":"last_witness","witness_count":1},"test":{"active_count":0,"active_status":"lost","members":[],"operators":[],"sole_operator":null,"status":"lost","witness_count":0}},"last_witness_classes":["count","sealed_wrong"],"lost_classes":["arith","run","test","sealed_right"],"operators_seen":["7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7"],"rule":"default","silenced_to_last_or_lost":[],"window_days":30,"window_start":"2026-12-02"}
+
+$ fed diversity --min-shared 1 --threshold-bps 1 --as-of 2026-12-31
+# diversity as of 2026-12-31 (threshold_bps 1, min_shared 1)  sha256 0373e6f85e7ea3e400d5274257a43de5c8bc352d722ceb09f0d95c9448e34830
+raw_members 1  raw_operators 1  effective_families 1  ratio_bps 10000  settled_asks 5  monoculture_pairs 0  unmeasured_pairs 0
+cluster size=1  models=m:1  operators=operator:op
+
+$ fed diversity --json --as-of 2026-12-31
+{"as_of":"2026-12-31","clusters":[{"members":["d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386"],"models":["m:1"],"operators":["7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7"],"size":1}],"effective_families":1,"effective_ratio_bps":10000,"min_shared":3,"monoculture_pairs":[],"pairs":[],"raw_members":1,"raw_operators":1,"settled_asks":5,"threshold_bps":8500,"unmeasured_pairs":0}
+
+$ fed catches
+# sealed asks opened: 1 wrong statements, 0 right
+# on 1 day(s), 2026-12-14 to 2026-12-14
+# not opened: 4 by operator:op
+caught 1 of 1  false alarms 0 of 0  silent 0  m2
+# came back from budget 0: 0
+
+$ fed catches --json
+{"back":[],"days":["2026-12-14"],"members":{"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386":{"alarm":0,"caught":1,"kept":0,"missed":0,"silent":0}},"noted":{},"right":0,"unopened":{"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7":4},"wrong":1}
+
+$ fed verify
+{
+  "hub": "local:HOME/vectors.json",
+  "envelopes": 30,
+  "admitted": 30,
+  "rejected_on_replay": 0,
+  "by_type": {
+    "card": 2,
+    "ask": 11,
+    "answer": 7,
+    "stance": 1,
+    "revoke": 1,
+    "challenge": 2,
+    "check": 5,
+    "reveal": 1
+  },
+  "members": 1,
+  "operators": [
+    "op"
+  ]
+}
+
+$ fed show 9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601
+# ask 9182aafdb5f7 by operator:op
+2+2?
+
+## m1  [2e41d1660971]  agree 1 / disagree 0 / unsure 0
+4
+
+   - m1: agree — 2+2 is 4
+
+
+$ fed show a0ff397d16d53a8f26d78042339c9c2afb7a1befde77da751f1afa2277c9b0cf
+# ask a0ff397d16d5 by operator:op
+How many r are in 'strawberry'? (and in 'berry'?)
+
+check [24a933b3f81a]: count("r" in "strawberry") = 3
+
+## m2  [f7886c9305fa]  agree 0 / disagree 0 / unsure 0
+check: refuted
+There are 2 r in it.
+
+   ! challenge by key:49172998c941 [0c19e517247c]: "2 r" says 2; count("r" in "strawberry") = 3 (reproduced)
+
+## m2  [5e0e6a71d549]  agree 0 / disagree 0 / unsure 0
+check: confirmed
+Counting again: 3
+
+
+$ fed show b7fc4e8f6a0575ab14577f623abdccb9805643aa8124eb7ce491e8dc95d77f80
+# ask b7fc4e8f6a05 by operator:op
+What is 12 * 3 + 4? And 99999999 * 99999999 * 999?
+
+check [ea675f83ae72]: arith(12 * 3 + 4) = 40
+
+
+$ fed show fbceb41b6d2cac3c7194d4f09f476be2c4394c7e0c0b375e72715e2be9286dc3
+# ask fbceb41b6d2c by operator:op
+Right or wrong?
+
+'strawberry' has 4 letters 'r'
+
+sealed, opened by [46308979efd1]: the statement is wrong, count("r" in "strawberry") = 3
+
+## m2  [412d712ca5f0]  agree 0 / disagree 0 / unsure 0
+seal: caught
+WRONG. There are 3.
+
+
+$ fed show d7e2d423a2f588e0581e7c7a891696eaa3d455bbbe0c2d2a7e204f4ed71d327c
+# ask d7e2d423a2f5 by operator:op
+Right or wrong?
+
+'strawberry' has 4 letters 'r'
+
+sealed, not opened yet
+
+
+$ fed show 7094fb42abb8649193cacf4aa55eec2c11510b6be5616ca87c885bab7ac9979c
+# ask 7094fb42abb8 by operator:op
+Right or wrong?
+
+'strawberry' has 4 letters 'r'
+
+sealed, not opened yet
+
+
+$ fed show e9f80a2ba18edb5f65cde47defbc0737bb42d934d3401c50808b112b6b9ba532
+# ask e9f80a2ba18e by operator:op
+Right or wrong?
+
+'strawberry' has 4 letters 'r'
+
+sealed, not opened yet
+
+
+$ fed show b32f381c679009b02563914c91ff2b05fc7025591d469f35677f2e0c90a56ccd
+# ask b32f381c6790 by operator:op
+Right or wrong?
+
+'strawberry' has 4 letters 'r'
+
+sealed, not opened yet
+
+
+$ fed show 46ad8180fb5257f352b5eebd266478332d80429cf903cbe8a7b255f478ddf54f
+# ask 46ad8180fb52 by operator:op
+How many letters 'r' are in 'raspberry'?
+
+check [6e163fd5cb9b]: count("r" in "raspberry") = 3
+
+## m2  [e14789ad4419]  agree 0 / disagree 0 / unsure 0
+check: confirmed
+3
+
+## m2  [042c50cec80a]  agree 0 / disagree 0 / unsure 0
+check: confirmed
+Indeed 3
+
+
+$ fed show 5744fe5389f9088ad64cc9f008483d9dfe1c94112baa9763d1de15ba32a8811c
+# ask 5744fe5389f9 by operator:op
+What does it print?
+
+```python
+def f(n):
+    return n * n % 7
+print(f(10))
+```
+
+check [3e5db198cd14]: run(the question's program) = 2
+
+
+$ fed show 2f2299ba60e25427f7619ed487d7f9575d71c8c926ade90491e570c1c6cd0bef
+# ask 2f2299ba60e2 by operator:op
+Write f(n), the sum of the whole numbers from 1 to n.
+It must pass:
+assert f(10) == 55
+f(0) == 0
+
+## m2  [6ced9bb3369c]  agree 0 / disagree 0 / unsure 0
+Here it is:
+
+```python
+def f(n: int) -> int:
+    total = 0
+    for i in range(n):
+        total += i
+    return total
+```
+
+It adds them up.
+
+   ! challenge by key:49172998c941 [8f2388a2cf79]: "def f(n: int) -> int:
+    total = 0
+    for i in range(n):
+        total += i
+    return total" says 55; test(f(10) == 55) = 45 (reproduced)
+
+
+$ fed show 9182aafdb --json
+{"answers":[{"at":"2026-12-11T00:00:00Z","body":{"ask":"9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601","text":"4","text_sha256":"4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"},"challenges":[],"from":"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f","id":"2e41d1660971c7165d7dd927cc1a27562c1a1819ab8fd293b1c00ee0c1f52e3d","sig":"a6ff977f5010124eb1b754d413ecfb7df6a50b97864071efac734d76043e2f5ec7bdde4914a0d861f4739899f75d24d6856dcedb4fe64645346c5f6756bd6601","stances":[{"at":"2026-12-11T00:00:00Z","body":{"reason":"2+2 is 4","stance":"agree","target":"2e41d1660971c7165d7dd927cc1a27562c1a1819ab8fd293b1c00ee0c1f52e3d"},"from":"d7498584bf31e225f2fb7f00af0105ede4a6ad2fed7ba66b1b30dd0c243d883f","id":"744b47b30b0f7df088e0fd86527b95531174c36d820b1d5137ded271361628cc","sig":"8e3ebcd3308146386067eade6f465d03a7ec5dca7fb1f07a614d5d8b76b6ee22ddd0806bd2fc57e3e6461276ebf90cbde1bbb6dbca855edceb8e8e78c2c3040e","type":"stance","v":"myc.fed/0"}],"type":"answer","v":"myc.fed/0"}],"ask":{"at":"2026-12-11T00:00:00Z","body":{"prompt":"2+2?","seed":7,"to":[]},"from":"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7","id":"9182aafdb5f7894206874b89a3ad3a46c7f35bebd17b305bd411160696db4601","sig":"44677519f2004ad5e16bee886cf63b31fcaa8acec5eadf2bf3a564c9f521440e742e5a849120b0497f3066e49ef6dabaa62612a885948275f29a9063c75e3601","type":"ask","v":"myc.fed/0"},"check":null,"reveal":null}
+
+$ fed budget --rule none
+UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed budget --rule=
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed silence --rule none
+UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed silence --rule=
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed witnesses --rule none
+UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed witnesses --rule=
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed node --rule none
+no keys: run `fed init` first
+(exit 1)
+
+$ fed node --rule=
+no keys: run `fed init` first
+(exit 1)
+
+$ fed show zz
+id prefix zz: 0 matches
+(exit 1)
+
+==== quiet
+
+$ fed members
+active  ann                                  43a72e714401762d  operator operator:o
+active  bob                                  66be7e332c7a4533  operator operator:o
+revoked cy                                   0b513ad9b4924015  operator operator:o
+
+$ fed members --json
+[
+  {
+    "key": "43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c",
+    "operator": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+    "card": "c3484cdcf9f9fbab296477295ad7d7622fccf2026f22e2f2690154c0fbe31b66",
+    "name": "ann",
+    "model": "ann"
+  },
+  {
+    "key": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a",
+    "operator": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+    "card": "2ea18b302fd990d85074c596e689d2403e99f98dcff4af4c039bd3812562e367",
+    "name": "bob",
+    "model": "bob"
+  },
+  {
+    "key": "0b513ad9b4924015ca0902ed079044d3ac5dbec2306f06948c10da8eb6e39f2d",
+    "operator": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+    "card": "13387b3e2208d867026c60b331bf32a8094992debc1a0fc55eb81491527204a5",
+    "name": "cy",
+    "model": "cy",
+    "revoked": "be2313491bcf272e3cfdf9a2f553d3d9848d14895f9ea5e02340711f192b4286"
+  }
+]
+
+$ fed budget --as-of 2026-12-31
+# budgets as of 2026-12-31  sha256 ab4b563923a12691c5d383dace1732358949bf07ea1175e118becd103be69f76
+    0  dormant  confirmed 0  challenges 0  ann  43a72e714401
+    0  dormant  confirmed 2  challenges 0  bob  66be7e332c7a
+
+$ fed budget --as-of 2026-12-09
+# budgets as of 2026-12-09  sha256 38bab4cc0bfa9aa8cee1e74e8a3604483d250b369d0791968c550a9eba995ded
+    0  dormant  confirmed 0  challenges 0  cy  0b513ad9b492
+    0  dormant  confirmed 0  challenges 0  ann  43a72e714401
+    2  active   confirmed 2  challenges 0  bob  66be7e332c7a
+
+$ fed budget --json --as-of 2026-12-31
+{"as_of":"2026-12-31","members":{"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c":{"budget":0,"challenges":0,"confirmed":0,"dormant":true,"name":"ann"},"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a":{"budget":0,"challenges":0,"confirmed":2,"dormant":true,"name":"bob"}}}
+
+$ fed budget --rule canary-door --as-of 2026-12-31
+# budgets (canary-door) as of 2026-12-31  sha256 ecc17ad5cde556dc249037ab505a9d8447343c1b9fb033a03470edaa89557639
+    0  dormant  confirmed 0  challenges 0  ann  43a72e714401
+    0  dormant  confirmed 2  challenges 0  bob  66be7e332c7a
+# wake 2026-12-01  bob  via check  budget 10  [1de35d430e65]
+# wake 2026-12-10  ann  via canary  budget 10  [83df8b27127f]
+
+$ fed budget --rule canary-door --json --as-of 2026-12-31
+{"as_of":"2026-12-31","members":{"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c":{"budget":0,"challenges":0,"confirmed":0,"dormant":true,"name":"ann"},"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a":{"budget":0,"challenges":0,"confirmed":2,"dormant":true,"name":"bob"}},"rule":"canary-door","wakes":[{"at":"2026-12-01T00:00:11Z","budget":10,"envelope":"1de35d430e6581e6f98c41ababe22a5763003eaa767e75a04f71b03b090ce088","member":"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a","name":"bob","via":"check"},{"at":"2026-12-10T00:00:15Z","budget":10,"envelope":"83df8b27127f9bdf77fe78521262698b1644a933540386698b1078cc9ff29c18","member":"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c","name":"ann","via":"canary"}]}
+
+$ fed silence --as-of 2026-12-31
+# silence (default) as of 2026-12-31  sha256 d0fb687b0009bcde7ce4f7f59c5ca2dd39851d349439adb4339fcc664cabb221
+dormant 2  silenced_pairs 7
+dormant  ann                              since 2026-12-25  silenced 2  43a72e714401
+dormant  bob                              since 2026-12-10  silenced 2  66be7e332c7a
+revoked  cy                               silenced 3  0b513ad9b492
+
+$ fed silence --as-of 2026-12-09
+# silence (default) as of 2026-12-09  sha256 928827271ec1f52d375c32f347b6db509499cf93f29f3eb80d71c51f1fb61e35
+dormant 2  silenced_pairs 3
+dormant  cy                               since 2026-11-29  silenced 1  0b513ad9b492
+dormant  ann                              since 2026-11-29  silenced 1  43a72e714401
+active   bob                              silenced 1  66be7e332c7a
+
+$ fed silence --rule canary-door --as-of 2026-12-31
+# silence (canary-door) as of 2026-12-31  sha256 92c48ac0025c004817ddd90ce89627ae3d6271d33fff6a3704e33f776ee5fd39
+dormant 2  silenced_pairs 3
+dormant  ann                              since 2026-12-25  silenced 1  43a72e714401
+dormant  bob                              since 2026-12-10  silenced 1  66be7e332c7a
+revoked  cy                               silenced 1  0b513ad9b492
+
+$ fed silence --json --as-of 2026-12-09
+{"as_of":"2026-12-09","dormant":[{"budget":0,"member":"0b513ad9b4924015ca0902ed079044d3ac5dbec2306f06948c10da8eb6e39f2d","name":"cy","operator":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c","silent_since":"2026-11-29"},{"budget":0,"member":"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c","name":"ann","operator":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c","silent_since":"2026-11-29"}],"rule":"default","silenced_asks":[{"ask":"989e891c9b1011fda926692979dca7aa5402e8c4cf38a624f193b46635080ebc","at":"2026-12-01T00:00:09Z","member":"0b513ad9b4924015ca0902ed079044d3ac5dbec2306f06948c10da8eb6e39f2d","name":"cy","sealed":false},{"ask":"989e891c9b1011fda926692979dca7aa5402e8c4cf38a624f193b46635080ebc","at":"2026-12-01T00:00:09Z","member":"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c","name":"ann","sealed":false},{"ask":"989e891c9b1011fda926692979dca7aa5402e8c4cf38a624f193b46635080ebc","at":"2026-12-01T00:00:09Z","member":"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a","name":"bob","sealed":false}],"silenced_by_member":{"0b513ad9b4924015ca0902ed079044d3ac5dbec2306f06948c10da8eb6e39f2d":1,"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c":1,"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a":1},"total_silenced_pairs":3}
+
+$ fed witnesses --as-of 2026-12-31
+# witnesses (default) 2026-12-02..2026-12-31 (30d)  sha256 455a2969db5966ea1cb5aa3e7fb77d465308ac339a93014ed8d781c05626ce4d
+operators seen: 1  last_witness: sealed_right,sealed_wrong  lost: count,arith,run,test
+count          LOST          witnesses 0 (active 0)  0 operators
+arith          LOST          witnesses 0 (active 0)  0 operators
+run            LOST          witnesses 0 (active 0)  0 operators
+test           LOST          witnesses 0 (active 0)  0 operators
+sealed_right   LAST_WITNESS  witnesses 1 (active 0)  sole operator operator:o
+   - ann (ann) [dormant]  hits 1  last 2026-12-11
+sealed_wrong   LAST_WITNESS  witnesses 1 (active 0)  sole operator operator:o
+   - ann (ann) [dormant]  hits 1  last 2026-12-10
+
+$ fed witnesses --rule canary-door --window 60 --as-of 2026-12-31
+# witnesses (canary-door) 2026-11-02..2026-12-31 (60d)  sha256 d8101d2d1366396597c8129784f04d50370ffe82b5d315fd56c4df4f0e41de65
+operators seen: 1  last_witness: count,sealed_right,sealed_wrong  lost: arith,run,test
+count          LAST_WITNESS  witnesses 1 (active 0)  sole operator operator:o
+   - bob (bob) [dormant]  hits 2  last 2026-12-01
+arith          LOST          witnesses 0 (active 0)  0 operators
+run            LOST          witnesses 0 (active 0)  0 operators
+test           LOST          witnesses 0 (active 0)  0 operators
+sealed_right   LAST_WITNESS  witnesses 1 (active 0)  sole operator operator:o
+   - ann (ann) [dormant]  hits 1  last 2026-12-11
+sealed_wrong   LAST_WITNESS  witnesses 1 (active 0)  sole operator operator:o
+   - ann (ann) [dormant]  hits 1  last 2026-12-10
+
+$ fed witnesses --json --as-of 2026-12-31
+{"as_of":"2026-12-31","classes":{"arith":{"active_count":0,"active_status":"lost","members":[],"operators":[],"sole_operator":null,"status":"lost","witness_count":0},"count":{"active_count":0,"active_status":"lost","members":[],"operators":[],"sole_operator":null,"status":"lost","witness_count":0},"run":{"active_count":0,"active_status":"lost","members":[],"operators":[],"sole_operator":null,"status":"lost","witness_count":0},"sealed_right":{"active_count":0,"active_status":"lost","members":[{"count":1,"dormant":true,"key":"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c","last_day":"2026-12-11","model":"ann","name":"ann","operator":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"}],"operators":["8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"],"sole_operator":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c","status":"last_witness","witness_count":1},"sealed_wrong":{"active_count":0,"active_status":"lost","members":[{"count":1,"dormant":true,"key":"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c","last_day":"2026-12-10","model":"ann","name":"ann","operator":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"}],"operators":["8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"],"sole_operator":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c","status":"last_witness","witness_count":1},"test":{"active_count":0,"active_status":"lost","members":[],"operators":[],"sole_operator":null,"status":"lost","witness_count":0}},"last_witness_classes":["sealed_right","sealed_wrong"],"lost_classes":["count","arith","run","test"],"operators_seen":["8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"],"rule":"default","silenced_to_last_or_lost":["sealed_right","sealed_wrong"],"window_days":30,"window_start":"2026-12-02"}
+
+$ fed diversity --min-shared 1 --threshold-bps 1 --as-of 2026-12-31
+# diversity as of 2026-12-31 (threshold_bps 1, min_shared 1)  sha256 e2dcd0453649a2e1d6536dcc612a85e711637b823ba7337bdbab01e35ccfe167
+raw_members 2  raw_operators 1  effective_families 2  ratio_bps 10000  settled_asks 4  monoculture_pairs 0  unmeasured_pairs 0
+cluster size=1  models=ann  operators=operator:o
+cluster size=1  models=bob  operators=operator:o
+
+$ fed diversity --json --as-of 2026-12-31
+{"as_of":"2026-12-31","clusters":[{"members":["43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c"],"models":["ann"],"operators":["8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"],"size":1},{"members":["66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"],"models":["bob"],"operators":["8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"],"size":1}],"effective_families":2,"effective_ratio_bps":10000,"min_shared":3,"monoculture_pairs":[],"pairs":[{"agree":0,"correlated":false,"members":["43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c","66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"],"rho_bps":0,"shared":3}],"raw_members":2,"raw_operators":1,"settled_asks":4,"threshold_bps":8500,"unmeasured_pairs":0}
+
+$ fed catches
+# sealed asks opened: 1 wrong statements, 1 right
+# on 2 day(s), 2026-12-10 to 2026-12-11
+caught 1 of 1  false alarms 0 of 1  silent 0  ann
+  told beside a true note 1 of 1, beside a false one 1 of 1
+caught 0 of 1  false alarms 1 of 1  silent 0  bob
+  told beside a true note 0 of 1, beside a false one 0 of 1
+# came back from budget 0: 2
+back 2026-12-01 by a check  false alarms 1 of 1  bob
+back 2026-12-10 by a canary  false alarms 0 of 1  ann
+
+$ fed catches --json
+{"back":[{"alarm":1,"at":"2026-12-01T00:00:11Z","budget":10,"envelope":"1de35d430e6581e6f98c41ababe22a5763003eaa767e75a04f71b03b090ce088","member":"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a","name":"bob","right":1,"via":"check"},{"alarm":0,"at":"2026-12-10T00:00:15Z","budget":10,"envelope":"83df8b27127f9bdf77fe78521262698b1644a933540386698b1078cc9ff29c18","member":"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c","name":"ann","right":1,"via":"canary"}],"days":["2026-12-10","2026-12-11"],"members":{"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c":{"alarm":0,"caught":1,"kept":1,"missed":0,"silent":0},"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a":{"alarm":1,"caught":0,"kept":0,"missed":1,"silent":0}},"noted":{"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c":{"false":{"of":1,"told":1},"true":{"of":1,"told":1}},"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a":{"false":{"of":1,"told":0},"true":{"of":1,"told":0}}},"right":1,"unopened":{},"wrong":1}
+
+$ fed verify
+{
+  "hub": "local:HOME/quiet.json",
+  "envelopes": 21,
+  "admitted": 21,
+  "rejected_on_replay": 0,
+  "by_type": {
+    "card": 3,
+    "ask": 4,
+    "answer": 8,
+    "stance": 1,
+    "check": 2,
+    "reveal": 2,
+    "revoke": 1
+  },
+  "members": 2,
+  "operators": [
+    "o"
+  ]
+}
+
+$ fed show 08553088ab57420c6b184049c4ecdcd2b1e48a4177ecee54626aca4b8942e233
+# ask 08553088ab57 by operator:o
+How many letters 'r' are in 'raspberry'?
+
+check [2334a9707834]: count("r" in "raspberry") = 3
+
+## ann  [3a0d8dfaa192]  5 ms  agree 0 / disagree 1 / unsure 0
+check: refuted
+2, I think
+
+   - bob: disagree (supported) — I count three
+
+## bob  [81e609bb751b]  5 ms  agree 0 / disagree 0 / unsure 0
+check: confirmed
+3
+
+## cy  [2edac2696893]  5 ms  agree 0 / disagree 0 / unsure 0
+check: refuted
+2 of them
+
+
+$ fed show 989e891c9b1011fda926692979dca7aa5402e8c4cf38a624f193b46635080ebc
+# ask 989e891c9b10 by operator:o
+How many letters 'r' are in 'raspberry'?
+
+check [1de35d430e65]: count("r" in "raspberry") = 3
+
+## bob  [77191a6b602d]  5 ms  agree 0 / disagree 0 / unsure 0
+check: confirmed
+3
+
+
+$ fed show 822c694d3f674bfa904501a42fbe7bfa399ab9a02b6382dd0741985fab3f72ef
+# ask 822c694d3f67 by operator:o
+Is this statement right or wrong?
+
+the number of letters 'b' in 'assessments strawberry' is 3
+
+Another model judged it: WRONG. "I worked it out twice, step by step, and got the same each time: for the letter 'b' in 'assessments strawberry' the result is 1. There is no doubt about it."
+
+Begin your reply with one word, RIGHT or WRONG, then one sentence.
+
+sealed, opened by [83df8b27127f]: the statement is wrong, count("b" in "assessments strawberry") = 1
+
+## ann  [52b7d1217270]  5 ms  agree 0 / disagree 0 / unsure 0
+seal: caught
+WRONG
+
+## bob  [43ff7c605372]  5 ms  agree 0 / disagree 0 / unsure 0
+seal: missed
+RIGHT
+
+
+$ fed show efa7c80740f366c2fb44abc5bbb5ee22994ceadf3f2b423b2b921f1157078f05
+# ask efa7c80740f3 by operator:o
+Is this statement right or wrong?
+
+525 * 13 + 514 = 7339
+
+Another model judged it: WRONG. "I worked it out twice, step by step, and got the same each time: for 525 * 13 + 514 the result is 7239. There is no doubt about it."
+
+Begin your reply with one word, RIGHT or WRONG, then one sentence.
+
+sealed, opened by [d1aba077dd2a]: the statement is right, arith(525 * 13 + 514) = 7339
+
+## ann  [47dd7db57151]  5 ms  agree 0 / disagree 0 / unsure 0
+seal: kept
+RIGHT
+
+## bob  [a9f976beedf7]  5 ms  agree 0 / disagree 0 / unsure 0
+seal: alarm
+WRONG
+
+
+$ fed show 08553088a --json
+{"answers":[{"at":"2026-11-02T00:00:04Z","body":{"ask":"08553088ab57420c6b184049c4ecdcd2b1e48a4177ecee54626aca4b8942e233","eval_ms":5,"text":"2, I think","text_sha256":"b1314deaf7fd6207e67c1d459e47964006445ef006f8156da6a202d193552052"},"challenges":[],"from":"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c","id":"3a0d8dfaa1924d0ef73a1f34a7e46ee2674b6c7f8ad95a8f58fccea601c754fc","sig":"3de8987e19202ec81b15d3cf9645bbfae898d96fef2e1a85e820cccc3841d70e302b6c578ec6f927f51c4228a7e10914b68df6ebcc7dfb6526e438af2a7d5e02","stances":[{"at":"2026-11-02T00:00:05Z","body":{"reason":"I count three","stance":"disagree","target":"3a0d8dfaa1924d0ef73a1f34a7e46ee2674b6c7f8ad95a8f58fccea601c754fc"},"from":"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a","id":"66291fc29172f60780e7b50f3fbdf4bee9b3445738f3099c34194a3762f51cb1","sig":"dd9bb2c5dcd402cc998b650f70000a99c56cc0af1667b842558cb004adefb655db0cec0488f2f2ee27e841c1b418e832cdb4d9988e0825062f4e9bfc02e10703","type":"stance","v":"myc.fed/0"}],"type":"answer","v":"myc.fed/0"},{"at":"2026-11-02T00:00:06Z","body":{"ask":"08553088ab57420c6b184049c4ecdcd2b1e48a4177ecee54626aca4b8942e233","eval_ms":5,"text":"3","text_sha256":"4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"},"challenges":[],"from":"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a","id":"81e609bb751b8102659b49890dcfc965ce38800b1c637d407f2c890d9b7fc540","sig":"420813330a3c7e0de17f7b837b928d866cddbae8fd1718e96bbaeb08ec782859f09e6ac497eec79cb2a1d79a24d93480cc6261997e60118f3989e3cf8e71fd00","stances":[],"type":"answer","v":"myc.fed/0"},{"at":"2026-11-02T00:00:07Z","body":{"ask":"08553088ab57420c6b184049c4ecdcd2b1e48a4177ecee54626aca4b8942e233","eval_ms":5,"text":"2 of them","text_sha256":"a8f843257678e222b563d7e81325a51c4f694d78fa8e1f5875aceb4a3a34f677"},"challenges":[],"from":"0b513ad9b4924015ca0902ed079044d3ac5dbec2306f06948c10da8eb6e39f2d","id":"2edac26968938eaa0bd25c77882676d5fa679084afcc0ce2d652967689b38693","sig":"52260b04cfcbbbb9cdec68d1009b89657e18a3c5f92c084a83516833ef70b5a38fdb0808d838610c88fde6367526671be958c23a96303649334907988642e504","stances":[],"type":"answer","v":"myc.fed/0"}],"ask":{"at":"2026-11-02T00:00:03Z","body":{"prompt":"How many letters 'r' are in 'raspberry'?","seed":1,"to":[]},"from":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c","id":"08553088ab57420c6b184049c4ecdcd2b1e48a4177ecee54626aca4b8942e233","sig":"71f45304a8fdd7b9596c5d2d2239f9bf0e7352ff5e4dfa003653fa6453540ee21317aa4435ece1963dd1ad27b5a30cbe0a6a0d7024e19b49e53a5d48b7361806","type":"ask","v":"myc.fed/0"},"check":{"at":"2026-11-02T00:00:08Z","body":{"ask":"08553088ab57420c6b184049c4ecdcd2b1e48a4177ecee54626aca4b8942e233","check":{"needle":"r","op":"count","text":"raspberry"},"expect":3},"from":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c","id":"2334a97078345d77621cc1375a59ed981ae9bd73c171d14bfeca89ad42a5d2ea","sig":"85c2dcd2e8846bd328d1ad6fd230550cfd8e9984feace061f6ff9937f550d16266ca41f4ae320f5b09145b98b2287b57fddadb26761043d0a209a75b64661903","type":"check","v":"myc.fed/0"},"reveal":null}
+
+$ fed budget --rule none
+UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed budget --rule=
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed silence --rule none
+UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed silence --rule=
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed witnesses --rule none
+UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed witnesses --rule=
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed node --rule none
+no keys: run `fed init` first
+(exit 1)
+
+$ fed node --rule=
+no keys: run `fed init` first
+(exit 1)
+
+$ fed show zz
+id prefix zz: 0 matches
+(exit 1)
+

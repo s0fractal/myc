@@ -1065,10 +1065,10 @@ export class FedQuota {
     },
   ) {}
   async fetch(request: Request): Promise<Response> {
-    const { from, day, look } = await request.json();
+    const { from, day, look, party } = await request.json();
     const turn = this.#last.then(async () => {
       const had = await this.ctx.storage.get("day") as DayCount | undefined;
-      const r = countOne(had ?? null, from, day);
+      const r = countOne(had ?? null, from, day, party);
       if ("refused" in r) return r.refused;
       if (!look) await this.ctx.storage.put("day", r.next);
       return null;
@@ -1084,13 +1084,13 @@ function fedBackend(
   quota: Env["FED_QUOTA"],
 ): FedBackend {
   return {
-    takeChallenge: async (from, day, look = false) => {
+    takeChallenge: async (from, day, look = false, party = false) => {
       // Without its counter the hub takes no challenge, rather than any number.
       if (!quota) return "RATE_LIMITED this hub cannot count challenges now";
       const r = await quota.get(quota.idFromName("challenges")).fetch(
         new Request("https://quota/", {
           method: "POST",
-          body: JSON.stringify({ from, day, look }),
+          body: JSON.stringify({ from, day, look, party }),
         }),
       );
       return (await r.json()).refused;

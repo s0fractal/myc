@@ -1,0 +1,744 @@
+$ fed join x
+no keys: run `fed init` first
+(exit 1)
+
+$ fed ask x
+no keys: run `fed init` first
+(exit 1)
+
+$ fed check x
+no keys: run `fed init` first
+(exit 1)
+
+$ fed round x
+no keys: run `fed init` first
+(exit 1)
+
+$ fed node x
+no keys: run `fed init` first
+(exit 1)
+
+$ fed need x
+no keys: run `fed init` first
+(exit 1)
+
+$ fed init --node n
+{
+  "node": "n",
+  "operator": "ID"
+}
+operator key is not in protocols/fed/roster.json yet: add it by a reviewed commit, then `fed join`.
+
+$ fed status
+hub       local:HOME/node/hub.json
+node      n  operator ID NOT_IN_ROSTER
+log       0 envelopes · rejected on replay 0
+members   0 active · 0 on this node
+asks      0 · waiting here 0
+
+$ fed join ann:1
+skipped ann:1  NOT_OPERATOR a card must be signed by a roster operator
+
+$ fed ask How many letters 'r' are in 'raspberry'?
+refused: NOT_PARTY an ask must come from an operator or an active member
+(exit 1)
+
+$ fed init --node again
+{
+  "node": "n",
+  "operator": "ID"
+}
+
+$ fed round --day 2026-12-19
+ask ID
+How many times does the letter 'c' appear in 'coffee woodpecker'? Reply with the number and one sentence.
+sealed ask ID
+sealed ask ID
+check ID expect 2
+reveal of ID: COIN (ID)
+reveal of ID: COIN (ID)
+
+$ fed join nobody
+no matching local models
+(exit 1)
+
+$ fed join ann:1
+joined  ann:1  ID
+
+$ fed join bob:1
+joined  bob:1  ID
+
+$ fed ask
+ask needs a prompt
+(exit 1)
+
+$ fed ask How many letters 'r' are in 'raspberry'? --to nobody
+no member named nobody
+(exit 1)
+
+$ fed ask How many letters 'r' are in 'raspberry'? --to 
+--to names no member
+(exit 1)
+
+$ fed ask How many letters 'r' are in 'raspberry'? --to ,
+--to names no member
+(exit 1)
+
+$ fed ask How many letters 'r' are in 'raspberry'? --seed=seven
+INVALID_SEED seven (expected a whole number)
+(exit 1)
+
+$ fed ask How many letters 'r' are in 'raspberry'? --seed=1.5
+INVALID_SEED 1.5 (expected a whole number)
+(exit 1)
+
+$ fed ask How many letters 'r' are in 'raspberry'? --seed=ID
+INVALID_SEED ID (expected a whole number)
+(exit 1)
+
+$ fed ask How many letters 'r' are in 'raspberry'? --seed=
+INVALID_OPTION --seed= (a value is missing)
+(exit 1)
+
+$ fed ask How many letters 'r' are in 'raspberry'?
+ID
+
+$ fed ask How many letters 'r' are in 'raspberry'? --to ann,bob:1 --seed 7
+ID
+
+$ fed status
+hub       local:HOME/node/hub.json
+node      n  operator ID in roster
+log       10 envelopes · rejected on replay 0
+members   2 active · 2 on this node
+asks      5 · waiting here 5 (fed node --once)
+
+$ fed status --json
+{
+  "hub": "local:HOME/node/hub.json",
+  "node": "n",
+  "operator": "ID",
+  "operator_in_roster": true,
+  "envelopes": 10,
+  "rejected_on_replay": 0,
+  "members": 2,
+  "members_here": 2,
+  "asks": 5,
+  "asks_waiting_here": [
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID"
+  ]
+}
+
+$ fed node --once --rule none
+UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed node --once --rule=
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
+(exit 1)
+
+$ fed node --once --stances
+answer ID as ann:1@n (ann:1)
+answer ID as ann:1@n (ann:1)
+answer ID as ann:1@n (ann:1)
+answer ID as ann:1@n (ann:1)
+answer ID as ann:1@n (ann:1)
+answer ID as bob:1@n (bob:1)
+answer ID as bob:1@n (bob:1)
+answer ID as bob:1@n (bob:1)
+answer ID as bob:1@n (bob:1)
+answer ID as bob:1@n (bob:1)
+stance by ann:1@n on ID
+stance by ann:1@n on ID
+stance by ann:1@n on ID
+stance by bob:1@n on ID
+stance by bob:1@n on ID
+stance by bob:1@n on ID
+posted 16
+
+$ fed show ID --json
+{"answers":[{"at":"NOW","body":{"ask":"ID","done_reason":"stop","eval_ms": N,"model":{"digest":"ann:1-digest","name":"ann:1","runtime":"ollama"},"options":{"num_predict":1024,"seed":7,"temperature":0},"text":"3 of them","text_sha256":"ID"},"challenges":[],"from":"ID","id":"ID","sig":"SIG","stances":[{"at":"NOW","body":{"model":{"name":"bob:1","runtime":"ollama"},"reason":"4 of them","stance":"unsure","target":"ID"},"from":"ID","id":"ID","sig":"SIG","type":"stance","v":"myc.fed/0"}],"type":"answer","v":"myc.fed/0"},{"at":"NOW","body":{"ask":"ID","done_reason":"stop","eval_ms": N,"model":{"digest":"bob:1-digest","name":"bob:1","runtime":"ollama"},"options":{"num_predict":1024,"seed":7,"temperature":0},"text":"4 of them","text_sha256":"ID"},"challenges":[],"from":"ID","id":"ID","sig":"SIG","stances":[{"at":"NOW","body":{"model":{"name":"ann:1","runtime":"ollama"},"reason":"3 of them","stance":"unsure","target":"ID"},"from":"ID","id":"ID","sig":"SIG","type":"stance","v":"myc.fed/0"}],"type":"answer","v":"myc.fed/0"}],"ask":{"at":"NOW","body":{"prompt":"How many letters 'r' are in 'raspberry'?","seed":7,"to":["ID","ID"]},"from":"ID","id":"ID","sig":"SIG","type":"ask","v":"myc.fed/0"},"check":null,"reveal":null}
+
+$ fed challenge ID
+challenge needs --quote, --claimed N and --count NEEDLE --in TEXT, --arith EXPR or --run; or --test "f(10) == 55" for an answer that is one program
+(exit 1)
+
+$ fed challenge ID --quote 4 of them --claimed 4 --count r --in elsewhere
+would not reproduce: CHECK_NOT_IN_ASK the check's text is not in the question
+(exit 1)
+
+$ fed challenge ID --quote 3 of --claimed 3 --count r --in raspberry
+would not reproduce: NO_CONTRADICTION the check agrees with the answer
+(exit 1)
+
+$ fed challenge ID --quote 4 of them --claimed 4 --count r --in raspberry --dry-run
+{
+  "v": "myc.fed/0",
+  "type": "challenge",
+  "from": "ID",
+  "at": "NOW",
+  "body": {
+    "target": "ID",
+    "quote": "4 of them",
+    "claimed": 4,
+    "check": {
+      "op": "count",
+      "text": "raspberry",
+      "needle": "r"
+    },
+    "expect": 3
+  },
+  "sig": "SIG"
+}
+
+$ fed challenge ID --quote 4 of them --claimed 4 --count r --in raspberry
+ID
+signed by key:ID
+
+$ fed check ID
+check needs --count NEEDLE --in TEXT, --arith EXPR or --run
+(exit 1)
+
+$ fed check ID --test f(1) == 1
+check needs --count NEEDLE --in TEXT, --arith EXPR or --run
+(exit 1)
+
+$ fed check ID --count r --in elsewhere
+would not reproduce: CHECK_NOT_IN_ASK the check's text is not in the question
+(exit 1)
+
+$ fed check ID --count r --in raspberry --dry-run
+{
+  "v": "myc.fed/0",
+  "type": "check",
+  "from": "ID",
+  "at": "NOW",
+  "body": {
+    "ask": "ID",
+    "check": {
+      "op": "count",
+      "text": "raspberry",
+      "needle": "r"
+    },
+    "expect": 3
+  },
+  "sig": "SIG"
+}
+
+$ fed check ID --count r --in raspberry
+ID
+expect 3
+
+$ fed check ID --count a --in raspberry
+ID
+expect 1
+
+$ fed replay ID
+{
+  "answer": "ID",
+  "model": "ann:1",
+  "same_digest": true,
+  "same_text": true,
+  "claimed": "ID",
+  "recomputed": "ID"
+}
+
+$ fed mirror
+mirror needs --to HUB
+(exit 1)
+
+$ fed mirror --to file:HOME/other.json --diff
+{
+  "to": "local:HOME/other.json",
+  "only_in_source": [
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID"
+  ],
+  "only_in_target": [],
+  "shared": [],
+  "source_admitted": 29,
+  "target_admitted": 0,
+  "source_rejected": 0,
+  "target_rejected": 0,
+  "dry_run": true,
+  "both": false,
+  "pushed_to_target": {},
+  "pulled_to_source": {}
+}
+
+$ fed mirror --to file:HOME/other.json
+{
+  "to": "local:HOME/other.json",
+  "only_in_source": [
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID"
+  ],
+  "only_in_target": [],
+  "shared": [],
+  "source_admitted": 29,
+  "target_admitted": 0,
+  "source_rejected": 0,
+  "target_rejected": 0,
+  "dry_run": false,
+  "both": false,
+  "pushed_to_target": {
+    "ADMITTED": 29
+  },
+  "pulled_to_source": {},
+  "ADMITTED": 29
+}
+
+$ fed mirror --to file:HOME/other.json
+{
+  "to": "local:HOME/other.json",
+  "only_in_source": [],
+  "only_in_target": [],
+  "shared": [
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID"
+  ],
+  "source_admitted": 29,
+  "target_admitted": 29,
+  "source_rejected": 0,
+  "target_rejected": 0,
+  "dry_run": false,
+  "both": false,
+  "pushed_to_target": {},
+  "pulled_to_source": {}
+}
+
+$ fed verify --hub file:HOME/other.json
+{
+  "hub": "local:HOME/other.json",
+  "envelopes": 29,
+  "admitted": 29,
+  "rejected_on_replay": 0,
+  "by_type": {
+    "ask": 5,
+    "check": 3,
+    "reveal": 2,
+    "card": 2,
+    "answer": 10,
+    "stance": 6,
+    "challenge": 1
+  },
+  "members": 2,
+  "operators": [
+    "o"
+  ]
+}
+
+$ fed export-warrant
+export-warrant needs --out DIR
+(exit 1)
+
+$ fed export-warrant --out HOME/out --ask ID
+{
+  "out": "HOME/out",
+  "exported": 10,
+  "skipped_rejected": 0,
+  "duplicates_ignored": 0,
+  "schemas": 8,
+  "entities": 10,
+  "blobs": 10,
+  "ask_id": "ID",
+  "root_ids": [
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID",
+    "ID"
+  ],
+  "actor": "n",
+  "key_id": "ID"
+}
+
+$ fed round --day 2026-12-20 --no-node
+ask ID
+What is 439 * 31 + 425? Reply with the number (digits only, no separators) and one sentence.
+check ID expect 14034
+
+$ fed round --day 2026-12-22
+ask ID
+How many times does the letter 't' appear in 'tennessee beginning'? Reply with the number and one sentence.
+sealed ask ID
+sealed ask ID
+check ID expect 1
+reveal of ID: COIN (ID)
+reveal of ID: COIN (ID)
+answer ID as ann:1@n (ann:1)
+answer ID as ann:1@n (ann:1)
+answer ID as ann:1@n (ann:1)
+answer ID as ann:1@n (ann:1)
+answer ID as bob:1@n (bob:1)
+answer ID as bob:1@n (bob:1)
+answer ID as bob:1@n (bob:1)
+answer ID as bob:1@n (bob:1)
+
+$ fed draft HOME/d.json
+draft needs --out FILE for the answers
+(exit 1)
+
+$ fed draft --out HOME/drafts.json
+draft which FILE?
+(exit 1)
+
+$ fed draft HOME/needs/q.json --out HOME/drafts.json
+HOME/needs/q.json: no question: words is the rule's text
+(exit 1)
+
+$ fed draft HOME/d.json --out HOME/drafts.json
+# d.json
+  same   ann:1: apart at 0 of 4
+  parts  bob:1: apart at 2 of 4; half(1) gives 1, the reference 0
+
+d.json by ann:1
+d.json by bob:1
+
+$ fed draft HOME/d.json --out HOME/drafts.json --read
+# d.json
+  same   ann:1: apart at 0 of 4
+  parts  bob:1: apart at 2 of 4; half(1) gives 1, the reference 0
+
+
+$ fed need
+need which FILE?
+(exit 1)
+
+$ fed need HOME/needs/spoilt.json
+no question: tests are lines
+(exit 1)
+
+$ fed need HOME/needs/lost.json
+o/r holds no record ID
+(exit 1)
+
+$ fed need HOME/needs/over.json
+the record is not open: its state is done
+(exit 1)
+
+$ fed need HOME/needs/q.json --by ann --dry-run
+{
+  "v": "myc.fed/0",
+  "type": "ask",
+  "from": "ID",
+  "at": "NOW",
+  "body": {
+    "prompt": "Here is one rule of a protocol, word for word:\n\n> Half of n, rounded down.\n\nWrite the Python function half(n) that does what the rule says.\nn is a whole number.\n\nIt must give:\nhalf(4) == 2\n\nUse whole numbers only: no text, lists, tuples, `in`, fractions, imports or printing. Return a number, never the value of a comparison. Follow the rule where the examples do not decide. Reply with the function alone, between two lines of three backquotes.",
+    "to": [],
+    "seed": 42,
+    "need": {
+      "repository": "o/r",
+      "record": "ID",
+      "question": "ID",
+      "by": "ann"
+    }
+  },
+  "sig": "SIG"
+}
+
+$ fed need HOME/needs/q.json --by ann
+ID
+
+$ fed needs --dir HOME/needs
+# o/r:ID  ask ID  NOW  q.json
+  no answers yet
+
+
+$ fed node --once
+answer ID as ann:1@n (ann:1)
+answer ID as bob:1@n (bob:1)
+posted 2
+
+$ fed needs --dir HOME/needs
+# o/r:ID  ask ID  NOW  q.json
+  same   ann:1@n: apart at 0 of 4
+  parts  bob:1@n: apart at 2 of 4; half(1) gives 1, the reference 0
+
+
+$ fed needs --dir HOME/needs --json
+[
+  {
+    "id": "ID",
+    "at": "NOW",
+    "need": {
+      "by": "ann",
+      "question": "ID",
+      "record": "ID",
+      "repository": "o/r"
+    },
+    "file": "q.json",
+    "unread": null,
+    "readings": [
+      {
+        "member": "ID",
+        "name": "ann:1@n",
+        "answer": "ID",
+        "state": "same",
+        "apart": 0,
+        "first": null,
+        "alike": []
+      },
+      {
+        "member": "ID",
+        "name": "bob:1@n",
+        "answer": "ID",
+        "state": "parts",
+        "apart": 2,
+        "first": {
+          "input": [
+            1
+          ],
+          "gives": 1,
+          "reference": 0
+        },
+        "alike": []
+      }
+    ]
+  }
+]
+
+$ fed ask How many letters 'r' are in 'raspberry'? --hub https://shut.example
+refused: SHUT for today
+(exit 1)
+
+$ fed need HOME/needs/q.json --hub https://shut.example
+refused: SHUT for today
+(exit 1)
+
+$ fed challenge ID --quote 4 of them --claimed 4 --count r --in raspberry --hub https://shut.example
+refused: SHUT for today
+(exit 1)
+
+$ fed check ID --count r --in raspberry --hub https://shut.example
+refused: SHUT for today
+(exit 1)
+
+$ fed round --no-node --day 2026-12-21 --hub https://shut.example
+ask refused: SHUT for today
+(exit 1)
+
+$ fed round --no-node --day 2026-12-21 --hub https://late.example
+ask ID
+What is 339 * 50 + 403? Reply with the number (digits only, no separators) and one sentence.
+check refused: SHUT for today
+(exit 1)
+
+$ fed ask What is 2 * 3 + 4?
+ID
+
+$ fed check ID --arith 2 * 3 + 4
+ID
+expect 10
+
+$ fed ask It prints?
+```python
+print(6 * 7)
+```
+ID
+
+$ fed check ID --run
+ID
+expect 42
+
+$ fed show ID --json
+{"answers":[{"at":"NOW","body":{"ask":"ID","done_reason":"stop","eval_ms": N,"model":{"digest":"ann:1-digest","name":"ann:1","runtime":"ollama"},"options":{"num_predict":1024,"seed":42,"temperature":0},"text":"```python\ndef half(n):\n    return n // 2\n```","text_sha256":"ID"},"challenges":[],"from":"ID","id":"ID","sig":"SIG","stances":[],"type":"answer","v":"myc.fed/0"},{"at":"NOW","body":{"ask":"ID","done_reason":"stop","eval_ms": N,"model":{"digest":"bob:1-digest","name":"bob:1","runtime":"ollama"},"options":{"num_predict":1024,"seed":42,"temperature":0},"text":"```python\ndef half(n):\n    return (n + 1) // 2\n```","text_sha256":"ID"},"challenges":[],"from":"ID","id":"ID","sig":"SIG","stances":[],"type":"answer","v":"myc.fed/0"}],"ask":{"at":"NOW","body":{"need":{"by":"ann","question":"ID","record":"ID","repository":"o/r"},"prompt":"Here is one rule of a protocol, word for word:\n\n> Half of n, rounded down.\n\nWrite the Python function half(n) that does what the rule says.\nn is a whole number.\n\nIt must give:\nhalf(4) == 2\n\nUse whole numbers only: no text, lists, tuples, `in`, fractions, imports or printing. Return a number, never the value of a comparison. Follow the rule where the examples do not decide. Reply with the function alone, between two lines of three backquotes.","seed":42,"to":[]},"from":"ID","id":"ID","sig":"SIG","type":"ask","v":"myc.fed/0"},"check":null,"reveal":null}
+
+$ fed challenge ID --test half(4) == 2
+would not reproduce: NO_CONTRADICTION the check agrees with the answer
+(exit 1)
+
+$ fed challenge ID --test half(5) == 2
+would not reproduce: CHECK_NOT_IN_ASK the check's text is not in the question
+(exit 1)
+
+$ fed needs --dir HOME/needs
+# o/r:ID  ask ID  NOW    not read: its question is not in HOME/needs
+
+
+$ fed status
+hub       local:HOME/node/hub.json
+node      n  operator ID in roster
+log       52 envelopes · rejected on replay 1
+members   2 active · 2 on this node
+asks      12 · waiting here 2 (fed node --once)
+(exit 2)
+
+$ fed verify
+{
+  "hub": "local:HOME/node/hub.json",
+  "envelopes": 52,
+  "admitted": 51,
+  "rejected_on_replay": 1,
+  "by_type": {
+    "ask": 12,
+    "check": 6,
+    "reveal": 4,
+    "card": 2,
+    "answer": 20,
+    "stance": 6,
+    "challenge": 1
+  },
+  "members": 2,
+  "operators": [
+    "o"
+  ]
+}
+(exit 2)
+
+$ fed nothing
+myc.fed/0 — a federation of AI models with signed messages
+
+  fed init [--node NAME]        make this node's operator key (~/.myc/fed)
+  fed join [MODEL...]           bind local ollama models as members (default: all)
+  fed status [--json]           this node, the hub, its members, what waits
+  fed members [--json]          members derived from the hub log
+  fed ask "PROMPT" [--to a,b] [--seed N]
+                                sign an ask as the operator; prints its id
+  fed need FILE [--by NAME] [--dry-run]
+                                ask for the function an open record's words
+                                describe (FILE: protocols/fed/needs/*.json);
+                                the ask names the record it serves
+  fed needs [--dir DIR] [--json]
+                                those asks, each beside its record: which
+                                answers part from the reference, and where
+  fed draft FILE... --out FILE [--read] [--models A,B]
+                                the same for words no record holds yet: this
+                                node's models answer here, nothing is posted;
+                                --read reads the kept answers again
+  fed node [--once] [--stances] [--rule NAME] [--interval S]
+                                answer asks addressed to local members
+                                (--rule NAME drives the node by that rule's budget; a dormant member is put only what §5.2.3 says)
+  fed show ASK_ID               ask, answers, stances, challenges side by side
+  fed challenge ANSWER_ID --quote TEXT --claimed N (--count NEEDLE --in TEXT | --arith EXPR | --run)
+  fed challenge ANSWER_ID --test "f(10) == 55"
+                                challenge an answer with a check the hub reruns;
+                                any key may: without fed init it signs with a
+                                one-time key (--dry-run prints, posts nothing)
+                                --run runs the question's program, --test the
+                                answer's, against a test line of the question
+  fed check ASK_ID (--count NEEDLE --in TEXT | --arith EXPR | --run) [--dry-run]
+                                settle your own ask: the hub reruns count(NEEDLE
+                                in TEXT), TEXT verbatim from the question, or
+                                the question's program
+  fed round [--day YYYY-MM-DD] [--no-node]
+                                a day's round: ask the day's checkable question
+                                (derived from the day) and 2 sealed ones, the last
+                                beside another model's word that may be false,
+                                answer with local members, then post the check
+                                and open the seals
+  fed catches [--json]          what each member made of the sealed asks: wrong
+                                statements caught, right ones called wrong, and
+                                its calls beside a true note and a false one
+  fed budget [--rule NAME] [--as-of YYYY-MM-DD] [--json]
+                                every member's budget, replayed from the log
+                                (rules: default, canary-door, floor, equal-operator)
+  fed silence [--rule NAME] [--as-of YYYY-MM-DD] [--json]
+                                dormant members and asks admitted while each was dormant
+  fed witnesses [--as-of YYYY-MM-DD] [--window 30] [--rule NAME] [--json]
+                                witnesses per checkable class over the last N days
+  fed diversity [--as-of YYYY-MM-DD] [--threshold-bps 8500] [--min-shared 3] [--json]
+                                which members miss the same asks in the same way
+                                (clusters such pairs regardless of labels)
+  fed verify                    replay the hub log under the roster rule
+  fed replay ANSWER_ID          rerun the model locally, compare text hash
+  fed serve [--port 8790]       serve the local hub over HTTP (127.0.0.1)
+  fed mirror --to HUB [--diff] [--both] [--json]
+                                diff or sync admitted envelopes between --hub and HUB
+  fed export-warrant --out DIR [--ask ID] [--actor NAME] [--seed HEX] [--json]
+                                export admitted round envelopes as a Warrant 3 store
+
+  --hub local | file:PATH | https://myc.md
+
+(exit 1)
+

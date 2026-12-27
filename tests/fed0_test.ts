@@ -25,6 +25,7 @@ import {
 } from "../src/x7000_fed_envelope.ts";
 import {
   admit,
+  AHEAD_MS,
   type Backend,
   CHALLENGE_QUOTA,
   countOne,
@@ -62,6 +63,7 @@ import {
   answerVerdict,
   dailyQuestion,
   reproduceCheck,
+  ROUND_RUN_FROM,
   stanceScore,
   statedInteger,
 } from "../src/x7050_fed_check.ts";
@@ -1294,6 +1296,158 @@ async function cases(): Promise<void> {
     );
   }
   {
+    // Keys nobody vouches for use up the hub's limit in all; a member and an
+    // operator still challenge, are not counted in it, and keep their own.
+    const { all, by } = { all: CHALLENGE_QUOTA.allPerDay, by: {} };
+    const be = new MemoryBackend();
+    const post = async (e: unknown) =>
+      (await handleFed(
+        new Request("https://hub.test/fed/v0/envelopes", {
+          method: "POST",
+          body: JSON.stringify(e),
+        }),
+        be,
+        s.roster,
+      ))!.status;
+    for (const e of s.log.slice(0, 18).map((x) => x.envelope)) await post(e);
+    const today = new Date().toISOString().slice(0, 10);
+    be.map.set("fed:quota:challenge", JSON.stringify({ day: today, all, by }));
+    const op = await seedKey("op");
+    const m2 = await seedKey("m2");
+    const got = [await post(await s.chal({ n: "x" }))];
+    got.push(await post(await s.chal({ n: "op" }, op)));
+    for (let n = 0; n <= CHALLENGE_QUOTA.perKeyPerDay; n++) {
+      got.push(await post(await s.chal({ n }, m2)));
+    }
+    const kept = JSON.parse(be.map.get("fed:quota:challenge")!) as DayCount;
+    // A member revoked since is a stranger again.
+    const raw = JSON.parse(be.map.get(`fed:member:${m2.pub}`)!);
+    be.map.set(
+      `fed:member:${m2.pub}`,
+      JSON.stringify({ ...raw, revoked: "0".repeat(64) }),
+    );
+    be.map.set("fed:quota:challenge", JSON.stringify({ day: today, all, by }));
+    got.push(await post(await s.chal({ n: "revoked" }, m2)));
+    const want = [
+      429,
+      201,
+      ...Array(CHALLENGE_QUOTA.perKeyPerDay).fill(201),
+      429,
+      429,
+    ];
+    check(
+      "HTTP-QUOTA-PARTY",
+      `${got}` === `${want}` && kept.all === all,
+      `${got}; ${kept.all}`,
+    );
+    // An envelope dated ahead of the hub's clock: refused for that when no rule
+    // of the log refuses it, and not counted as a challenge.
+    const at = (ms: number) =>
+      new Date(Date.now() + ms).toISOString().slice(0, 19) + "Z";
+    be.map.delete("fed:quota:challenge");
+    const far = async (ms: number, by = op) => {
+      const e = await sign(
+        by,
+        "ask",
+        { prompt: "?", to: [], seed: ms },
+        at(ms),
+      );
+      const r = await handleFed(
+        new Request("https://hub.test/fed/v0/envelopes", {
+          method: "POST",
+          body: JSON.stringify(e),
+        }),
+        be,
+        s.roster,
+      );
+      const said = await r!.json() as { problems: string[] };
+      return `${r!.status} ${(said.problems[0] ?? "").split(" ")[0]}`;
+    };
+    const dated = [
+      await far(AHEAD_MS + 60_000),
+      await far(AHEAD_MS - 60_000),
+      await far(-86_400_000 * 400),
+      await far(AHEAD_MS + 60_000, s.stranger),
+      await post(await s.chal({ n: "a" }, s.stranger, at(AHEAD_MS * 2))),
+      be.map.has("fed:quota:challenge"),
+    ];
+    check(
+      "HTTP-AHEAD",
+      `${dated}` === "403 AHEAD,201 ,201 ,403 NOT_PARTY,403,false",
+      `${dated}`,
+    );
+  }
+  {
+    // The limit in all, met at the same moment as something else (Codex on
+    // 578ed850): a challenge dated ahead is refused for its date though the
+    // limit is full, and is not counted; a member whose card is stored first is
+    // a party, posted together with it or after it.
+    const today = new Date().toISOString().slice(0, 10);
+    const { allPerDay } = CHALLENGE_QUOTA;
+    const card = s.log[15].envelope as Envelope;
+    const newer = await sign(
+      await seedKey("op"),
+      "card",
+      {
+        ...(card.body as Record<string, Json>),
+        member: s.stranger.pub,
+        name: "new",
+      },
+      card.at,
+    );
+    const theirs = await s.chal({ n: "new" }, s.stranger);
+    const late = await s.chal(
+      { n: "late" },
+      s.stranger,
+      "2099-01-01T00:00:00Z",
+    );
+    const run = async (all: number, posts: unknown[], together: boolean) => {
+      const be = new MemoryBackend();
+      const post = async (e: unknown) => {
+        const r = await handleFed(
+          new Request("https://hub.test/fed/v0/envelopes", {
+            method: "POST",
+            body: JSON.stringify(e),
+          }),
+          be,
+          s.roster,
+        );
+        const said = await r!.json() as { problems: string[] };
+        return `${r!.status} ${(said.problems[0] ?? "").split(" ")[0]}`;
+      };
+      for (const x of s.log.slice(15, 18)) await post(x.envelope);
+      be.map.set(
+        "fed:quota:challenge",
+        JSON.stringify({ day: today, all, by: {} }),
+      );
+      const got = [];
+      if (together) got.push(...await Promise.all(posts.map(post)));
+      else for (const e of posts) got.push(await post(e));
+      const kept = JSON.parse(be.map.get("fed:quota:challenge")!) as DayCount;
+      return `${got}; ${kept.all - all} in all, ${
+        kept.by[s.stranger.pub] ?? 0
+      } of the key`;
+    };
+    const got = [
+      await run(0, [late], false),
+      await run(allPerDay, [late], false),
+      await run(allPerDay, [theirs], false),
+    ];
+    for (const all of [0, allPerDay]) {
+      for (const together of [false, true]) {
+        got.push(await run(all, [newer, theirs], together));
+      }
+    }
+    const none = "0 in all, 0 of the key";
+    const want = [
+      `403 AHEAD; ${none}`,
+      `403 AHEAD; ${none}`,
+      `429 RATE_LIMITED; ${none}`,
+      ...Array(4).fill("201 ,201 ; 0 in all, 1 of the key"),
+    ];
+    check("HTTP-QUOTA-ORDER", `${got}` === `${want}`, got.join("\n  "));
+  }
+  {
     // A burst is limited as a sequence is: nine admitted, then eleven at once
     // (Codex on 323a24dd: all twenty were stored), on a hub in memory, also
     // where it does not take one envelope at a time, and
@@ -1339,7 +1493,7 @@ async function cases(): Promise<void> {
         get: (k) => be.get(k),
         put: (k, v) => be.put(k, v),
         list: (p, c, l) => be.list(p, c, l),
-        takeChallenge: (f, d, l) => be.takeChallenge(f, d, l),
+        takeChallenge: (...x) => be.takeChallenge(...x),
       };
       for (const e of log) await handleFed(request(e), hub, s.roster);
       bursts.push(
@@ -1419,6 +1573,25 @@ async function cases(): Promise<void> {
       ...env,
       FED_QUOTA: { idFromName: (x: string) => x, get: () => object },
     });
+    // The limit in all is used up: the worker tells its counter who is a party.
+    const full = { day: "2999-01-01", all: CHALLENGE_QUOTA.allPerDay, by: {} };
+    kept.set("day", full);
+    const m2 = await seedKey("m2");
+    kv.map.set(
+      `fed:member:${m2.pub}`,
+      JSON.stringify({ operator: "", card: "" }),
+    );
+    const bound = {
+      ...env,
+      FED_QUOTA: { idFromName: (x: string) => x, get: () => object },
+    };
+    const theirs = await worker.fetch(request(burst[0]), bound);
+    const members = await worker.fetch(request(await s.chal({}, m2)), bound);
+    check(
+      "FED-QUOTA-OBJECT-PARTY",
+      theirs.status === 429 && members.status === 403,
+      `${theirs.status} ${members.status}`,
+    );
     check(
       "FED-QUOTA-ABSENT",
       off.status === 429 && on.status === 403,
@@ -1815,6 +1988,40 @@ async function cases(): Promise<void> {
           mixed.check.text === "439 * 31 + 425",
         `${old.check.op} ${mixed.check.text}`,
       );
+      {
+        // A program one day in three or so, from its first day and not before:
+        // a day asked keeps its question. Its number is none that it shows, so
+        // an answer that gives it is read by it.
+        const days = Array.from(
+          { length: 400 },
+          (_, i) =>
+            new Date(Date.parse(ROUND_RUN_FROM) + (i - 100) * 86_400_000)
+              .toISOString().slice(0, 10),
+        );
+        const bad: string[] = [];
+        const kinds = new Map<string, number>();
+        for (const day of days) {
+          const q = await dailyQuestion(day);
+          if (q.check.op !== "run") continue;
+          const n = runCheck(q.check);
+          kinds.set(q.check.text, n);
+          if (
+            day < ROUND_RUN_FROM ||
+            answerVerdict(`${n}. The loop adds up.`, n, q.prompt) !==
+              "confirmed" ||
+            reproduceCheck({ check: q.check, expect: n }, q.prompt).problem
+          ) bad.push(day);
+        }
+        const all = days.length - 100;
+        check(
+          "ROUND-RUN",
+          !bad.length && kinds.size > all / 5 && kinds.size < all / 2 &&
+            new Set(kinds.values()).size > 40,
+          `${bad.slice(0, 3)}; ${kinds.size} programs of ${all} days, ${
+            new Set(kinds.values()).size
+          } numbers`,
+        );
+      }
     }
     // The log before its sealed asks: their budgets have cases of their own.
     const unsealed = s.log.slice(0, s.sealedFrom);
@@ -2184,7 +2391,8 @@ async function cases(): Promise<void> {
       ].join();
       check("BUDGET-ASKER", got === "92/1,72/0,5,100", got);
     }
-    // A node does not ask a dormant member.
+    // A node puts no ask without a seal to a dormant member (what it does put
+    // is tests/fed_door_test.ts).
     {
       const be = new MemoryBackend();
       const asked: string[] = [];
@@ -2205,8 +2413,8 @@ async function cases(): Promise<void> {
         {
           stances: false,
           log: () => {},
-          chatFn: (m: string) => {
-            asked.push(m);
+          chatFn: (_m: string, p: string) => {
+            asked.push(p);
             return Promise.resolve({
               text: "x",
               eval_ms: 0,
@@ -2216,7 +2424,14 @@ async function cases(): Promise<void> {
           },
         } as never,
       );
-      check("BUDGET-NODE", asked.length === 0, asked.join(","));
+      const open = ([...old, q2] as Envelope[]).filter((e) =>
+        e.type === "ask" && !e.body.sealed
+      ).map((e) => String(e.body.prompt));
+      check(
+        "BUDGET-NODE",
+        open.length > 1 && !asked.some((p) => open.includes(p)),
+        asked.join(),
+      );
       void be;
     }
   }

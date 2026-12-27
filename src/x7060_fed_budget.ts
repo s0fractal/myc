@@ -19,7 +19,7 @@
 // boundary the log crosses. It reaches zero after about a month without
 // reproduced work: such a member is dormant and a node does not ask it.
 
-import type { Envelope } from "./x7000_fed_envelope.ts";
+import { type Envelope, isMoment } from "./x7000_fed_envelope.ts";
 import { answerVerdict, isSeal } from "./x7050_fed_check.ts";
 import { outcomeOf, SealReader } from "./x7055_fed_seal.ts";
 
@@ -48,6 +48,18 @@ export interface Budgets {
 }
 
 const dayOf = (at: string) => Math.floor(Date.parse(at) / 86_400_000);
+
+/** The number of a day somebody names, YYYY-MM-DD: 30 February is no day, and
+ * read as 2 March it would answer for a day nobody asked about. */
+export function dayGiven(day: string): number {
+  const at = `${day}T00:00:00Z`;
+  if (!isMoment(at)) {
+    throw new Error(
+      `INVALID_DAY ${day} (expected a day that exists, YYYY-MM-DD)`,
+    );
+  }
+  return dayOf(at);
+}
 const dayName = (d: number) =>
   new Date(d * 86_400_000).toISOString().slice(0, 10);
 
@@ -139,7 +151,7 @@ export function budgets(
     }
     waiting.delete(ask);
   };
-  const stop = asOf !== undefined ? dayOf(`${asOf}T00:00:00Z`) : null;
+  const stop = asOf !== undefined ? dayGiven(asOf) : null;
   for (const { id, env } of admitted) {
     // `at` is the signer's word, and any key may challenge: a challenge by a
     // key that is no member earns nothing and moves nobody's days. Every other

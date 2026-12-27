@@ -95,7 +95,26 @@ function isHex64(s: unknown): s is string {
   return typeof s === "string" && s.length === 64 && /^[0-9a-f]+$/.test(s);
 }
 
+/** The canonical bytes of a value, written with a stack of its own: 65536 bytes
+ * hold thirty thousand nested arrays, and how deep a call may go differs by
+ * engine and by what called it, so by recursion one reader refused an envelope
+ * that another admitted. */
 export function canonical(value: unknown): string {
+  const out: string[] = [];
+  // What is still to be written, last first: a value, or text as it stands.
+  const todo: ({ text: string } | { value: unknown })[] = [{ value }];
+  for (let next = todo.pop(); next; next = todo.pop()) {
+    if ("text" in next) out.push(next.text);
+    else out.push(opened(next.value, todo));
+  }
+  return out.join("");
+}
+
+/** The text a value begins with; the rest of an array or object goes to `todo`. */
+function opened(
+  value: unknown,
+  todo: ({ text: string } | { value: unknown })[],
+): string {
   if (value === null) return "null";
   switch (typeof value) {
     case "string":
@@ -109,18 +128,24 @@ export function canonical(value: unknown): string {
       return Object.is(value, -0) ? "0" : String(value);
     case "object": {
       if (Array.isArray(value)) {
-        return "[" + value.map(canonical).join(",") + "]";
+        todo.push({ text: "]" });
+        for (let i = value.length - 1; i >= 0; i--) {
+          todo.push({ value: value[i] });
+          if (i) todo.push({ text: "," });
+        }
+        return "[";
       }
       const proto = Object.getPrototypeOf(value);
       if (proto !== Object.prototype && proto !== null) {
         throw new Error("canonical: only plain objects");
       }
       const keys = Object.keys(value as object).sort();
-      return "{" +
-        keys.map((k) =>
-          JSON.stringify(k) + ":" +
-          canonical((value as Record<string, unknown>)[k])
-        ).join(",") + "}";
+      todo.push({ text: "}" });
+      for (let i = keys.length - 1; i >= 0; i--) {
+        todo.push({ value: (value as Record<string, unknown>)[keys[i]] });
+        todo.push({ text: (i ? "," : "") + JSON.stringify(keys[i]) + ":" });
+      }
+      return "{";
     }
     default:
       throw new Error(`canonical: unsupported ${typeof value}`);
@@ -217,6 +242,16 @@ export async function sign(
   const problems = shapeProblems(env);
   if (problems.length) throw new Error(problems.join("; "));
   return env;
+}
+
+/** The id an admitted envelope of this type names, or null. A field of the
+ * same name on another type is an extra one (SPEC §4): nobody checked what it
+ * holds, so nobody follows it, nor makes a string of it (Codex on #69). */
+export function refersTo(env: Envelope): string | null {
+  const at =
+    { answer: "ask", check: "ask", reveal: "ask" }[env.type as string] ??
+      { stance: "target", challenge: "target" }[env.type as string];
+  return at === undefined ? null : (env.body as Record<string, string>)[at];
 }
 
 export async function envelopeId(env: Envelope): Promise<string> {
