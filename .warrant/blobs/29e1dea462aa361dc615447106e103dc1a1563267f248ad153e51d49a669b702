@@ -1,0 +1,126 @@
+// G1 release d538ab5ef874 at 9e586201ef5cb039b3b010e8ed3a170ae8ca7dd3
+// Run from the checkout root with deno eval "$(cat .warrant/blobs/<digest>)"
+//
+// The second reopening condition says "a common counter for another reason".
+// Commit 085cc13 predates the release in 802c5d8. At M, wrangler.toml:15-22
+// binds FedQuota and sites/myc.md/worker.ts:1054-1097 directs all instances
+// to the same "challenges" object. src/x7010_fed_hub.ts:280-300 counts
+// a daily total across keys. That condition is met as written. If the intent
+// is a counter already used by every post to allocate monotonically increasing
+// positions, say so. Only challenges use this one.
+//
+// The costs remain plausible. An answer writes two KV entries (log and id).
+// Updating its member binding adds a write. Serializing all posts through
+// the object extends its scope. T makes no claim of a completed fix.
+//
+// Both readers at M admitted the first 689 and all 890 envelopes returned
+// by myc.md/fed/v0/log during review, with no revocations. The prefix is
+// not an authenticated historical snapshot. No live refusal is asserted.
+// The simulation below uses the actual worker with in-memory KV, no read
+// lag, a process-local test roster and controlled receive times. Both runs
+// get four 201s. Only the earlier revoke clock yields NOT_MEMBER on replay.
+// tests/fed0_test.ts:1175-1176 disables revokes on both shared backends.
+
+import worker, { FedQuota } from "./sites/myc.md/worker.ts";
+import roster from "./protocols/fed/roster.json" with { type: "json" };
+import v from "./tests/vectors/fed0.json" with { type: "json" };
+import { replay } from "./src/x7010_fed_hub.ts";
+
+// The worker sends all challenge counts to idFromName("challenges").
+// Show what two distinct callers share in that object.
+const state = new Map();
+const quota = new FedQuota({
+  storage: {
+    get: async (k) => state.get(k),
+    put: async (k, x) => {
+      state.set(k, x);
+    },
+  },
+});
+for (const from of ["a", "b"]) {
+  const res = await quota.fetch(
+    new Request("https://quota.invalid/", {
+      method: "POST",
+      body: JSON.stringify({ from, day: "2026-12-23" }),
+    }),
+  );
+  if ((await res.json()).refused) throw Error("quota refused");
+}
+const day = state.get("day");
+console.log(day);
+if (day.all !== 2 || day.by.a !== 1 || day.by.b !== 1) {
+  throw Error("no shared total");
+}
+
+// Use only the public conformance roster and its signed envelopes in this process.
+roster.operators = v.roster.operators;
+const posts = [
+  "operator binds m1",
+  "operator asks",
+  "m1 answers",
+  "operator revokes m1",
+]
+  .map((note) => v.log.find((x) => x.note === note).envelope);
+const RealDate = Date;
+for (const revoke of [30, 10]) {
+  const kv = new Map(), writes = [], statuses = [];
+  let puts = 0;
+  const env = {
+    MYC_PUBLISHED: {
+      get: async (k) => kv.get(k) ?? null,
+      put: async (k, x) => {
+        puts++;
+        kv.set(k, x);
+      },
+      list: async ({ prefix }) => ({
+        keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).sort().map(
+          (name) => ({ name }),
+        ),
+        list_complete: true,
+      }),
+    },
+  };
+  const url = "https://local.invalid/fed/v0/";
+  for (const [i, body] of posts.entries()) {
+    const ms = [0, 5, 20, revoke][i];
+    globalThis.Date = class extends RealDate {
+      constructor(...a) {
+        super(...(a.length ? a : [RealDate.UTC(2026, 11, 23, 0, 0, 0, ms)]));
+      }
+    };
+    try {
+      const before = puts;
+      const res = await worker.fetch(
+        new Request(url + "envelopes", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+        env,
+      );
+      statuses.push(res.status);
+      if (res.status !== 201) throw Error(await res.text());
+      writes.push(puts - before);
+    } finally {
+      globalThis.Date = RealDate;
+    }
+  }
+  const { envelopes } =
+    await (await worker.fetch(new Request(url + "log"), env)).json();
+  const r = await replay(v.roster, envelopes);
+  const order = envelopes.map((e) => e.type).join(",");
+  console.log({
+    revoke,
+    statuses,
+    writes,
+    order,
+    admitted: r.admitted.length,
+    rejected: r.rejected,
+  });
+  if (
+    revoke === 30
+      ? r.admitted.length !== 4
+      : (order !== "card,ask,revoke,answer" || r.admitted.length !== 3 ||
+        r.rejected.length !== 1 || r.rejected[0].index !== 3 ||
+        !r.rejected[0].problems[0].startsWith("NOT_MEMBER "))
+  ) throw Error("unexpected replay");
+}
