@@ -409,6 +409,76 @@ async function passedOn(): Promise<void> {
   Deno.readFileSync = real.read;
 }
 
+/** What an answer need not hold (SPEC §4) is anything its author likes: the
+ * answer is shown all the same, and what cannot be run again is said so. */
+async function openFields(): Promise<void> {
+  const w = await world();
+  const be = new MemoryBackend();
+  const model = { name: "m", runtime: "ollama", digest: "d" };
+  const odd: { [k: string]: Json }[] = [
+    { eval_ms: 7 },
+    { eval_ms: nested(12000).value },
+    { eval_ms: "\u001b[2Jsoon" },
+    { model: "m", options: { seed: 1 } },
+    { model: { ...model, name: nested(12000).value }, options: { seed: 1 } },
+    { model },
+    { model, options: { seed: nested(12000).value } },
+    { model, options: { seed: 1, num_predict: "all" } },
+  ];
+  const real = { fetch: globalThis.fetch, read: Deno.readFileSync };
+  const was = { log: console.log, error: console.error, exit: Deno.exit };
+  globalThis.fetch =
+    (async (to: string, init?: RequestInit) =>
+      await handleFed(new Request(to, init), be, w.roster)) as typeof fetch;
+  Deno.readFileSync = (path) =>
+    path === "roster.example"
+      ? new TextEncoder().encode(JSON.stringify(w.roster))
+      : real.read(path);
+  let text = "";
+  const run = async (command: string, id: string) => {
+    text = "";
+    console.log = console.error = (x: string) => void (text += `${x}\n`);
+    Deno.exit = (() => {
+      throw new Error("exit");
+    }) as typeof Deno.exit;
+    const where = ["--hub", "http://a.example", "--roster", "roster.example"];
+    try {
+      await main([command, id, ...where]);
+    } catch (err) {
+      text += `${err}`.slice(0, 200);
+    } finally {
+      Object.assign(console, { log: was.log, error: was.error });
+      Deno.exit = was.exit;
+    }
+    return text;
+  };
+  const hub = remoteHub("http://a.example");
+  const wrong: string[] = [];
+  for (const e of [w.card, w.ask]) await hub.post(e);
+  const ask = await envelopeId(w.ask);
+  for (const [n, more] of odd.entries()) {
+    const answer = await sign(w.member, "answer", {
+      ask,
+      text: `Five, ${n}.`,
+      text_sha256: await sha256Hex(`Five, ${n}.`),
+      ...more,
+    }, `2026-12-25T00:00:0${n}Z`);
+    if (!(await hub.post(answer)).ok) wrong.push(`${n} not admitted`);
+    const shown = await run("show", ask);
+    if (!shown.includes(`Five, ${n}.`)) wrong.push(`${n}: ${shown.slice(-80)}`);
+    if (shown.split(" ms ").length !== 2 || shown.includes("soon")) {
+      wrong.push(`${n}: not one time shown`);
+    }
+    const again = await run("replay", await envelopeId(answer));
+    if (!again.startsWith("this answer does not say how")) {
+      wrong.push(`${n} again: ${again.slice(0, 80)}`);
+    }
+  }
+  check("SHOW-OPEN", !wrong.length, wrong.join("; "));
+  globalThis.fetch = real.fetch;
+  Deno.readFileSync = real.read;
+}
+
 async function http(): Promise<void> {
   const w = await world();
   const be = new MemoryBackend();
@@ -587,6 +657,7 @@ Deno.test("myc.fed/0 shapes, depth and the hub's address", async () => {
   shapes();
   await depth();
   await passedOn();
+  await openFields();
   await http();
   await hexed();
   if (failures.length) throw new Error(`FAIL ${failures.join(" ")}`);

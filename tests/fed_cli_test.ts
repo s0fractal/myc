@@ -217,7 +217,7 @@ async function dressed(home: string): Promise<void> {
   const again = await fed("replay", answer, ...given, members);
   check(
     "CLI-REPLAY-WHAT",
-    again.code === 1 && again.err.includes("does not say what model and seed"),
+    again.code === 1 && again.err.includes("does not say how to run it again"),
     again.err,
   );
 }
