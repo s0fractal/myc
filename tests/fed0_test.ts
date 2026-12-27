@@ -1506,7 +1506,18 @@ async function cases(): Promise<void> {
         ),
       );
     }
-    check("HTTP-QUOTA-BURST", bursts.every((x) => x === want), `${bursts}`);
+    // The store itself, asked by all of them in one turn: how fast a machine
+    // checks the envelopes before it comes here must not decide what is seen.
+    const store = new MemoryBackend();
+    const atOnce = await Promise.all(
+      burst.map(() => store.takeChallenge("a key", "2026-12-27")),
+    );
+    const given = atOnce.filter((x) => x === null).length;
+    check(
+      "HTTP-QUOTA-BURST",
+      bursts.every((x) => x === want) && given === n,
+      `${bursts}; ${given} taken at once`,
+    );
 
     // The worker's counter: every look and every count waits for storage.
     const tick = () => new Promise<void>((r) => setTimeout(r, 1));
