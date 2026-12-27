@@ -841,7 +841,9 @@ async function fileHub(): Promise<void> {
   });
   const whole = Deno.readTextFileSync(join(home, "held.json")).trim();
   // Those that ask at once have it in the order they asked, however many they
-  // are: a wait for the lock takes a thread, and the one who has it needs one.
+  // are: a wait for the lock takes a thread, and the one who has it needs one, so
+  // one waits for it at a time. (Whether 700 that wait at once stop for good is
+  // the machine's to say: they do on a Mac, and on GitHub's Linux not always.)
   // In a process of its own, for one that waits so cannot be ended from within.
   const src = (f: string) =>
     JSON.stringify(new URL(`../src/${f}`, import.meta.url).href);
@@ -852,13 +854,18 @@ async function fileHub(): Promise<void> {
       `import { FileBackend } from ${src("x7020_fed_node.ts")};
       import { sha256Hex } from ${src("x7000_fed_envelope.ts")};
       const be = new FileBackend(${JSON.stringify(join(home, "q", "h.json"))});
-      const turns = [];
+      const turns = [], lock = Deno.FsFile.prototype.lock;
+      let waiting = 0, most = 0;
+      Deno.FsFile.prototype.lock = async function (x) {
+        most = Math.max(most, ++waiting);
+        try { return await lock.call(this, x); } finally { waiting--; }
+      };
       await Promise.all(Array.from({ length: 700 }, (_, i) =>
         be.exclusive(async () => {
           await sha256Hex(String(i));
           turns.push(i);
         })));
-      console.log( turns.length);`,
+      console.log(turns.length, turns.every((t, i) => t === i), most);`,
     ],
     stdout: "piped",
     stderr: "null",
@@ -885,7 +892,8 @@ async function fileHub(): Promise<void> {
   check(
     "FILE-HUB-ALONE",
     whole === '{"a":"1","b":"2"}' &&
-      turns === "700" && readings <= 1 && `${empty}`.startsWith("fell: "),
+      turns === "700 true 1" && readings <= 1 &&
+      `${empty}`.startsWith("fell: "),
     `${whole} | ${turns} | ${readings} | ${empty}`,
   );
   check(
