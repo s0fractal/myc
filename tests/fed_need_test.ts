@@ -388,6 +388,23 @@ async function cases() {
     [lists, inner],
   );
 
+  // What else the asker put there goes no further: `fed needs --json` prints a
+  // need with the engine's own writer, which ends on a deep one (Codex on #69).
+  let deep: Json = 1;
+  for (let i = 0; i < 12000; i++) deep = [deep];
+  const three = { repository: "o/r", record: ID1, question: ID1 };
+  check(
+    "NEED-ALONE",
+    canonical(
+          needOf({ need: { ...three, by: deep, x: deep } }) as unknown as Json,
+        ) ===
+        canonical(three) &&
+      needOf({ need: { ...three, by: "ann" } })?.by === "ann" &&
+      [undefined, null, 7, "o/r", []].every((need) =>
+        needOf({ need }) === null
+      ),
+  );
+
   // The header the prompt gives must be one the replayer reads.
   const signatures = [
     { params: ["n", "n"] },

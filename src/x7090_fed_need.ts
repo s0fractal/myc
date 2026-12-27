@@ -1,7 +1,7 @@
 // myc/src/x7090_fed_need.ts — questions from need (MYC-14): an ask that names
 // the record it serves, and its answers read back beside that record.
 //
-//   body.need = { repository, record, question }
+//   body.need = { repository, record, question, by? }
 //
 // The question puts the words of an open record to the members and asks each
 // for the function those words describe, over whole numbers. Every answer that
@@ -369,14 +369,21 @@ export interface Need {
   repository: string;
   record: string;
   question: string;
+  /** Who asked, by their own word. */
+  by?: string;
 }
 
-/** The record an ask says it serves, or null. */
+/** The record an ask says it serves, or null. What else the asker put there is
+ * nobody's to pass on: it may be as deep as an envelope's size allows. */
 export function needOf(body: Record<string, unknown>): Need | null {
-  const n = body.need as Need | undefined;
-  return n && typeof n === "object" && is(REPOSITORY, n.repository) &&
-      is(ID, n.record) && is(ID, n.question)
-    ? n
+  const { repository, record, question, by } = Object(body.need) as Need;
+  return is(REPOSITORY, repository) && is(ID, record) && is(ID, question)
+    ? {
+      ...(typeof by === "string" ? { by } : {}),
+      question,
+      record,
+      repository,
+    }
     : null;
 }
 
