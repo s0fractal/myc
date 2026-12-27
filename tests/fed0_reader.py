@@ -17,8 +17,8 @@ import json
 import re
 import sys
 import threading
-import unicodedata
 import urllib.request
+from pathlib import Path
 
 # ---- Ed25519 (RFC 8032), without the cofactor, by keys that are canonical points and not of small order
 
@@ -811,9 +811,22 @@ def reads(answer, expect, question):
     return None if said is None else said == expect
 
 
+def listed_letters():
+    """The letters of section 5.3, which a Python's own Unicode may have more or fewer of."""
+    out = set()
+    for row in json.loads((Path(__file__).parent.parent / "protocols/fed/letters.json").read_text())["letters"]:
+        for part in row.split():
+            first, _, last = part.partition("-")
+            out.update(range(int(first, 16), int(last or first, 16) + 1))
+    return out
+
+
+LISTED = listed_letters()
+
+
 def calls(answer, right):
     """True when the answer calls the sealed statement what it is, False when it does not, None when it does neither."""
-    letters = "".join(c if unicodedata.category(c)[0] == "L" else " " for c in answer).split(" ")
+    letters = "".join(c if ord(c) in LISTED else " " for c in answer).split(" ")
     word = next(filter(None, letters), "").lower()
     return None if word not in ("right", "wrong") else (word == "right") is right
 

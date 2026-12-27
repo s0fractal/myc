@@ -244,6 +244,16 @@ export async function sign(
   return env;
 }
 
+/** The id an admitted envelope of this type names, or null. A field of the
+ * same name on another type is an extra one (SPEC §4): nobody checked what it
+ * holds, so nobody follows it, nor makes a string of it (Codex on #69). */
+export function refersTo(env: Envelope): string | null {
+  const at =
+    { answer: "ask", check: "ask", reveal: "ask" }[env.type as string] ??
+      { stance: "target", challenge: "target" }[env.type as string];
+  return at === undefined ? null : (env.body as Record<string, string>)[at];
+}
+
 export async function envelopeId(env: Envelope): Promise<string> {
   return await sha256Hex(canonical(env));
 }
