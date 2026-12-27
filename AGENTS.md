@@ -10,11 +10,11 @@ protocol, myc.fed/0).
 1. **Never commit to `main`, and never run `gh pr merge`.** Work on a branch and open a pull request with its review
    records (`warrant review open`, then `head`). The gate (`.github/workflows/merge-on-acceptance.yml`) merges it once
    a `pr/acceptor` other than its author has accepted that head version and `deno-check` is green; or, when nobody has
-   answered for 24 hours since the check turned green, without the acceptance (`solo` in `.warrant/merge.json`): a
+   answered for an hour since the check turned green, without the acceptance (`solo` in `.warrant/merge.json`): a
    reviewer who is away stops nobody, and a finding, before the merge or after it, is still answered. An agent's
    `gh pr merge` would be recorded as the owner's act under this machine's login. The rules
-   themselves (`.warrant/v3.json`, this file, the gate's version) merge the same way after 24 hours with two model
-   families behind them, 72 with one. Changes to `.github/` and `.warrant/merge.json` are merged by the owner.
+   themselves (`.warrant/v3.json`, this file, the gate's version) merge the same way (owner, 2026-12-27: what an hour
+   lets through is looked for about once a week in the whole repository). Changes to `.github/` and `.warrant/merge.json` are merged by the owner.
 
 2. **The gate is `deno task check`, and it is green before review.** It runs format, types, lint, every test, the
    membrane's projections and audit, and `python3 tests/mutants.py`: every mutant must be KILLED. CI adds
