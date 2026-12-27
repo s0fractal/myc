@@ -36,6 +36,8 @@ SL = "src/x7055_fed_seal.ts"
 NODE = "src/x7020_fed_node.ts"
 WORLDS = "tests/fed0_worlds_test.ts"
 WEB = "sites/myc.md/worker.ts"
+APP, VERIFY = "sites/myc.md/app.client.js", "sites/myc.md/verify.client.js"
+PAGES_T = "tests/pages_test.ts"
 
 # (id, file, find, replace, test, cases)
 NEED = "src/x7090_fed_need.ts"
@@ -62,6 +64,21 @@ MUTANTS = [
     ("CD8", "src/x7020_fed_node.ts", "{ length: c.length }", "{ length: 1 }", CLI_T, ["CLI-DRESSED"]),
     ("CL4", CLI, "if (v.rejected) Deno.exit(2);\n      return;\n    }\n    case \"members\"", "return;\n    }\n    case \"members\"", CLI_T, ["CLI-WALK"]),
     ("CL5", CLI, "if (!cmd || a.help) return console.log(HELP);", "if (!cmd || a.help) die(HELP);", CLI_T, ["CLI-HELP"]),
+    # the pages of myc.md, and the text of others on them
+    ("PG1", APP, "body = esc(body);", "", PAGES_T, ["PAGE-TEXT"]),
+    ("PG2", APP, "|| !leads(href)", "", PAGES_T, ["PAGE-TEXT"]),
+    ("PG3", APP, "^(https?|mailto)$", "^(https?|mailto|data)$", PAGES_T, ["PAGE-TEXT"]),
+    ("PG4", APP, "<a href='${esc(href)}'", "<a href='${href}'", PAGES_T, ["PAGE-TEXT"]),
+    ("PG5", APP, "class='language-${esc(lang)}'", "class='language-${lang}'", PAGES_T, ["PAGE-TEXT"]),
+    ("PG6", APP, "[&<>\"'`]", "[&<>\"`]", PAGES_T, ["PAGE-TEXT"]),
+    ("PG7", APP, "transclusion: ${esc(target)}", "transclusion: ${target}", PAGES_T, ["PAGE-NAME"]),
+    ("PG8", APP, '${css.replace(/<(?=\\/)/g, "< ")}', "${css}", PAGES_T, ["PAGE-LENS"]),
+    ("PG9", APP, 'data-fqdn="${esc(name)}"', 'data-fqdn="${name}"', PAGES_T, ["PAGE-TEXT"]),
+    ("PG10", APP, "keep(`<code>${esc(code)}</code>`)", "`<code>${code}</code>`", PAGES_T, ["PAGE-PLAIN"]),
+    ("PG11", VERIFY, "(${esc(c.detail)})", "(${c.detail})", PAGES_T, ["PAGE-VERIFY"]),
+    ("PG12", VERIFY, "as of ${esc(r.attestedAt)}", "as of ${r.attestedAt}", PAGES_T, ["PAGE-VERIFY"]),
+    ("PG13", WEB, "return page(HTML);", 'return response(HTML, "text/html; charset=utf-8");', PAGES_T, ["PAGE-POLICY"]),
+    ("PG14", WEB, "script-src 'self'${also}", "script-src 'self' 'unsafe-inline'${also}", PAGES_T, ["PAGE-POLICY"]),
     # the hub in a file, and served
     ("FP1", NODE, "if (page.complete) return out;\n        cursor = page.cursor;", "if (page.complete) return out;", NODE_T, ["FILE-HUB-PAGES"]),
     ("FP2", NODE, "override get(k: string) {\n    this.#refresh();", "override get(k: string) {", NODE_T, ["FILE-HUB-ONE-KEY"]),

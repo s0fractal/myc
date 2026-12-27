@@ -303,13 +303,14 @@ async function verifyQuorum(chordUrl) {
 var doc = globalThis.document;
 if (doc) {
   const out = doc.getElementById("result");
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`).replace(/&#38;/g, "&amp;").replace(/&#60;/g, "&lt;").replace(/&#62;/g, "&gt;");
   const render = (title, r) => {
     if (!out) return;
     const rows = r.checks.map(
-      (c) => `<li class="${c.ok ? "ok" : "bad"}">${c.ok ? "\u2713" : "\u2717"} ${c.name}${c.detail ? ` <span class="d">(${c.detail})</span>` : ""}</li>`
+      (c) => `<li class="${c.ok ? "ok" : "bad"}">${c.ok ? "\u2713" : "\u2717"} ${esc(c.name)}${c.detail ? ` <span class="d">(${esc(c.detail)})</span>` : ""}</li>`
     ).join("");
-    const asOf = r.attestedAt ? `<p class="d">court verdict as of ${r.attestedAt} \u2014 a receipt of that moment, not a live feed</p>` : "";
-    const caveats = r.caveats?.length ? `<p class="d" style="margin-top:1rem">Proven, and no more. What this does NOT prove:</p><ul>${r.caveats.map((c) => `<li class="d">\xB7 ${c}</li>`).join("")}</ul>` : "";
+    const asOf = r.attestedAt ? `<p class="d">court verdict as of ${esc(r.attestedAt)} \u2014 a receipt of that moment, not a live feed</p>` : "";
+    const caveats = r.caveats?.length ? `<p class="d" style="margin-top:1rem">Proven, and no more. What this does NOT prove:</p><ul>${r.caveats.map((c) => `<li class="d">\xB7 ${esc(c)}</li>`).join("")}</ul>` : "";
     out.innerHTML = `<h2 class="${r.allOk ? "ok" : "bad"}">${title}: ${r.allOk ? "CONFIRMED \u2014 verified in your browser, trusting no one" : "REJECTED"}</h2>${asOf}<ul>${rows}</ul>${caveats}`;
   };
   const btn = doc.getElementById("verify");

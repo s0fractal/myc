@@ -962,8 +962,22 @@ function response(body: string, contentType: string): Response {
     headers: {
       "content-type": contentType,
       "cache-control": "public, max-age=300",
+      "x-content-type-options": "nosniff",
     },
   });
+}
+
+/** A page. Only scripts of this address run on it (and `also`), so markup that slips through its renderer cannot act. It
+ * may ask any address: the resolver is the visitor's own. */
+function page(html: string, also = ""): Response {
+  const r = response(html, "text/html; charset=utf-8");
+  r.headers.set(
+    "content-security-policy",
+    `default-src 'none'; script-src 'self'${also}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; ` +
+      "connect-src 'self' http: https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; " +
+      "frame-ancestors 'none'",
+  );
+  return r;
 }
 
 // --- Deployment attestation (Resonant Resolution, tier-2 transparency) ---
@@ -1456,7 +1470,7 @@ export default {
     }
 
     if (url.pathname === "/verify") {
-      return response(VERIFY_HTML, "text/html; charset=utf-8");
+      return page(VERIFY_HTML, " https://esm.sh"); // its fallback ed25519
     }
     if (url.pathname === "/verify.client.js") {
       return response(VERIFY_JS, "application/javascript; charset=utf-8");
@@ -1718,6 +1732,6 @@ export default {
       );
     }
 
-    return response(HTML, "text/html; charset=utf-8");
+    return page(HTML);
   },
 };

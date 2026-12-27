@@ -92,7 +92,7 @@ Deno.test("front page: only what cannot change it is deployed without the owner"
       if (r.code !== 0 && r.code !== 3) throw new Error(r.err);
       return r.code;
     };
-    const page = 'return response(HTML, "text/html; charset=utf-8");';
+    const page = "return page(HTML);";
     const got: Record<string, number> = {};
     for (
       const [what, change] of Object.entries({
