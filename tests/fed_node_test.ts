@@ -333,16 +333,33 @@ async function overHttp(): Promise<void> {
     await post(() => new Response('{"ok":tru', { status: 403 })),
     await post(() => Response.json({ error: "store" }, { status: 500 })),
   ];
+  // The status speaks before the body, which may hold anything (Codex on #69).
+  const taken = [{ id: "i" }, { ok: false }, 7, [], { problems: 7 }];
+  for (const body of taken) {
+    told.push(await post(() => Response.json(body, { status: 201 })));
+  }
+  told.push(
+    await post(() => new Response(null, { status: 201 })),
+    await post(() => Response.json({ ok: true }, { status: 403 })),
+    await post(() => Response.json({ ok: true }, { status: 500 })),
+    await post(() => Response.json({ problems: ["a", 7] }, { status: 403 })),
+    await post(() => Response.json({ problems: 7 }, { status: 403 })),
+  );
   const id = await envelopeId(e);
   check(
     "HUB-POST-TOLD",
-    told[0] === '{"ok":true,"id":"i","problems":[]}' &&
+    told[0] === told[3] &&
       told[1].includes("no such route") && told[2].includes("HTTP 502") &&
       told[2].startsWith('{"ok":false') && told[2].includes('"unsure":true') &&
       told[3] === `{"ok":true,"id":"${id}","problems":[]}` &&
       told[4] === '{"ok":false,"problems":["HTTP 403, no JSON"]}' &&
       told[5] === '{"ok":false,"problems":["store"],"unsure":true}' &&
-      !told[1].includes("unsure"),
+      !told[1].includes("unsure") &&
+      told.slice(6, 12).every((x) => x === told[3]) &&
+      told[12] === '{"ok":false,"problems":["HTTP 403, no reason given"]}' &&
+      told[13] ===
+        '{"ok":false,"problems":["HTTP 500, no reason given"],"unsure":true}' &&
+      told[14] === '{"ok":false,"problems":["a"]}' && told[15] === told[12],
     told.join("; "),
   );
 }

@@ -331,18 +331,22 @@ export function remoteHub(base: string): Hub {
         // others wrote, as deep as an envelope's size allows.
         body: canonical(env),
       });
-      // What stands before a hub answers for it when it is down, not in JSON,
-      // and a body can be cut short: then the status alone speaks (SPEC §6).
-      const body = await r.json().catch(() => null) ??
-        (r.status === 201
-          ? { ok: true, id: await envelopeId(env) }
-          : { error: `HTTP ${r.status}, no JSON` });
-      const refused = r.status >= 400 && r.status < 500;
+      // The status speaks (SPEC §6): 201 took it, 4xx refused it, whatever the
+      // body holds or lacks. What stands before a hub answers for it when it is
+      // down, not in JSON; a body can be cut short, or be a hub's own.
+      const said = await r.json().catch(() => null);
+      const body = Object(said) as Record<string, unknown>;
+      if (r.status === 201 || (r.ok && body.ok === true)) {
+        return { ok: true, id: await envelopeId(env), problems: [] };
+      }
+      const why = Array.isArray(body.problems) ? body.problems : [body.error];
+      const words = why.filter((x) => typeof x === "string");
       return {
-        ok: !!body.ok,
-        id: body.id,
-        problems: body.problems ?? (body.error ? [body.error] : []),
-        ...(body.ok || refused ? {} : { unsure: true as const }),
+        ok: false,
+        problems: words.length ? words : [
+          `HTTP ${r.status}, ${said === null ? "no JSON" : "no reason given"}`,
+        ],
+        ...(r.status >= 400 && r.status < 500 ? {} : { unsure: true as const }),
       };
     },
     log: async () => {

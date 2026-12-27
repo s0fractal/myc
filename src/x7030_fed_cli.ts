@@ -1014,7 +1014,7 @@ export async function main(argv: string[]): Promise<void> {
         );
       }
       for (const ans of v.answers.get(askId) ?? []) {
-        const b = ans.env.body as { text: string; eval_ms?: number };
+        const b = ans.env.body as { text: string; eval_ms?: unknown };
         const st = v.stances.get(ans.id) ?? [];
         const tally = (s: string) =>
           st.filter((x) => (x.env.body as { stance: string }).stance === s)
@@ -1022,9 +1022,11 @@ export async function main(argv: string[]): Promise<void> {
         console.log(
           `## ${memberName(v, ans.env.from, roster)}  [${
             ans.id.slice(0, 12)
-          }]  ${b.eval_ms === undefined ? "" : `${b.eval_ms} ms  `}agree ${
-            tally("agree")
-          } / disagree ${tally("disagree")} / unsure ${tally("unsure")}`,
+          }]  ${
+            typeof b.eval_ms === "number" ? `${b.eval_ms} ms  ` : ""
+          }agree ${tally("agree")} / disagree ${tally("disagree")} / unsure ${
+            tally("unsure")
+          }`,
         );
         const verdict = cb ? answerVerdict(b.text, cb.expect, ab.prompt) : null;
         if (verdict) console.log(`check: ${verdict}`);
@@ -1090,24 +1092,34 @@ export async function main(argv: string[]): Promise<void> {
       const b = e.body as {
         ask: string;
         text_sha256: string;
-        model: { name: string; digest: string };
-        options: { seed: number; num_predict?: number };
+        model?: { name?: unknown; digest?: unknown };
+        options?: { seed?: unknown; num_predict?: unknown };
       };
+      // An answer need not hold these (SPEC §4), nor what they should be.
+      const [model, seed, limit] = [
+        b.model?.name,
+        b.options?.seed,
+        b.options?.num_predict,
+      ];
+      if (
+        typeof model !== "string" || typeof seed !== "number" ||
+        (limit !== undefined && typeof limit !== "number")
+      ) die("this answer does not say how to run it again: its model and seed");
       const ask = v.byId.get(b.ask)!.body as { prompt: string };
-      const local = (await localModels()).find((m) => m.name === b.model.name);
-      if (!local) die(`model ${b.model.name} is not installed here`);
+      const local = (await localModels()).find((m) => m.name === model);
+      if (!local) die(`model ${model} is not installed here`);
       const res = await chat(
-        b.model.name,
+        model,
         ask.prompt,
-        b.options.seed,
-        b.options.num_predict,
+        seed,
+        limit,
       );
       const h = await sha256Hex(res.text);
       console.log(JSON.stringify(
         {
           answer: id,
-          model: b.model.name,
-          same_digest: local.digest === b.model.digest,
+          model,
+          same_digest: local.digest === b.model?.digest,
           same_text: h === b.text_sha256,
           claimed: b.text_sha256,
           recomputed: h,
