@@ -12,6 +12,7 @@ import {
   type Json,
   type KeyPair,
   nowAt,
+  refersTo,
   sha256Hex,
   toHex,
 } from "./x7000_fed_envelope.ts";
@@ -222,7 +223,7 @@ function schemaDefinitions(): {
   ];
 }
 
-function selectRoundEnvelopes(
+export function selectRoundEnvelopes(
   admitted: { id: string; env: Envelope }[],
   askId: string,
 ): { id: string; env: Envelope }[] {
@@ -237,8 +238,8 @@ function selectRoundEnvelopes(
   const keep = new Set<string>([askId]);
   const parties = new Set<string>([byId.get(askId)!.env.from]);
   for (const item of admitted) {
-    const b = item.env.body as Record<string, unknown>;
-    if (keep.has(String(b.ask)) || keep.has(String(b.target))) {
+    const to = refersTo(item.env);
+    if (to !== null && keep.has(to)) {
       keep.add(item.id);
       parties.add(item.env.from);
     }

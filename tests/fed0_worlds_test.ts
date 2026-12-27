@@ -26,7 +26,14 @@ import {
   type Roster,
 } from "../src/x7010_fed_hub.ts";
 import { budgets } from "../src/x7060_fed_budget.ts";
-import { sealOf } from "../src/x7055_fed_seal.ts";
+import { catches, sealOf } from "../src/x7055_fed_seal.ts";
+import { diversity } from "../src/x7085_fed_diversity.ts";
+import {
+  returns,
+  silenceByRule,
+  witnesses,
+} from "../src/x7070_fed_selection.ts";
+import { selectRoundEnvelopes } from "../src/x7040_fed_warrant.ts";
 import { runProgram } from "../src/x7040_fed_replayer.ts";
 
 type Body = Record<string, unknown>;
@@ -884,6 +891,76 @@ Deno.test("two readers of one log agree (worlds)", async () => {
       `ours ${mine.slice(0, 200)}, theirs ${other?.slice(0, 200)}`,
     );
   });
+  await part(["EXTRAS-MOVE-NOTHING"], async () => {
+    // Section 4 lets a signed body hold more than its type asks for. Under
+    // every name another type gives a meaning, as deep as an envelope can be
+    // or an id of the log, it moves none of what is read from the log.
+    const v = JSON.parse(
+      await Deno.readTextFile(new URL("./vectors/fed0.json", import.meta.url)),
+    );
+    const log = v.log.map((x: { envelope: Envelope }) => x.envelope);
+    const { admitted } = await replay(v.roster, log);
+    const asks = admitted.filter((x) => x.env.type === "ask");
+    const read = (a: typeof admitted) =>
+      Object.entries({
+        budgets: () => budgets(a),
+        catches: () => catches(a),
+        diversity: () => diversity(a, { minShared: 1 }),
+        witnesses: () => witnesses(a),
+        returns: () => returns(a),
+        silence: () => silenceByRule(a),
+        rounds: () =>
+          asks.map(({ id }) => selectRoundEnvelopes(a, id).map((x) => x.id)),
+      }).map(([name, f]) => {
+        try {
+          return [name, JSON.stringify(f())];
+        } catch (e) {
+          return [name, `${e}`];
+        }
+      });
+    const plain = Object.fromEntries(read(admitted));
+    let deep: Json = 1;
+    for (let i = 0; i < 12000; i++) deep = [deep];
+    const names = ["ask", "target", "member", "claimed", "expect", "salt"];
+    const moved: string[] = [];
+    for (const [what, x] of [["deep", deep], ["an id", asks[0].id]] as const) {
+      const dressed = admitted.map(({ id, env }) => ({
+        id,
+        env: {
+          ...env,
+          body: {
+            ...Object.fromEntries(names.map((n) => [n, x])),
+            ...env.body,
+          },
+        } as Envelope,
+      }));
+      for (const [name, got] of read(dressed)) {
+        if (got !== plain[name]) moved.push(`${what}: ${name} ${got}`);
+      }
+    }
+    check(
+      "EXTRAS-MOVE-NOTHING",
+      moved.length === 0 && plain.rounds.length > 200 &&
+        !Object.values(plain).some((s) => /^\w*Error/.test(String(s))),
+      moved.map((m) => m.slice(0, 120)).join("; ") || JSON.stringify(plain),
+    );
+  });
+  await part(["LETTERS-LISTED"], async () => {
+    // The list is Unicode 15.0.0's, where the host's Python has just that one
+    // (CI's 3.12 has); a later one still calls each of them a letter.
+    const { code, stdout, stderr } = await new Deno.Command("python3", {
+      args: [
+        "-c",
+        "import sys, unicodedata as u; sys.path.insert(0, 'tests'); import fed0_reader as f\n" +
+        "host = {c for c in range(0x110000) if u.category(chr(c))[0] == 'L'}\n" +
+        "print(len(f.LISTED), sorted(f.LISTED - host)[:3], sorted(host - f.LISTED)[:3] if u.unidata_version == '15.0.0' else [])",
+      ],
+      cwd: new URL("..", import.meta.url).pathname,
+      env: { LD_LIBRARY_PATH: "/none", PYTHONDONTWRITEBYTECODE: "1" },
+    }).output();
+    const said = new TextDecoder().decode(code ? stderr : stdout).trim();
+    check("LETTERS-LISTED", said === "136104 [] []", said);
+  });
   await part(["READERS-WORD"], async () => {
     // An answer's first word is of letters: ① is none (Codex, G1 on #62).
     const v = JSON.parse(
@@ -892,15 +969,17 @@ Deno.test("two readers of one log agree (worlds)", async () => {
     const env = (i: number): Envelope => v.log[i].envelope;
     const judge2 = await keyPairFromSeed(v.keys.m2.seed);
     const words = await Promise.all(
-      ["1 WRONG", "① WRONG", "Ⅳ. wrong", "ªWRONG"].map(async (text) => {
-        const body = {
-          ask: env(40).body.ask,
-          text,
-          text_sha256: await sha256Hex(text),
-        };
-        const said = await sign(judge2, "answer", body, env(40).at);
-        return { roster: v.roster, log: [env(15), env(39), said, env(46)] };
-      }),
+      ["1 WRONG", "① WRONG", "Ⅳ. wrong", "ªWRONG", "\u1c89 WRONG"].map(
+        async (text) => {
+          const body = {
+            ask: env(40).body.ask,
+            text,
+            text_sha256: await sha256Hex(text),
+          };
+          const said = await sign(judge2, "answer", body, env(40).at);
+          return { roster: v.roster, log: [env(15), env(39), said, env(46)] };
+        },
+      ),
     );
     const heard = await Promise.all(words.map(ours));
     const earned = heard.map((h) =>
@@ -909,7 +988,8 @@ Deno.test("two readers of one log agree (worlds)", async () => {
     check(
       "READERS-WORD",
       `${heard}` === `${await theirs(words)}` && earned[0] > earned[3] &&
-        earned[1] === earned[0] && earned[2] === earned[0],
+        earned[1] === earned[0] && earned[2] === earned[0] &&
+        earned[4] === earned[0], // a letter since Unicode 16 (Codex on #69)
       `ours ${earned}`,
     );
   });
@@ -935,6 +1015,20 @@ Deno.test("two readers of one log agree (worlds)", async () => {
       [
         "def f(a,):\n    'a \u00e9 text'\n    return a  # \\ ; \u00e9\nprint(f(1,))",
         1,
+      ],
+      // Codex on #69: outside a loop's head `range` is a name like any other.
+      ["def range(n): return n + 2\nprint(range(3))", 5],
+      [
+        "def f(n):\n    if n: return n + 2\n    return range(4)\nprint(f(3))",
+        5,
+      ],
+      ["def f(n):\n    if n: return n + 2\n    return g(h)\nprint(f(3))", 5],
+      ["def f(n):\n    if range(4): return n + 2\nprint(f(3))", null],
+      ["print(range(4))", null],
+      ["def f(range):\n    return range\nprint(f(3))", 3],
+      [
+        "def f(range):\n    for i in range(3): pass\n    return i\nprint(f(3))",
+        null,
       ],
       ["print(1,)", null],
       ["def f(a):\n    return a\n    *b = 1\nprint(f(1))", null],

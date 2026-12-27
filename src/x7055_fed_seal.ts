@@ -15,8 +15,10 @@ import {
   canonical,
   type Envelope,
   type Json,
+  refersTo,
   sha256Hex,
 } from "./x7000_fed_envelope.ts";
+import LETTERS from "../protocols/fed/letters.json" with { type: "json" };
 import { quotesInteger, runCheck, takenFrom } from "./x7040_fed_replayer.ts";
 import { isSeal } from "./x7050_fed_check.ts";
 import { ROUND_WORDS } from "./x7095_fed_round.ts";
@@ -74,10 +76,21 @@ export async function openSeal(
   return null;
 }
 
+/** A word, by the protocol's own list of letters: the engine's \p{L} grows with
+ * each Unicode, and with it what the same log pays (Codex on #69). */
+const WORD = new RegExp(
+  `[${
+    LETTERS.letters.join(" ").split(" ").map((r) =>
+      r.split("-").map((c) => `\\u{${c}}`).join("-")
+    ).join("")
+  }]+`,
+  "u",
+);
+
 /** What an answer calls the statement: its first word, RIGHT or WRONG in any
  * case, or null. A word further on is not read: "not right" says wrong. */
 export function callOf(text: string): "right" | "wrong" | null {
-  const w = /\p{L}+/u.exec(text)?.[0].toLowerCase();
+  const w = WORD.exec(text)?.[0].toLowerCase();
   return w === "right" || w === "wrong" ? w : null;
 }
 
@@ -124,9 +137,9 @@ export class SealReader {
       const note = noteOf(String(b.prompt));
       this.open.set(id, { from: env.from, note, heard: new Map() });
     }
-    const ask = String(b.ask);
-    const sealed = this.open.get(ask);
-    if (!sealed) return [];
+    const ask = refersTo(env);
+    const sealed = ask === null ? undefined : this.open.get(ask);
+    if (ask === null || !sealed) return [];
     const { from: asker, note, heard } = sealed;
     if (
       env.type === "answer" && env.from !== asker && !heard.has(env.from)
