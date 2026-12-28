@@ -4,8 +4,7 @@
 //
 // Nothing here rewrites the log or alters §5.2's default budget: every rule
 // replays deterministically from the same admitted envelopes, so readers can
-// compare whom each rule would silence, how dormant members return under
-// `canary-door`, and which checkable classes are down to their last witness.
+// compare whom each rule would silence, how dormant members return, and which checkable classes are down to their last witness.
 
 import type { Envelope } from "./x7000_fed_envelope.ts";
 import { catches } from "./x7055_fed_seal.ts";
@@ -14,6 +13,7 @@ import {
   type Budgets,
   budgetsOf,
   dayName,
+  type DoorAsk,
   parseBudgetRule,
   type Replay,
   replayBudgets,
@@ -21,6 +21,7 @@ import {
   type Told,
   type WakeEvent,
 } from "./x7060_fed_budget.ts";
+import { DOOR_SEALED } from "./x7075_fed_door.ts";
 
 export const WITNESS_CLASSES = [
   "count",
@@ -51,9 +52,42 @@ export interface SilenceReport {
   rule: BudgetRule;
   as_of: string;
   dormant: DormantMember[];
+  /** Asks the rule put to nobody they were for: each stands here for certain. */
   silenced_asks: SilencedAsk[];
   silenced_by_member: Record<string, number>;
   total_silenced_pairs: number;
+  /** Sealed asks that waited for a dormant member. §5.2.3 puts it a day's share
+   * of them; which ones depends on when its node ran, and no log tells that. */
+  door_asks: SilencedAsk[];
+  /** For each member how many those are, and the most its node can have put. */
+  door_by_member: Record<string, { asks: number; at_most: number }>;
+}
+
+/** The most of `asks` that can be put at `share` a day, each on a day from its
+ * own to the last it waits: every day takes those that end soonest. */
+export function mostPut(
+  asks: Pick<DoorAsk, "day" | "until">[],
+  end: number,
+  share: number = DOOR_SEALED,
+): number {
+  const left = asks.map((x) => ({ from: x.day, to: x.until ?? end }))
+    .filter((x) => x.from <= x.to).sort((a, b) => a.to - b.to);
+  let put = 0;
+  let day = -Infinity;
+  while (left.length) {
+    day = Math.max(
+      day + 1,
+      left.reduce((d, x) => Math.min(d, x.from), Infinity),
+    );
+    for (let n = 0; n < share; n++) {
+      const i = left.findIndex((x) => x.from <= day && x.to >= day);
+      if (i < 0) break;
+      left.splice(i, 1);
+      put++;
+    }
+    for (let i = left.length; i--;) if (left[i].to <= day) left.splice(i, 1);
+  }
+  return put;
 }
 
 export interface WitnessMember {
@@ -123,8 +157,7 @@ export function returns(admitted: { id: string; env: Envelope }[]): Return[] {
   });
 }
 
-/** Report dormant members and every ask admitted while they were dormant
- * under the named selection rule. */
+/** Report dormant members and every ask the named rule kept from them. */
 export function silenceByRule(
   admitted: { id: string; env: Envelope }[],
   rule: BudgetRule = "default",
@@ -153,6 +186,8 @@ export function silenceByRule(
   for (const pub of Object.keys(silencedByMember).sort()) {
     sortedByMember[pub] = silencedByMember[pub];
   }
+  const waited: Record<string, DoorAsk[]> = {};
+  for (const x of sim.door) (waited[x.member] ??= []).push(x);
   return {
     rule: checked,
     as_of: sim.asOf,
@@ -160,6 +195,13 @@ export function silenceByRule(
     silenced_asks: sim.silenced,
     silenced_by_member: sortedByMember,
     total_silenced_pairs: sim.silenced.length,
+    door_asks: sim.door.map(({ day: _, until: __, ...x }) => x),
+    door_by_member: Object.fromEntries(
+      Object.keys(waited).sort().map((pub) => [pub, {
+        asks: waited[pub].length,
+        at_most: mostPut(waited[pub], sim.end!),
+      }]),
+    ),
   };
 }
 
