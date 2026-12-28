@@ -11,7 +11,7 @@
 // is not the same as independent. Nothing here rewrites the log or alters §5.2
 // budgets.
 
-import { dayGiven } from "./x7060_fed_budget.ts";
+import { replayBudgets } from "./x7060_fed_budget.ts";
 import type { Envelope } from "./x7000_fed_envelope.ts";
 import { answerVerdict, isSeal, statedInteger } from "./x7050_fed_check.ts";
 import { SealReader } from "./x7055_fed_seal.ts";
@@ -61,10 +61,6 @@ export interface DiversityReport {
   clusters: DiversityCluster[];
 }
 
-const dayOf = (at: string) => Math.floor(Date.parse(at) / 86_400_000);
-const dayName = (d: number) =>
-  new Date(d * 86_400_000).toISOString().slice(0, 10);
-
 /** Compute behavioral diversity over settled open checks and revealed sealed
  * asks up to `asOf`, ignoring non-member challenge timestamps for the default
  * clock (matching §5.2 budgets). */
@@ -88,34 +84,13 @@ export function diversity(
     );
   }
 
-  // First pass: discover default `as_of`, ignoring non-member challenges and
-  // `request` envelopes so untrusted timestamps cannot move the clock.
-  const known = new Set<string>();
-  const revokedEarly = new Set<string>();
-  let lastDay: number | null = null;
-  for (const { env } of admitted) {
-    if (env.type === "challenge" && !known.has(env.from)) continue;
-    if ((env.type as string) === "request") continue;
-    const d = dayOf(env.at);
-    if (lastDay === null || d > lastDay) lastDay = d;
-    const b = env.body as Record<string, unknown>;
-    if (env.type === "card") {
-      const pub = String(b.member);
-      if (!revokedEarly.has(pub)) known.add(pub);
-    } else if (env.type === "revoke") {
-      const pub = String(b.member);
-      revokedEarly.add(pub);
-      known.delete(pub);
-    }
-  }
-  const endDay = opts.asOf !== undefined ? dayGiven(opts.asOf) : lastDay;
-  const asOfName = endDay === null ? "" : dayName(endDay);
-
-  const members = new Map<
-    string,
-    { name: string; operator: string; model: string }
-  >();
-  const revoked = new Set<string>();
+  // Who is a member, and which entries the report's day lets in, is the budgets'
+  // replay's to say: no stranger's challenge moves that day.
+  const { asOf: asOfName, state: members, read } = replayBudgets(
+    admitted,
+    "default",
+    opts.asOf,
+  );
   const open = new Map<
     string,
     { from: string; prompt: string; heard: Map<string, string> }
@@ -133,11 +108,7 @@ export function diversity(
     if (!map.has(askId)) map.set(askId, label);
   };
 
-  for (const { id, env } of admitted) {
-    if (env.type === "challenge" && !members.has(env.from)) continue;
-    if ((env.type as string) === "request") continue;
-    const d = dayOf(env.at);
-    if (endDay !== null && d > endDay) break;
+  for (const { id, env } of admitted.slice(0, read)) {
     const b = env.body as Record<string, unknown>;
     const sealsBefore = seals.open.size;
     const judged = seals.next(id, env);
@@ -150,24 +121,6 @@ export function diversity(
       continue;
     }
     switch (env.type) {
-      case "card": {
-        const pub = String(b.member);
-        if (!revoked.has(pub)) {
-          const modelObj = (b.model ?? {}) as Record<string, unknown>;
-          members.set(pub, {
-            name: String(b.name),
-            operator: env.from,
-            model: String(modelObj.name ?? ""),
-          });
-        }
-        break;
-      }
-      case "revoke": {
-        const pub = String(b.member);
-        revoked.add(pub);
-        members.delete(pub);
-        break;
-      }
       case "ask":
         if (!isSeal(b.sealed)) {
           open.set(id, {
@@ -215,14 +168,8 @@ export function diversity(
 
   const parent = new Map<string, string>(active.map((pub) => [pub, pub]));
   const find = (x: string): string => {
-    let cur = x;
-    while (parent.get(cur) !== cur) cur = parent.get(cur)!;
-    while (parent.get(x) !== cur) {
-      const next = parent.get(x)!;
-      parent.set(x, cur);
-      x = next;
-    }
-    return cur;
+    while (parent.get(x) !== x) x = parent.get(x)!;
+    return x;
   };
 
   const pairs: DiversityPair[] = [];

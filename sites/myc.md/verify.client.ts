@@ -210,6 +210,11 @@ export async function verifyQuorum(
 const doc = (globalThis as any).document;
 if (doc) {
   const out = doc.getElementById("result");
+  // Names, tags and dates are what was fetched: text, never markup.
+  const esc = (s: unknown) =>
+    String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+      .replace(/&#38;/g, "&amp;").replace(/&#60;/g, "&lt;")
+      .replace(/&#62;/g, "&gt;");
   const render = (
     title: string,
     r: {
@@ -221,16 +226,18 @@ if (doc) {
   ) => {
     if (!out) return;
     const rows = r.checks.map((c: Check) =>
-      `<li class="${c.ok ? "ok" : "bad"}">${c.ok ? "✓" : "✗"} ${c.name}${
-        c.detail ? ` <span class="d">(${c.detail})</span>` : ""
+      `<li class="${c.ok ? "ok" : "bad"}">${c.ok ? "✓" : "✗"} ${esc(c.name)}${
+        c.detail ? ` <span class="d">(${esc(c.detail)})</span>` : ""
       }</li>`
     ).join("");
     const asOf = r.attestedAt
-      ? `<p class="d">court verdict as of ${r.attestedAt} — a receipt of that moment, not a live feed</p>`
+      ? `<p class="d">court verdict as of ${
+        esc(r.attestedAt)
+      } — a receipt of that moment, not a live feed</p>`
       : "";
     const caveats = r.caveats?.length
       ? `<p class="d" style="margin-top:1rem">Proven, and no more. What this does NOT prove:</p><ul>${
-        r.caveats.map((c) => `<li class="d">· ${c}</li>`).join("")
+        r.caveats.map((c) => `<li class="d">· ${esc(c)}</li>`).join("")
       }</ul>`
       : "";
     out.innerHTML = `<h2 class="${r.allOk ? "ok" : "bad"}">${title}: ${

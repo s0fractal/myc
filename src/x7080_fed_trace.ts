@@ -23,7 +23,7 @@ import {
   sha256Hex,
   toHex,
 } from "./x7000_fed_envelope.ts";
-import { fedHome } from "./x7020_fed_node.ts";
+import { fedHome, isPair, readJson } from "./x7020_fed_node.ts";
 
 export const TRACE_VERSION = "myc.trace/0";
 const DOMAIN = "myc.trace/0\n";
@@ -206,7 +206,13 @@ export interface Read {
 export async function readTraces(p: Place, now = Date.now()): Promise<Read> {
   const out: Read = { live: [], left_out: [] };
   for (const file of p.names().sort()) {
-    const text = p.read(file);
+    let text: string | null;
+    try {
+      text = p.read(file);
+    } catch (e) { // a folder of that name, bytes that are no text
+      out.left_out.push({ file, why: (e as Error).message });
+      continue;
+    }
     if (text === null) continue; // deleted by another reader meanwhile
     let t: unknown = null;
     try {
@@ -218,7 +224,9 @@ export async function readTraces(p: Place, now = Date.now()): Promise<Read> {
       p.remove(file);
       continue;
     }
-    let why = await traceProblem(t, (w) => p.key(w)?.pub ?? null, now);
+    // One writer's key that cannot be read takes that writer's traces, not all.
+    let why = await traceProblem(t, (w) => p.key(w)?.pub ?? null, now)
+      .catch((e) => (e as Error).message);
     const id = why ? "" : await traceId(t as Trace);
     if (!why && file !== `${id}.json`) why = "its file is not named by its id";
     if (why) out.left_out.push({ file, why });
@@ -284,10 +292,8 @@ export function localPlace(home = fedHome()): Place {
   // A name holds "/", and no file name does; "+" is in no name.
   const keyFile = (who: string) =>
     join(keys, who.replaceAll("/", "+") + ".json");
-  const key = (who: string) => {
-    const text = WHO.test(who) ? read(keyFile(who)) : null;
-    return text === null ? null : JSON.parse(text) as KeyPair;
-  };
+  const key = (who: string) =>
+    WHO.test(who) ? readJson<KeyPair | null>(keyFile(who), null, isPair) : null;
   /** Whole or not at all: a reader never sees half a file. */
   const put = (into: string, name: string, text: string, once: boolean) => {
     Deno.mkdirSync(into, { recursive: true, mode: 0o700 });

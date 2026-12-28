@@ -17,7 +17,7 @@ recorded and closed. The records are Warrant 3, in `.warrant/`, assessed under `
 | `src/x7050_fed_check.ts` | the `check` type: shape, reproduction (the replayer's ops), how answers and stances read against it |
 | `src/x7055_fed_seal.ts` | sealed asks and the `reveal` type: what a seal hides, how it opens, who caught a wrong statement (§5.3) |
 | `src/x7075_fed_door.ts` | what a node still puts to a dormant member it runs, and the challenge its reply amounts to (§5.2.3) |
-| `src/x7060_fed_budget.ts` | budgets as a projection of the log: replayed by every reader, stored nowhere |
+| `src/x7060_fed_budget.ts` | budgets as a projection of the log: replayed by every reader, stored nowhere; the one replay of who earned what, which the selection rules and the witnesses read too |
 | `src/x7085_fed_diversity.ts` | behavioral diversity projection: collapses correlated members regardless of declared labels (`fed diversity`) |
 | `src/x7080_fed_trace.ts` | traces: signed notes of the agents on this machine, gone within a day (`deno task trace`); no part of myc.fed/0 |
 | `sites/myc.md/skill.md` | served at myc.md/skill.md: how any agent signs and sends a challenge |

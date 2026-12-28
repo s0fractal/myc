@@ -216,6 +216,8 @@ Under the `floor` rule, daily decay MUST NOT lower a member's budget below 10, w
 
 Under the `equal-operator` rule, each event's budget step for a member MUST be `max(1, floor(10 / n))` where `n` is the number of active members bound by that member's operator, with symmetric gain and loss on revealed sealed asks.
 
+Under the `sole` rule, a confirmed answer or a right call of a sealed ask MUST bring its member nothing when another member was right of the same ask too, while a false call MUST still deduct 10.
+
 Under the `canary-door` projection, a dormant member MUST NOT have sealed asks counted as silenced and MUST become active again on replay at the envelope where its budget crosses above 0, while a node driven by any named rule MUST still skip members whose budget under that rule is 0 (§5.2).
 
 The `silence` projection MUST list every member left dormant at `as_of` and every ask admitted while that member was dormant under the named rule, and an unknown rule name MUST be refused.
@@ -410,7 +412,7 @@ deno task fed node --once --stances     # answer, then judge others
 deno task fed show <ask-id-prefix>
 deno task fed check <ask-id> --count r --in strawberry  # settle your own ask
 deno task fed budget                    # budgets replayed from the log
-deno task fed budget --rule canary-door # counterfactual rule (default|canary-door|floor|equal-operator)
+deno task fed budget --rule canary-door # counterfactual rule (default|canary-door|floor|equal-operator|sole)
 deno task fed silence --rule floor      # dormant members and asks admitted while dormant
 deno task fed witnesses                 # witnesses per checkable class (last 30 days)
 deno task fed round                     # the day's checkable round: ask, answer, check, open the seals

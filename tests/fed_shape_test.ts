@@ -136,6 +136,16 @@ function shapes(): void {
     ],
     ["reveal", "claimed", [null, "3", true], "reveal.claimed"],
     ["reveal", "expect", [null, "2", true], "reveal.expect"],
+    ...(["check", "reveal"] as const).map((
+      t,
+    ): [string, string, unknown[], string] => [t, "check", [
+      ...ODD,
+      [],
+      {},
+      { op: "arith" },
+      { op: "arith", text: "1 + 1", needle: "1" },
+      { op: "test", text: "f(1) == 2" },
+    ], `${t}.check`]),
   ];
   const passed = Object.keys(BODIES).filter((t) =>
     shapeProblems(whole(t)).length
@@ -341,13 +351,15 @@ async function passedOn(): Promise<void> {
     "a.example": new MemoryBackend(),
     "b.example": new MemoryBackend(),
   };
-  const real = { fetch: globalThis.fetch, read: Deno.readTextFileSync };
+  const real = { fetch: globalThis.fetch, read: Deno.readFileSync };
   globalThis.fetch = (async (to: string, init?: RequestInit) => {
     const r = new Request(to, init);
     return await handleFed(r, hubs[new URL(to).hostname], w.roster);
   }) as typeof fetch;
-  Deno.readTextFileSync = (path) =>
-    path === "roster.example" ? JSON.stringify(w.roster) : real.read(path);
+  Deno.readFileSync = (path) =>
+    path === "roster.example"
+      ? new TextEncoder().encode(JSON.stringify(w.roster))
+      : real.read(path);
   const [a, b] = Object.keys(hubs).map((h) => remoteHub(`http://${h}`));
   let said = "";
   const print = console.log;
@@ -394,7 +406,7 @@ async function passedOn(): Promise<void> {
   }
   check("SHOW-DEEP", !said, said);
   globalThis.fetch = real.fetch;
-  Deno.readTextFileSync = real.read;
+  Deno.readFileSync = real.read;
 }
 
 /** What an answer need not hold (SPEC §4) is anything its author likes: the
@@ -413,13 +425,15 @@ async function openFields(): Promise<void> {
     { model, options: { seed: nested(12000).value } },
     { model, options: { seed: 1, num_predict: "all" } },
   ];
-  const real = { fetch: globalThis.fetch, read: Deno.readTextFileSync };
+  const real = { fetch: globalThis.fetch, read: Deno.readFileSync };
   const was = { log: console.log, error: console.error, exit: Deno.exit };
   globalThis.fetch =
     (async (to: string, init?: RequestInit) =>
       await handleFed(new Request(to, init), be, w.roster)) as typeof fetch;
-  Deno.readTextFileSync = (path) =>
-    path === "roster.example" ? JSON.stringify(w.roster) : real.read(path);
+  Deno.readFileSync = (path) =>
+    path === "roster.example"
+      ? new TextEncoder().encode(JSON.stringify(w.roster))
+      : real.read(path);
   let text = "";
   const run = async (command: string, id: string) => {
     text = "";
@@ -462,7 +476,7 @@ async function openFields(): Promise<void> {
   }
   check("SHOW-OPEN", !wrong.length, wrong.join("; "));
   globalThis.fetch = real.fetch;
-  Deno.readTextFileSync = real.read;
+  Deno.readFileSync = real.read;
 }
 
 async function http(): Promise<void> {

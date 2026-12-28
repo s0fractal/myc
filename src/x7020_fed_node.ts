@@ -6,13 +6,14 @@
 // ~/.myc/fed/keys.json, mode 0600).
 
 import { dirname, fromFileUrl, join } from "jsr:@std/path@1.1.4";
-import { budgets } from "./x7060_fed_budget.ts";
 import {
-  budgetByRule,
   type BudgetRule,
+  budgets,
   parseBudgetRule,
-} from "./x7070_fed_selection.ts";
+} from "./x7060_fed_budget.ts";
+import { budgetByRule } from "./x7070_fed_selection.ts";
 import { revealBody, type Sealed, sealedQuestion } from "./x7055_fed_seal.ts";
+import { programOf } from "./x7040_fed_replayer.ts";
 import { isSeal } from "./x7050_fed_check.ts";
 import {
   answerOwed,
@@ -55,10 +56,6 @@ import {
 const HERE = dirname(fromFileUrl(import.meta.url));
 export const ROSTER_PATH = join(HERE, "..", "protocols", "fed", "roster.json");
 export const SPEC_PATH = join(HERE, "..", "protocols", "fed", "SPEC.md");
-
-export function loadRoster(path = ROSTER_PATH): Roster {
-  return JSON.parse(Deno.readTextFileSync(path)) as Roster;
-}
 
 // ---- keys ---------------------------------------------------------------
 
@@ -104,8 +101,24 @@ export function readJson<T>(
 /** An object whose every value is as `is` says. */
 const each = (is: (v: unknown) => boolean) => (x: unknown) =>
   isObj(x) && Object.values(x).every(is);
-const isPair = (x: unknown) =>
+export const isPair = (x: unknown) =>
   isObj(x) && typeof x.pub === "string" && typeof x.priv === "string";
+
+const isOperator = (x: unknown) =>
+  isObj(x) && [x.key, x.name, x.since].every((v) => typeof v === "string");
+
+/** The operators whose word counts. A file without them is an error that says
+ * which file: read as a roster of nobody, it would leave out every envelope. */
+export function loadRoster(path = ROSTER_PATH): Roster {
+  const r = readJson<Roster | null>(
+    path,
+    null,
+    (x) =>
+      isObj(x) && Array.isArray(x.operators) && x.operators.every(isOperator),
+  );
+  if (!r) throw new Error(`${path} cannot be read: no such file`);
+  return r;
+}
 
 /** The file itself where `path` is a link to one, so that both names keep
  * meaning one file. */
@@ -357,12 +370,19 @@ export function remoteHub(base: string): Hub {
           `${root}/log?limit=500&cursor=${encodeURIComponent(cursor)}`,
         );
         if (!r.ok) throw new Error(`hub log: HTTP ${r.status}`);
-        const page = await r.json();
-        out.push(...page.envelopes);
+        const page = await r.json().catch(() => null);
+        if (
+          !isObj(page) || !Array.isArray(page.envelopes) ||
+          typeof page.complete !== "boolean"
+        ) throw new Error("hub log: the answer is no page of a log");
+        for (const e of page.envelopes) out.push(e);
         if (page.complete) return out;
         // Half a log is not a log: a member would answer again what it has
         // answered, and a revocation not read would not hold.
-        if (!page.cursor || page.cursor === cursor) {
+        if (
+          typeof page.cursor !== "string" || !page.cursor ||
+          page.cursor === cursor
+        ) {
           throw new Error("hub log: not complete, and no next page");
         }
         cursor = page.cursor;
@@ -437,11 +457,22 @@ export interface ChatResult {
   done_reason: string;
   /** The token limit of the call that gave the text. */
   num_predict: number;
+  /** Whether the model was let think before it wrote. */
+  think?: true;
 }
 
 /** The second limit: some models (qwen3-vl:8b) think whatever `think` says,
  * and spend the first limit before they write a word. */
 export const THINKING_PREDICT = 8192;
+
+/** Whether a question shows a program to run. What one prints is worked out and
+ * not recalled: of fifty such questions the five members with the switch
+ * answered ten at once and forty-two after thinking, and an answer that shows its work is read by the first number
+ * of the work. The fences are read as the op `run` reads them, so a tag of the
+ * language changes nothing; of a prompt with more than one it is enough that a
+ * `print` stands in it. */
+export const showsProgram = (prompt: string): boolean =>
+  prompt.includes("```") && /\bprint\s*\(/.test(programOf(prompt) ?? prompt);
 
 /** One reply of a local model. A reply cut at the limit with no text in it is
  * asked for once more under THINKING_PREDICT. */
@@ -449,9 +480,11 @@ export async function chat(
   model: string,
   prompt: string,
   seed: number,
-  numPredict = 1024,
+  numPredict?: number,
+  think = numPredict === undefined && showsProgram(prompt),
 ): Promise<ChatResult> {
-  let limit = numPredict;
+  let limit = numPredict ?? (think ? THINKING_PREDICT : 1024);
+  let thought = think;
   const call = async (think: boolean | undefined) => {
     const body: Record<string, unknown> = {
       model,
@@ -468,9 +501,10 @@ export async function chat(
     });
   };
   const reply = async () => {
-    let r = await call(false);
+    let r = await call(think);
     if (r.status === 400) {
       await r.body?.cancel();
+      thought = false;
       r = await call(undefined); // the model has no thinking switch
     }
     if (!r.ok) {
@@ -490,7 +524,12 @@ export async function chat(
     limit = THINKING_PREDICT;
     got = await reply();
   }
-  return { ...got, eval_ms: Date.now() - t0, num_predict: limit };
+  return {
+    ...got,
+    eval_ms: Date.now() - t0,
+    num_predict: limit,
+    ...(thought ? { think: true as const } : {}),
+  };
 }
 
 // ---- reading a log ------------------------------------------------------
@@ -549,6 +588,20 @@ export async function view(roster: Roster, log: Envelope[]): Promise<View> {
     }
   }
   return v;
+}
+
+/** Text with what a terminal does not show as itself written out: `\u001b` for
+ * an escape, which could move the cursor or colour a line, `\u202e` for a turn
+ * of direction. Line ends, tabs and the two joiners of letters stay. */
+export function shown(text: string): string {
+  return text.replace(
+    /(?![\n\t\u200c\u200d]|\r\n)[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu,
+    (c) =>
+      Array.from(
+        { length: c.length },
+        (_, i) => "\\u" + c.charCodeAt(i).toString(16).padStart(4, "0"),
+      ).join(""),
+  );
 }
 
 export function memberName(v: View, pub: string, roster: Roster): string {
@@ -630,7 +683,7 @@ export async function answerRound(
  * failing member is skipped for this pass (it posts nothing, so the ask stays
  * pending for it). */
 function patient(opts: NodeOptions) {
-  const say = opts.log ?? ((l: string) => console.error(l));
+  const say = opts.log ?? ((l: string) => console.error(shown(l)));
   const raw = opts.chatFn ?? chat;
   const broken = new Set<string>();
   return async (m: string, p: string, seed: number, n?: number) => {
@@ -660,7 +713,7 @@ async function answerAsks(
   opts: NodeOptions,
   chatFn: ReturnType<typeof patient>,
 ): Promise<number> {
-  const say = opts.log ?? ((l: string) => console.error(l));
+  const say = opts.log ?? ((l: string) => console.error(shown(l)));
   const models = new Map<string, LocalModel>();
   for (const m of await localModels().catch(() => [])) models.set(m.name, m);
   // Work counts on the day its envelope is dated, and a pass can run over
@@ -728,6 +781,7 @@ async function answerAsks(
           temperature: 0,
           seed: b.seed,
           num_predict: res.num_predict,
+          ...(res.think ? { think: true } : {}),
         },
         eval_ms: res.eval_ms,
         done_reason: res.done_reason,
@@ -753,7 +807,7 @@ async function judgeAnswers(
   opts: NodeOptions,
   chatFn: ReturnType<typeof patient>,
 ): Promise<number> {
-  const say = opts.log ?? ((l: string) => console.error(l));
+  const say = opts.log ?? ((l: string) => console.error(shown(l)));
   const door = opts.door ?? bookInMemory();
   const clock = () => nowAt(opts.now);
   let posted = 0;
@@ -805,7 +859,7 @@ export async function nodeOnce(
   hub: Hub,
   opts: NodeOptions,
 ): Promise<number> {
-  const say = opts.log ?? ((l: string) => console.error(l));
+  const say = opts.log ?? ((l: string) => console.error(shown(l)));
   const chatFn = patient(opts);
   let posted = 0;
   const v = await view(roster, await hub.log());
