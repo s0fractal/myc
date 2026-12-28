@@ -11,6 +11,7 @@ import {
   fromHex,
   type Json,
   type KeyPair,
+  nowAt,
   refersTo,
   sha256Hex,
   toHex,
@@ -282,6 +283,14 @@ function entityPayload(
     blob: id,
   };
   const refs = new Set<string>([id]);
+  /** The record of an envelope this one names. The log admits nothing before
+   * what it refers to, so it is written already. */
+  const named = (x: Json): string => {
+    const rec = idToRecord.get(String(x));
+    if (!rec) throw new Error(`MISSING_REF ${env.type} ${id.slice(0, 12)}`);
+    refs.add(rec);
+    return rec;
+  };
   switch (env.type) {
     case "card": {
       const m = (b.model ?? {}) as Record<string, Json>;
@@ -319,11 +328,7 @@ function entityPayload(
         },
       };
     case "answer": {
-      const askRec = idToRecord.get(String(b.ask ?? ""));
-      if (!askRec) {
-        throw new Error(`MISSING_REF answer ${id.slice(0, 12)} missing ask`);
-      }
-      refs.add(askRec);
+      const askRec = named(b.ask);
       const m = (b.model ?? {}) as Record<string, Json>;
       return {
         schema: "fed-answer@1",
@@ -339,13 +344,7 @@ function entityPayload(
       };
     }
     case "stance": {
-      const targetRec = idToRecord.get(String(b.target ?? ""));
-      if (!targetRec) {
-        throw new Error(
-          `MISSING_REF stance ${id.slice(0, 12)} missing target`,
-        );
-      }
-      refs.add(targetRec);
+      const targetRec = named(b.target);
       return {
         schema: "fed-stance@1",
         refs: [...refs].sort(),
@@ -358,13 +357,7 @@ function entityPayload(
       };
     }
     case "challenge": {
-      const targetRec = idToRecord.get(String(b.target ?? ""));
-      if (!targetRec) {
-        throw new Error(
-          `MISSING_REF challenge ${id.slice(0, 12)} missing target`,
-        );
-      }
-      refs.add(targetRec);
+      const targetRec = named(b.target);
       return {
         schema: "fed-challenge@1",
         refs: [...refs].sort(),
@@ -379,13 +372,7 @@ function entityPayload(
     }
     case "check":
     case "reveal": {
-      const askRec = idToRecord.get(String(b.ask ?? ""));
-      if (!askRec) {
-        throw new Error(
-          `MISSING_REF ${env.type} ${id.slice(0, 12)} missing ask`,
-        );
-      }
-      refs.add(askRec);
+      const askRec = named(b.ask);
       const body = { ...base, ask: askRec, ...settledBy(b) };
       return {
         schema: `fed-${env.type}@1`,
@@ -426,21 +413,12 @@ export async function buildWarrantExport(
     },
   };
 
-  let atCursor = Math.floor(Date.now() / 1000);
-  if (selected.length > 0) {
-    const firstMs = Date.parse(selected[0].env.at);
-    // A record's time is not negative; an envelope may say any year.
-    if (!Number.isNaN(firstMs)) {
-      atCursor = Math.max(0, Math.floor(firstMs / 1000));
-    }
-  }
-  const nextAt = (iso?: string): number => {
-    const parsed = iso ? Math.floor(Date.parse(iso) / 1000) : atCursor;
-    atCursor = Number.isFinite(parsed) && parsed >= atCursor
-      ? parsed
-      : atCursor;
-    return atCursor;
-  };
+  // A record's time is not negative and none is before the one it follows; an
+  // envelope may say any year.
+  let atCursor = 0;
+  const nextAt = (iso: string): number =>
+    atCursor = Math.max(atCursor, Date.parse(iso) / 1000);
+  const start = selected[0]?.env.at ?? nowAt();
 
   const lines: string[] = [];
   const blobs = new Map<string, Uint8Array>();
@@ -452,7 +430,7 @@ export async function buildWarrantExport(
       warrant: "3",
       kind: "schema",
       actor: opts.actorName,
-      at: nextAt(),
+      at: nextAt(start),
       prev,
       schema: null,
       lineage: null,

@@ -20,7 +20,8 @@ import {
 } from "./x7000_fed_envelope.ts";
 import LETTERS from "../protocols/fed/letters.json" with { type: "json" };
 import { quotesInteger, runCheck, takenFrom } from "./x7040_fed_replayer.ts";
-import { isSeal, ROUND_WORDS } from "./x7050_fed_check.ts";
+import { isSeal } from "./x7050_fed_check.ts";
+import { ROUND_WORDS } from "./x7095_fed_round.ts";
 
 type Check = { op: string; text: string; needle?: string };
 

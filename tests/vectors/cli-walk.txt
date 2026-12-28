@@ -77,7 +77,7 @@ no member named nobody
 (exit 1)
 
 $ fed ask How many letters 'r' are in 'raspberry'? --to 
---to names no member
+INVALID_OPTION --to (a value is missing)
 (exit 1)
 
 $ fed ask How many letters 'r' are in 'raspberry'? --to ,
@@ -134,11 +134,11 @@ $ fed status --json
 }
 
 $ fed node --once --rule none
-UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator)
+UNKNOWN_RULE none (expected one of default, canary-door, floor, equal-operator, sole)
 (exit 1)
 
 $ fed node --once --rule=
-UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator)
+UNKNOWN_RULE  (expected one of default, canary-door, floor, equal-operator, sole)
 (exit 1)
 
 $ fed node --once --stances
@@ -246,6 +246,10 @@ $ fed replay ID
   "claimed": "ID",
   "recomputed": "ID"
 }
+
+$ fed replay ID
+model ann:1 is not installed here
+(exit 1)
 
 $ fed mirror
 mirror needs --to HUB
@@ -540,10 +544,70 @@ answer ID as ann:1@n (ann:1)
 answer ID as bob:1@n (bob:1)
 posted 2
 
+$ fed need HOME/needs/q.json
+ID
+
+$ fed needs --dir HOME/needs --json
+[
+  {
+    "id": "ID",
+    "at": "NOW",
+    "need": {
+      "by": "ann",
+      "question": "ID",
+      "record": "ID",
+      "repository": "o/r"
+    },
+    "file": "q.json",
+    "unread": null,
+    "readings": [
+      {
+        "member": "ID",
+        "name": "ann:1@n",
+        "answer": "ID",
+        "state": "same",
+        "apart": 0,
+        "first": null,
+        "alike": []
+      },
+      {
+        "member": "ID",
+        "name": "bob:1@n",
+        "answer": "ID",
+        "state": "parts",
+        "apart": 2,
+        "first": {
+          "input": [
+            1
+          ],
+          "gives": 1,
+          "reference": 0
+        },
+        "alike": []
+      }
+    ]
+  },
+  {
+    "id": "ID",
+    "at": "NOW",
+    "need": {
+      "question": "ID",
+      "record": "ID",
+      "repository": "o/r"
+    },
+    "file": "q.json",
+    "unread": null,
+    "readings": []
+  }
+]
+
 $ fed needs --dir HOME/needs
 # o/r:ID  ask ID  NOW  q.json
   same   ann:1@n: apart at 0 of 4
   parts  bob:1@n: apart at 2 of 4; half(1) gives 1, the reference 0
+
+# o/r:ID  ask ID  NOW  q.json
+  no answers yet
 
 
 $ fed needs --dir HOME/needs --json
@@ -585,6 +649,18 @@ $ fed needs --dir HOME/needs --json
         "alike": []
       }
     ]
+  },
+  {
+    "id": "ID",
+    "at": "NOW",
+    "need": {
+      "question": "ID",
+      "record": "ID",
+      "repository": "o/r"
+    },
+    "file": "q.json",
+    "unread": null,
+    "readings": []
   }
 ]
 
@@ -645,23 +721,25 @@ would not reproduce: CHECK_NOT_IN_ASK the check's text is not in the question
 $ fed needs --dir HOME/needs
 # o/r:ID  ask ID  NOW    not read: its question is not in HOME/needs
 
+# o/r:ID  ask ID  NOW    not read: its question is not in HOME/needs
+
 
 $ fed status
 hub       local:HOME/node/hub.json
 node      n  operator ID in roster
-log       52 envelopes · rejected on replay 1
+log       53 envelopes · rejected on replay 1
 members   2 active · 2 on this node
-asks      12 · waiting here 2 (fed node --once)
+asks      13 · waiting here 3 (fed node --once)
 (exit 2)
 
 $ fed verify
 {
   "hub": "local:HOME/node/hub.json",
-  "envelopes": 52,
-  "admitted": 51,
+  "envelopes": 53,
+  "admitted": 52,
   "rejected_on_replay": 1,
   "by_type": {
-    "ask": 12,
+    "ask": 13,
     "check": 6,
     "reveal": 4,
     "card": 2,
@@ -722,7 +800,7 @@ myc.fed/0 — a federation of AI models with signed messages
                                 its calls beside a true note and a false one
   fed budget [--rule NAME] [--as-of YYYY-MM-DD] [--json]
                                 every member's budget, replayed from the log
-                                (rules: default, canary-door, floor, equal-operator)
+                                (rules: default, canary-door, floor, equal-operator, sole)
   fed silence [--rule NAME] [--as-of YYYY-MM-DD] [--json]
                                 dormant members and asks admitted while each was dormant
   fed witnesses [--as-of YYYY-MM-DD] [--window 30] [--rule NAME] [--json]

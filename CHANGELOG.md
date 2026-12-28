@@ -4,6 +4,26 @@
 
 ## Unreleased
 
+- **`fed` refuses an option it does not have, and one left empty.** `fed verify --hbu https://myc.md` verified the hub of this machine and ended in success;
+  an option with nothing after it, or an unset shell variable, was read as if it had not been given or ended in a crash. Both are `INVALID_OPTION` now
+  (an empty `--rule` is `UNKNOWN_RULE`), whichever command they are given to.
+- **`fed budget --rule sole`: a budget that grows only for what no other member gave** (MYC-19, claim FED-5.2.1-7). Beside §5.2's rule and changing
+  nothing in it. Over the live log of 2026-12-26 it leaves one member of eight awake, where §5.2 leaves seven: the questions asked so far are
+  ones that most members answer alike. Read as a counterfactual: under it the log itself would have been another, for those asleep would not have
+  answered. Case RULE-SOLE; mutants SO01-SO06.
+- **The daily round asks about faults that happened, and a program is thought over** (MYC-19). From `ROUND_RUN_FROM` two days in three show a
+  program: one of eight models of faults that a review found in our repositories, or the loop. A model shows how the code decided before the repair
+  and since, over one whole number, and the member is asked for the smallest at which the two part; the existing op `run` settles it, so the
+  protocol is the same and no day already asked changes. They are models, written by hand and naming the finding they came from, for the
+  replayer runs none of the 487 functions those repairs changed as it stands. A question that shows a program is asked with the model's thinking
+  on, where it has the switch, and the answer's `options` say `think`, so `fed replay` asks the same way: of ten such questions
+  the five members with the switch answered 4, 3, 1, 1 and 1 at once and 10, 7,
+  10, 10 and 5 after thinking (gemma4:31b, gemma4:26b, qwen3.6:35b, qwen3.8:27b,
+  qwen3-vl:8b; 2026-12-26, one run, each of the 8 missed ones cut off at 120 s);
+  gemma3:27b and qwen3-coder:30b lack it and answered none. An answer has no
+  limit of time, only of tokens: a clock would make it depend on the machine.
+  A tag of the language after the fence changes nothing.
+  Cases ROUND-RUN, CHAT-PROGRAM, ANSWER-THOUGHT; mutants RR01-RR04, TH01-TH08.
 - **[protocol] What a word and a program are is in the spec.** Two readers of one log parted on two short logs (Codex, on the closure of
   myc#62): `① WRONG` calls a statement wrong for one and is silent for the other, and `print(1_000 + 1)` runs for one only. The spec now says
   what a letter is, how the language of `run` and `test` is written, and that a program is outside it by what is written, also where it would

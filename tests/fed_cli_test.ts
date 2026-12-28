@@ -4,7 +4,7 @@
 // difference before you keep it). The writing commands go once through a node
 // of their own, against a model that is ten lines here.
 
-import { join } from "jsr:@std/path@1.1.4";
+import { globToRegExp, join } from "jsr:@std/path@1.1.4";
 import {
   canonical,
   type Envelope,
@@ -148,6 +148,80 @@ async function quiet(): Promise<{ roster: Roster; log: Envelope[] }> {
   };
 }
 
+/** What a member wrote to pass for this program: colours, a turn of direction,
+ * a line of its own under the answer. None of it reaches the terminal as such. */
+async function dressed(home: string): Promise<void> {
+  const [op, a, b] = await Promise.all(
+    ["01", "0a", "0b"].map((x) => keyPairFromSeed(x.repeat(32))),
+  );
+  const forged = "\u001b[2K## bob  [000000000000]  agree 9 / disagree 0";
+  const answered = `3\r\n${forged}\n\u202echeck: right\u{e0041}\u009b1m`;
+  const roster = {
+    v: "myc.fed/0",
+    operators: [{ key: op.pub, name: "o", since: "2026-01-01" }],
+  } as Roster;
+  const hub = localHub(roster, join(home, "dressed.json"));
+  const members = join(home, "dressed-roster.json");
+  Deno.writeTextFileSync(members, JSON.stringify(roster));
+  const put = async (
+    kp: KeyPair,
+    type: Envelope["type"],
+    body: { [k: string]: Json },
+  ) => {
+    const j = await hub.post(
+      await sign(kp, type, body, "2026-12-01T00:00:00Z"),
+    );
+    if (!j.ok) throw new Error(j.problems.join("; "));
+    return j.id!;
+  };
+  for (const [kp, name] of [[a, "ann"], [b, "bob"]] as const) {
+    const model = { runtime: "ollama", name, digest: "d" };
+    await put(op, "card", { member: kp.pub, name, node: "n", model });
+  }
+  const ask = await put(op, "ask", {
+    prompt: "One?\n## ann \u200d",
+    to: [],
+    seed: 1,
+  });
+  const answer = await put(a, "answer", {
+    ask,
+    text: answered,
+    text_sha256: await sha256Hex(answered),
+    eval_ms: "1 ms\n## bob",
+    options: { seed: 1 },
+  });
+  await put(b, "stance", {
+    target: answer,
+    stance: "agree",
+    reason: "yes\n   - ann: disagree",
+  });
+  const given = ["--hub", `file:${join(home, "dressed.json")}`, "--roster"];
+  const r = await fed("show", ask, ...given, members);
+  const ours = r.out.split("\n").filter((l) => /^(#|check| {3}- )/.test(l));
+  check(
+    "CLI-DRESSED",
+    // deno-lint-ignore no-control-regex
+    !/[\u001b\u009b\u202e\u{e0041}]/u.test(r.out) &&
+      r.out.includes("> \\u001b[2K## bob") &&
+      r.out.includes("> \\u202echeck: right\\udb40\\udc41\\u009b1m") &&
+      r.out.includes("> ## ann \u200d\n") &&
+      ours.length === 3 && ours[1].startsWith("## ann  [") &&
+      !ours[1].includes(" ms") &&
+      ours[2] === "   - bob: agree — yes\\n   - ann: disagree",
+    JSON.stringify(r.out),
+  );
+  const json = JSON.parse(
+    (await fed("show", ask, "--json", ...given, members)).out,
+  );
+  check("CLI-DRESSED-JSON", json.answers[0].body.text === answered);
+  const again = await fed("replay", answer, ...given, members);
+  check(
+    "CLI-REPLAY-WHAT",
+    again.code === 1 && again.err.includes("does not say how to run it again"),
+    again.err,
+  );
+}
+
 /** The text kept in tests/vectors under `name` is what was printed now. */
 function kept(id: string, name: string, text: string): void {
   const at = new URL(name, HERE);
@@ -213,6 +287,8 @@ async function shown(home: string): Promise<void> {
         [c, "--rule", "none"],
         [c, "--rule="],
       ]),
+      ["verify", "--rule="],
+      ["status", "--rule", ""],
       ["show", "zz"],
     ];
     text += `==== ${name}\n\n`;
@@ -269,11 +345,12 @@ async function walked(home: string): Promise<void> {
     ...question,
     record: await sha256Hex(canonical(done)),
   });
+  let installed = ["ann:1", "bob:1", "bge-m3"], publicReads = 0;
   // No port is opened: the models, the public store and two hubs answer here.
   const model = (url: string, init?: RequestInit) => {
     if (url.endsWith("/api/tags")) {
       return Response.json({
-        models: ["ann:1", "bob:1", "bge-m3"].map((name) => ({
+        models: installed.map((name) => ({
           name,
           digest: `${name}-digest`,
         })),
@@ -298,6 +375,7 @@ async function walked(home: string): Promise<void> {
   const reply = async (url: string, init?: RequestInit) => {
     if (url.startsWith("http://ollama.example/")) return model(url, init);
     if (url.startsWith("https://raw.githubusercontent.com/")) {
+      publicReads++;
       const lines = [record, done].map((r) => JSON.stringify({ record: r }));
       return new Response(lines.join("\n") + "\n");
     }
@@ -375,6 +453,9 @@ async function walked(home: string): Promise<void> {
     await run("check", one, ...count);
     await run("check", one, "--count", "a", "--in", "raspberry");
     await run("replay", ann);
+    installed = ["bob:1"];
+    await run("replay", ann);
+    installed = ["ann:1", "bob:1", "bge-m3"];
     await run("mirror");
     await run("mirror", "--to", `file:${other}`, "--diff");
     await run("mirror", "--to", `file:${other}`);
@@ -395,8 +476,14 @@ async function walked(home: string): Promise<void> {
     await run("need", over);
     await run("need", q, "--by", "ann", "--dry-run");
     const served = (await run("need", q, "--by", "ann")).out.trim();
+    Deno.mkdirSync(join(folder, "drafts")); // no question, and not read as one
     await run("needs", "--dir", folder);
     await run("node", "--once");
+    // Two asks of one store: it is fetched once.
+    await run("need", q);
+    publicReads = 0;
+    await run("needs", "--dir", folder, "--json");
+    check("CLI-NEEDS-ONCE", publicReads === 1, `${publicReads} fetches`);
     await run("needs", "--dir", folder);
     await run("needs", "--dir", folder, "--json");
     const shut = ["--hub", "https://shut.example"];
@@ -429,6 +516,31 @@ async function walked(home: string): Promise<void> {
     await run("status");
     await run("verify");
     await run("nothing");
+    {
+      // `serve` listens on this machine only, on the port it is told, and a
+      // node with no --once waits its interval between two rounds.
+      const real = { serve: Deno.serve, timer: globalThis.setTimeout };
+      const at: unknown[] = [];
+      Object.assign(Deno, { serve: (o: unknown) => void at.push(o) });
+      globalThis.setTimeout = ((_f: unknown, ms: number) => {
+        at.push(ms);
+        throw new Exit(0);
+      }) as unknown as typeof setTimeout;
+      let served: Ran;
+      try {
+        served = await fed("serve", "--port", "8123", "--roster", roster);
+        await fed("node", "--interval", "7", "--roster", roster);
+      } finally {
+        Object.assign(Deno, { serve: real.serve });
+        globalThis.setTimeout = real.timer;
+      }
+      check(
+        "CLI-WAITS",
+        JSON.stringify(at) === '[{"port":8123,"hostname":"127.0.0.1"},7000]' &&
+          served.err.includes("http://127.0.0.1:8123/fed/v0"),
+        JSON.stringify([at, served]),
+      );
+    }
     const help = await fed();
     check("CLI-HELP", help.code === 0 && text.includes(help.out), help.err);
   } finally {
@@ -448,6 +560,26 @@ async function walked(home: string): Promise<void> {
   kept("CLI-WALK", "cli-walk.txt", text);
 }
 
+/** Whoever checks a claim runs its witnesses in a copy that holds what
+ * `runner.files` names and nothing else: a test left out of it runs nowhere. */
+function claimsRun(): void {
+  const { runner } = JSON.parse(Deno.readTextFileSync(".warrant/claims.json"));
+  const held = runner.files.map((g: string) => globToRegExp(g));
+  const here = [...Deno.readDirSync("tests")].map((f) => f.name);
+  const cited = new Set<string>();
+  for (const l of Deno.readTextFileSync(".warrant/records.jsonl").split("\n")) {
+    const r = l && JSON.parse(l).record;
+    if (r && r.schema === "claim@1") {
+      for (const w of r.body.witnesses ?? []) cited.add(w.split(":")[0]);
+    }
+  }
+  const files = here.filter((f) => cited.has(f.replace(/\.[a-z]+$/, "")));
+  const out = files.filter((f) =>
+    !held.some((g: RegExp) => g.test(`tests/${f}`))
+  );
+  check("CLAIMS-RUN", files.length > 4 && !out.length, `${files}: ${out}`);
+}
+
 Deno.test("myc.fed/0 the command line", async () => {
   const home = Deno.makeTempDirSync();
   // A reader has no keys: those of whoever runs this must not be found.
@@ -459,6 +591,8 @@ Deno.test("myc.fed/0 the command line", async () => {
     if (was === undefined) Deno.env.delete("MYC_FED_HOME");
     else Deno.env.set("MYC_FED_HOME", was);
   }
+  await dressed(home);
   await walked(home);
+  claimsRun();
   if (failures.length) throw new Error(`FAIL ${failures.join(" ")}`);
 });

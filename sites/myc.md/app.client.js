@@ -467,42 +467,49 @@ async function mockLocalApi(path) {
 
 // --- Dynamic Rendering & Lens Overrides ---
 
-function renderMarkdown(text) {
-  let body = text.replace(/^---[\s\S]*?---\r?\n/, "");
-  
-  body = body
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-  
-  body = body.replace(/^# (.*)$/gm, "<h1>$1</h1>");
-  body = body.replace(/^## (.*)$/gm, "<h2>$1</h2>");
-  body = body.replace(/^### (.*)$/gm, "<h3>$1</h3>");
-  body = body.replace(/^#### (.*)$/gm, "<h4>$1</h4>");
-  
-  body = body.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
-  body = body.replace(/\*(.*?)\*/g, "<em>$1</em>");
-  
-  body = body.replace(/```(.*?)\n([\s\S]*?)```/g, "<pre class='code-block'><code class='language-$1'>$2</code></pre>");
-  body = body.replace(/`(.*?)`/g, "<code>$1</code>");
-  
-  body = body.replace(/\s*\[(.*?)\]\((.*?)\)/g, " <a href='$2' class='myc-link'>$1</a>");
-  body = body.replace(/\[(.*?)\]\((.*?)\)/g, "<a href='$2' class='myc-link'>$1</a>");
+// Rendering. A document, its name and its lens are others' text, and this page may hold a directory of the visitor open.
+// All of it is escaped, and each piece of markup made here is set aside at once, a mark in its place, so that no later
+// rule reads inside it.
+function esc(text) {
+  return String(text).replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`)
+    .replace(/&#38;/g, "&amp;").replace(/&#60;/g, "&lt;").replace(/&#62;/g, "&gt;");
+}
+
+// Where a link may lead: an address without a scheme, or one that opens a page or a letter and runs nothing.
+function leads(href) {
+  const scheme = href.match(/^([^\/?#]*?):/);
+  return !scheme || /^(https?|mailto)$/i.test(scheme[1]);
+}
+
+// `embedded`: the documents this one shows inside itself, their markup by the text that asks for them.
+function renderMarkdown(text, embedded = new Map()) {
+  const kept = [];
+  const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
+  const back = (s) => s.replace(/\u0000(\d+)\u0000/g, (_, n) => back(kept[n]));
+  const emphasis = (s) => s.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>").replace(/\*(.*?)\*/g, "<em>$1</em>");
+
+  let body = text.replace(/\u0000/g, "").replace(/^---[\s\S]*?---\r?\n/, "");
+  body = body.replace(/```(.*?)\n([\s\S]*?)```/g, (_, lang, code) =>
+    keep(`<pre class='code-block'><code class='language-${esc(lang)}'>${esc(code)}</code></pre>`));
+  for (const [asked, html] of embedded) body = body.split(asked).join(keep(html));
+  body = body.replace(/`(.*?)`/g, (_, code) => keep(`<code>${esc(code)}</code>`));
+  body = body.replace(/\[(.*?)\]\((.*?)\)/g, (all, label, href) =>
+    href.includes("\u0000") || !leads(href)
+      ? all
+      : keep(`<a href='${esc(href)}' class='myc-link'>${emphasis(esc(label))}</a>`));
+
+  body = esc(body);
+  body = body.replace(/^(#{1,4}) (.*)$/gm, (_, h, title) => `<h${h.length}>${title}</h${h.length}>`);
   body = body.replace(/^\s*[-*]\s+(.*)$/gm, "<li>$1</li>");
-  
-  const blocks = body.split(/\n\n+/);
-  body = blocks.map(block => {
+  body = emphasis(body);
+
+  return back(body.split(/\n\n+/).map((block) => {
     block = block.trim();
-    if (block.startsWith("<h") || block.startsWith("<li") || block.startsWith("<pre") || block.startsWith("<ul") || block.startsWith("<ol") || block.startsWith("<div")) {
-      return block;
-    }
-    if (block.startsWith("<li>")) {
-      return "<ul>" + block + "</ul>";
-    }
-    return "<p>" + block.replace(/\n/g, "<br>") + "</p>";
-  }).join("\n");
-  
-  return body;
+    const first = block.match(/^\u0000(\d+)\u0000/);
+    return /^<(h|li)/.test(block) || (first && /^<(pre|div)/.test(kept[first[1]]))
+      ? block
+      : "<p>" + block.replace(/\n/g, "<br>") + "</p>";
+  }).join("\n"));
 }
 
 async function renderDocument(target, depth = 0) {
@@ -510,32 +517,23 @@ async function renderDocument(target, depth = 0) {
   
   try {
     const res = await api("/source?target=" + encodeURIComponent(target));
-    let source = res.source;
+    const source = res.source;
     if (!source) return "<p class='bad'>Source empty or unavailable.</p>";
     
     const fm = parseFrontmatterJS(source);
     
     // Match transclusions: ![alt](xNNNN_other.myc.md)
     const embedRegex = /!\[(.*?)\]\(((?:x[0-9a-fA-F]{4}[^\)]*?\.(?:myc\.)?md))\)/g;
-    let match;
-    const embeds = [];
-    while ((match = embedRegex.exec(source)) !== null) {
-      embeds.push({
-        full: match[0],
-        alt: match[1],
-        targetFqdn: match[2],
-      });
-    }
-    
-    for (const embed of embeds) {
-      const embeddedHtml = await renderDocument(embed.targetFqdn, depth + 1);
-      source = source.replace(embed.full, `<div class="embedded-doc" data-fqdn="${embed.targetFqdn}">
-        <div class="embedded-header">${embed.targetFqdn}</div>
-        <div class="embedded-body">${embeddedHtml}</div>
+    const embedded = new Map();
+    for (const [asked, , name] of source.matchAll(embedRegex)) {
+      if (embedded.has(asked)) continue;
+      embedded.set(asked, `<div class="embedded-doc" data-fqdn="${esc(name)}">
+        <div class="embedded-header">${esc(name)}</div>
+        <div class="embedded-body">${await renderDocument(name, depth + 1)}</div>
       </div>`);
     }
     
-    let html = renderMarkdown(source);
+    let html = renderMarkdown(source, embedded);
     
     const customStyle = fm.lens || fm.style;
     if (customStyle && depth === 0) {
@@ -546,7 +544,7 @@ async function renderDocument(target, depth = 0) {
           let css = styleText;
           const cssMatch = styleText.match(/```css\n([\s\S]*?)```/);
           if (cssMatch) css = cssMatch[1];
-          html = `<style id="lens-stylesheet">${css}</style>` + html;
+          html = `<style id="lens-stylesheet">${css.replace(/<(?=\/)/g, "< ")}</style>` + html;      // it cannot close its element
         }
       } catch (e) {
         console.warn("Failed to load lens style: " + customStyle, e);
@@ -555,7 +553,7 @@ async function renderDocument(target, depth = 0) {
     
     return html;
   } catch (e) {
-    return `<p class='bad'>Failed to resolve transclusion: ${target}. Error: ${e.message}</p>`;
+    return `<p class='bad'>Failed to resolve transclusion: ${esc(target)}. Error: ${esc(e.message)}</p>`;
   }
 }
 
@@ -1131,7 +1129,7 @@ $("tab-render").addEventListener("click", async () => {
       const html = await renderDocument(target);
       $("render-output").innerHTML = html;
     } catch (e) {
-      $("render-output").innerHTML = "<p class='bad'>Render failed: " + e.message + "</p>";
+      $("render-output").innerHTML = "<p class='bad'>Render failed: " + esc(e.message) + "</p>";
     }
   }
 });

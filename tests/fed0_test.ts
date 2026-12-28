@@ -61,12 +61,15 @@ import {
 } from "../src/x7040_fed_replayer.ts";
 import {
   answerVerdict,
-  dailyQuestion,
   reproduceCheck,
-  ROUND_RUN_FROM,
   stanceScore,
   statedInteger,
 } from "../src/x7050_fed_check.ts";
+import {
+  dailyQuestion,
+  FAULTS,
+  ROUND_RUN_FROM,
+} from "../src/x7095_fed_round.ts";
 import { BUDGET, budgets } from "../src/x7060_fed_budget.ts";
 import {
   callOf,
@@ -1503,7 +1506,18 @@ async function cases(): Promise<void> {
         ),
       );
     }
-    check("HTTP-QUOTA-BURST", bursts.every((x) => x === want), `${bursts}`);
+    // The store itself, asked by all of them in one turn: how fast a machine
+    // checks the envelopes before it comes here must not decide what is seen.
+    const store = new MemoryBackend();
+    const atOnce = await Promise.all(
+      burst.map(() => store.takeChallenge("a key", "2026-12-27")),
+    );
+    const given = atOnce.filter((x) => x === null).length;
+    check(
+      "HTTP-QUOTA-BURST",
+      bursts.every((x) => x === want) && given === n,
+      `${bursts}; ${given} taken at once`,
+    );
 
     // The worker's counter: every look and every count waits for storage.
     const tick = () => new Promise<void>((r) => setTimeout(r, 1));
@@ -1677,6 +1691,18 @@ async function cases(): Promise<void> {
             null;
       }));
       check("ROUND-DAY", ok.every(Boolean), JSON.stringify(ok));
+      // The two words of a letter question differ, whatever the day draws.
+      const same: string[] = [];
+      let letters = 0;
+      for (let i = 0; i < 600; i++) {
+        const d = new Date(Date.UTC(2026, 11, 1 + i)).toISOString();
+        const { check: c } = await dailyQuestion(d.slice(0, 10));
+        if (c.op !== "count") continue;
+        letters++;
+        const [one, two, ...more] = c.text.split(" ");
+        if (one === two || !two || more.length) same.push(d);
+      }
+      check("ROUND-WORDS", letters > 100 && !same.length, `${letters} ${same}`);
     }
     {
       // arith: + and *, * first, integers only; past 2^53 it does not run.
@@ -1989,7 +2015,7 @@ async function cases(): Promise<void> {
         `${old.check.op} ${mixed.check.text}`,
       );
       {
-        // A program one day in three or so, from its first day and not before:
+        // A program two days in three or so, from its first day and not before:
         // a day asked keeps its question. Its number is none that it shows, so
         // an answer that gives it is read by it.
         const days = Array.from(
@@ -2000,11 +2026,28 @@ async function cases(): Promise<void> {
         );
         const bad: string[] = [];
         const kinds = new Map<string, number>();
+        const shown = new Set<string>();
         for (const day of days) {
           const q = await dailyQuestion(day);
           if (q.check.op !== "run") continue;
           const n = runCheck(q.check);
           kinds.set(q.check.text, n);
+          const fault = FAULTS.find((f) => q.prompt.includes(f.words));
+          shown.add(fault?.finding ?? "the loop");
+          // It is the first number at which the two part, and not the last tried.
+          const at = (f: string, x: number) =>
+            runCheck({
+              op: "run",
+              text: q.check.text.replace(
+                /print\(.*\)$/,
+                `print(${f}(${x}) + 0)`,
+              ),
+            });
+          if (
+            fault &&
+            (n >= 2000 || at("was", n) === at("now", n) ||
+              at("was", n - 1) !== at("now", n - 1))
+          ) bad.push(`${day} ${fault.finding}`);
           if (
             day < ROUND_RUN_FROM ||
             answerVerdict(`${n}. The loop adds up.`, n, q.prompt) !==
@@ -2015,7 +2058,8 @@ async function cases(): Promise<void> {
         const all = days.length - 100;
         check(
           "ROUND-RUN",
-          !bad.length && kinds.size > all / 5 && kinds.size < all / 2 &&
+          !bad.length && kinds.size > all / 2 && kinds.size < all * 4 / 5 &&
+            shown.size === FAULTS.length + 1 &&
             new Set(kinds.values()).size > 40,
           `${bad.slice(0, 3)}; ${kinds.size} programs of ${all} days, ${
             new Set(kinds.values()).size
@@ -2607,6 +2651,12 @@ async function cases(): Promise<void> {
       // What a round asks: every draw opens, both kinds come, the prompt does
       // not say which, and the salt hides an otherwise equal secret.
       let wrongs = 0, ok = true, ops = new Set<string>();
+      for (const n of [31, 33]) { // a salt cut short hides less
+        ok &&= await sealedQuestion(new Uint8Array(n)).then(
+          () => false,
+          (e) => e.message.includes("32 bytes"),
+        );
+      }
       for (let n = 0; n < 64; n++) {
         const h = await sha256Hex(`draw ${n}`);
         const q = await sealedQuestion(fromHex(h));
@@ -2893,6 +2943,59 @@ async function cases(): Promise<void> {
         ansRec.record.refs.includes(askRecId) &&
         sigsOk,
       JSON.stringify(exp.summary),
+    );
+    const none = await buildWarrantExport(s.roster, roundLog, {
+      exporterKey: s.op,
+      actorName: "op",
+      askId: await envelopeId(badEnv),
+    }).then(() => "exported", (e) => e.message as string);
+    check("EXPORT-UNKNOWN", none.startsWith("UNKNOWN_ASK"), none);
+  }
+  {
+    // A record says when its envelope was signed, unless one before it says
+    // later; a revocation names the card it ends.
+    const log = await Promise.all([
+      sign(
+        s.op,
+        "ask",
+        { prompt: "a", to: [], seed: 1 },
+        "2026-12-12T00:00:05Z",
+      ),
+      sign(
+        s.op,
+        "ask",
+        { prompt: "b", to: [], seed: 1 },
+        "2026-12-12T00:00:09Z",
+      ),
+      sign(
+        s.op,
+        "ask",
+        { prompt: "c", to: [], seed: 1 },
+        "2026-12-12T00:00:07Z",
+      ),
+      sign(s.op, "revoke", { member: s.m1.pub }, "2026-12-13T00:00:00Z"),
+    ]);
+    const exp = await buildWarrantExport(s.roster, [s.card, ...log], {
+      exporterKey: s.op,
+      actorName: "op",
+    });
+    const recs = exp.lines.map((l) => JSON.parse(l).record);
+    const late = recs.filter((r) => r.schema && r.schema !== "fed-card@1")
+      .map((r) => new Date(r.at * 1000).toISOString().slice(8, 19));
+    const card = recs.find((r) => r.schema === "fed-card@1");
+    const ends = recs.find((r) => r.schema === "fed-revoke@1");
+    const first = Date.parse(s.card.at) / 1000;
+    check(
+      "EXPORT-TIMES",
+      late.join() === "12T00:00:05,12T00:00:09,12T00:00:09,13T00:00:00" &&
+        recs.filter((r) => !r.schema).every((r) => r.at === first),
+      late.join(),
+    );
+    check(
+      "EXPORT-REVOKE",
+      ends.body.card === await warrantRecordId(card) &&
+        ends.refs.includes(ends.body.card),
+      JSON.stringify(ends),
     );
   }
   {

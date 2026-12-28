@@ -239,6 +239,23 @@ async function cases() {
         }) !== null,
   );
 
+  // Each is refused for what is wrong with it, and not for what comes of it.
+  const why = ([
+    [{ name: "half it" }, "name is"],
+    [{ params: [] }, "params are"],
+    [{ coding: " " }, "coding, expected"],
+    [{ grid: [[1]] }, "grid lists"],
+    [{ tests: [] }, "tests are lines"],
+    [{ tests: ["other(4, 0) == 2"] }, "no test of half: other"],
+    [{ tests: ["half(4, 0)"] }, "no test of half: half(4, 0)"],
+    [{ repository: "o" }, "repository is"],
+    [{ record: "ab" }, "record is"],
+  ] as [Partial<Question>, string][]).map(([x, says]) => {
+    const got = `${questionProblem({ ...Q, ...x })}`;
+    return got.startsWith(says) ? "" : `${says}: ${got}`;
+  }).filter(Boolean);
+  check("NEED-WHY", !why.length, why);
+
   const { repository: _r, record: _i, ...shape } = Q;
   check(
     "NEED-DRAFT",
