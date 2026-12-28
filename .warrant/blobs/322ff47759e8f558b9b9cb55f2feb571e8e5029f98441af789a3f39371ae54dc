@@ -1,0 +1,121 @@
+// MYC-11, obligation 4c9f004f39a7, closure 63163d55115b.
+// From the root of s0fractal/myc, with this blob on standard input, run
+// deno run --allow-read --allow-env -
+// The six signed envelopes, model and hub are local fixtures. No network or
+// private identity is needed. The node has its full daily allowance.
+//
+// At 9ea86bd087acf69f1e7ea6dfeb6c5be41c32d505 the report calls a sealed ask
+// silenced under default, floor and equal-operator, but nodeOnce puts that
+// exact ask to the dormant member and posts its answer for each rule.
+// src/x7070_fed_selection.ts lines 336-352 exempts only canary-door.
+// src/x7020_fed_node.ts lines 680-683 and 812-819 use the door for all rules.
+// At the cited merge c062f4d67e1c36b1d59034831e1267417a53b1e8 the mismatch
+// runs the other way for canary-door. The node skips all dormant members.
+//
+// Section 5.2.1 counts asks at admission. That count cannot establish which
+// asks the same rule would never put to whom, as MYC-11 requires. Section
+// 5.2.3 gives a dormant member up to two waiting sealed asks per day.
+// Here the only eligible seal is addressed to this member and still shut.
+// The open ask is a control. It must be listed and the node must skip it.
+const src = Deno.cwd() + "/src/";
+const { sign, envelopeId, sha256Hex, keyPairFromSeed } = await import(
+  src + "x7000_fed_envelope.ts"
+);
+const { replay } = await import(src + "x7010_fed_hub.ts");
+const { sealOf, revealBody } = await import(src + "x7055_fed_seal.ts");
+const { nodeOnce } = await import(src + "x7020_fed_node.ts");
+const { silenceByRule, budgetByRule, BUDGET_RULES } = await import(
+  src + "x7070_fed_selection.ts"
+);
+const [op, m] = await Promise.all(
+  ["op", "member"].map(async (k) =>
+    keyPairFromSeed(await sha256Hex("myc-11-fixture-" + k))
+  ),
+);
+const roster = {
+  v: "myc.fed/0",
+  operators: [{ key: op.pub, name: "operator", since: "2026-10-01" }],
+};
+const t0 = "2026-10-01T00:00:00Z",
+  t1 = "2026-12-23T00:00:00Z",
+  t2 = "2026-12-24T00:00:00Z";
+const s = {
+  statement: "'strawberry' has 4 letters 'r'",
+  claimed: 4,
+  check: { op: "count", text: "strawberry", needle: "r" },
+  expect: 3,
+  salt: "a".repeat(32),
+};
+const ask = async (seed, t) =>
+  sign(op, "ask", {
+    prompt: "Right or wrong? " + s.statement,
+    to: [m.pub],
+    seed,
+    sealed: await sealOf({ ...s, salt: String(seed).repeat(32) }),
+  }, t);
+const first = await ask(1, t1), id = await envelopeId(first);
+const log = [
+  await sign(op, "card", {
+    member: m.pub,
+    name: "m",
+    node: "n",
+    model: { name: "m", runtime: "ollama", digest: "d" },
+  }, t0),
+  first,
+  await sign(m, "answer", {
+    ask: id,
+    text: "RIGHT",
+    text_sha256: await sha256Hex("RIGHT"),
+  }, t1),
+  await sign(op, "reveal", revealBody(id, { ...s, salt: "1".repeat(32) }), t1),
+  await sign(op, "ask", { prompt: "open ask", to: [m.pub], seed: 3 }, t2),
+  await ask(2, t2),
+];
+const { admitted, rejected } = await replay(roster, log);
+if (admitted.length !== 6) throw Error(JSON.stringify(rejected));
+const latest = admitted[5].id;
+console.log("admitted", admitted.length, "latest sealed ask", latest);
+const mismatches = [];
+for (const rule of BUDGET_RULES) {
+  const rep = silenceByRule(admitted, rule), b = budgetByRule(admitted, rule);
+  const posted = [], called = [];
+  await nodeOnce({ node: "n", operator: op, members: { m } }, roster, {
+    label: "memory",
+    log: async () => [...log],
+    post: async (e) => {
+      posted.push(e.body.ask);
+      return { ok: true, problems: [] };
+    },
+  }, {
+    rule,
+    stances: false,
+    now: new Date(t2),
+    log: () => {},
+    chatFn: async (_, p) => {
+      called.push(p);
+      return {
+        text: "WRONG",
+        eval_ms: 0,
+        done_reason: "stop",
+        num_predict: 1024,
+      };
+    },
+  });
+  const listed = (ask) =>
+    rep.silenced_asks.some((x) => x.ask === ask && x.member === m.pub);
+  if (
+    b.members[m.pub].budget !== 0 || !listed(admitted[4].id) ||
+    posted.includes(admitted[4].id)
+  ) throw Error("dormancy or open control failed");
+  const sent = posted.includes(latest);
+  if (
+    called.length !== Number(sent) || (sent && called[0] !== log[5].body.prompt)
+  ) throw Error("unexpected model calls");
+  console.log(rule, { sealedListed: listed(latest), sealedAnswered: sent });
+  if (listed(latest) === sent) mismatches.push(rule);
+}
+if (mismatches.length) {
+  throw Error(
+    "MYC-11 silence disagrees with nodeOnce for " + mismatches.join(", "),
+  );
+}
