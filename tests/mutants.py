@@ -9,14 +9,17 @@ under build/mutants/, never in the working tree; WORKERS run side by side, each 
 
 The claims in .warrant/records.jsonl (claim@1) cite these ids; `warrant claims check` refuses a claim citing an id
 that is not here, or one whose cases are not among the claim's witnesses."""
+import contextlib
 import hashlib
 import json
 import os
 import queue
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -813,7 +816,13 @@ def fresh_copies(n):
     return copies
 
 
+def fails(case, line):
+    return line.startswith(f"FAIL {case}:") or line.rstrip("\n") == f"FAIL {case}"
+
+
 def run(test, copy, cases=()):
+    """What the test file `test` prints in `copy`. With `cases`, the run ends as soon as each of them has failed: nothing it could print after that changes what is
+    said of a mutant, and the whole table is a job of fifteen minutes (s0fractal/myc#79 was stopped at the last of them, every mutant killed)."""
     tmp = tempfile.gettempdir()
     # WORLDS starts python3 under a runner's LD_LIBRARY_PATH, which Deno allows only to a test that may run anything
     may = {DOOR_FILE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"],
@@ -822,9 +831,33 @@ def run(test, copy, cases=()):
            NODE_T: ["--allow-write", "--allow-run"],
            CLI_T: ["--allow-write"]}.get(test, [])
     # types are the gate's own step, once: checked again for each of hundreds of mutants they took nearly half of the job's minutes
-    r = subprocess.run(["deno", "test", "--no-check", "--allow-read", "--allow-env", *may, test], cwd=copy, capture_output=True, text=True,
-                       timeout=300, env={**os.environ, "NO_COLOR": "1", **({"FED0_ONLY": " ".join(cases)} if cases and test == WORLDS else {})})
-    return r.stdout + r.stderr
+    p = subprocess.Popen(["deno", "test", "--no-check", "--allow-read", "--allow-env", *may, test], cwd=copy, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         start_new_session=True,           # so that what the test itself started ends with it
+                         env={**os.environ, "NO_COLOR": "1", **({"FED0_ONLY": " ".join(cases)} if cases and test == WORLDS else {})})
+    late = threading.Event()
+    clock = threading.Timer(300, lambda: (late.set(), end(p)))
+    clock.start()
+    out, owed = [], set(cases)
+    try:
+        for line in p.stdout:
+            out.append(line)
+            if cases:
+                owed -= {c for c in owed if fails(c, line)}
+                if not owed:
+                    break
+    finally:
+        clock.cancel()
+        end(p)
+        p.stdout.close()
+        p.wait()
+    if late.is_set():
+        raise subprocess.TimeoutExpired(p.args, 300)
+    return "".join(out)
+
+
+def end(p):
+    with contextlib.suppress(ProcessLookupError, PermissionError):        # it ended by itself
+        os.killpg(p.pid, signal.SIGKILL)
 
 
 def try_mutant(mutant, copy):
@@ -840,7 +873,7 @@ def try_mutant(mutant, copy):
         return {"id": i, "outcome": "TIMEOUT"}
     finally:
         target.write_text(text)
-    hit = [c for c in cases if f"FAIL {c}:" in out or f"FAIL {c}\n" in out]
+    hit = [c for c in cases if any(fails(c, line) for line in out.splitlines())]
     # A mutant that does not compile or load never ran a case: it is BROKEN, not SURVIVED,
     # and it does not count as killed.
     broken = not hit and ("Type checking failed" in out or "SyntaxError" in out)
