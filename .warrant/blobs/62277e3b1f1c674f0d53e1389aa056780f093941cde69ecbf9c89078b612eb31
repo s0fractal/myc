@@ -1,0 +1,73 @@
+// G1, s0fractal/myc at 60d57ad8bef43fbcb5009815f4bf4cc26e451e3a
+// From the checkout, using Python's default decimal conversion limit of 4300
+// deno run --ext=ts --allow-read --allow-run=python3 PATH_TO_BLOB
+//
+// SPEC 5.1 skips tokens above 2^53 - 1. Both answers therefore state 3.
+// This is answer text under a count check. No section 5.4 program runs.
+// tests/fed0_reader.py:699 converts the full token before checking SAFE.
+// On CPython 3.15 with the default limit, 4300 nines work but 4301 raise
+// ValueError. The reference skips either token and credits m2 in both cases.
+// Retain both worlds. Trim leading zeros and compare the significant digits
+// with the safe maximum before converting a bounded token.
+const root = new URL("file://" + Deno.cwd() + "/");
+const { ours } = await import(new URL("tests/fed0_worlds_test.ts", root).href);
+const { canonical, keyPairFromSeed, sign, envelopeId, sha256Hex } =
+  await import(new URL("src/x7000_fed_envelope.ts", root).href);
+const v = JSON.parse(await Deno.readTextFile("tests/vectors/fed0.json"));
+const op = await keyPairFromSeed(v.keys.op.seed);
+const m = await keyPairFromSeed(v.keys.m2.seed);
+const card = v.log[15].envelope;
+const at = card.at;
+const q = await sign(op, "ask", { prompt: "aaa", to: [], seed: 0 }, at);
+const ask = await envelopeId(q);
+const check = await sign(op, "check", {
+  ask,
+  check: { op: "count", text: "aaa", needle: "a" },
+  expect: 3,
+}, at);
+let differences = 0;
+for (const digits of [4300, 4301]) {
+  const text = "9".repeat(digits) + " 3";
+  const answer = await sign(m, "answer", {
+    ask,
+    text,
+    text_sha256: await sha256Hex(text),
+  }, at);
+  const w = { roster: v.roster, log: [card, q, answer, check] };
+  const ts = await ours(w);
+  const { verdicts, budgets } = JSON.parse(ts);
+  if (
+    !verdicts.every((s: string) => s === "ADMITTED") ||
+    budgets.members[m.pub].budget !== 110
+  ) throw Error(ts);
+  const child = new Deno.Command("python3", {
+    args: ["tests/fed0_reader.py", "--worlds"],
+    stdin: "piped",
+    stdout: "piped",
+    stderr: "piped",
+  }).spawn();
+  const writer = child.stdin.getWriter();
+  await writer.write(new TextEncoder().encode(canonical([w])));
+  await writer.close();
+  const result = await child.output();
+  const decode = (b: Uint8Array) => new TextDecoder().decode(b);
+  const same = result.success &&
+    canonical(JSON.parse(decode(result.stdout))[0]) === ts;
+  console.log(
+    digits,
+    "digits,",
+    canonical(answer).length,
+    "ASCII answer bytes,",
+    ts,
+  );
+  console.log(
+    "Python exit",
+    result.code,
+    same ? "agrees" : "no matching budget",
+  );
+  if (!same) {
+    console.log(decode(result.stderr).trim().split("\n").slice(-5).join("\n"));
+    differences++;
+  }
+}
+if (differences) Deno.exit(1);
