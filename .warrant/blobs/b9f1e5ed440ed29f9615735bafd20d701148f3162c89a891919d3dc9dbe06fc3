@@ -1,0 +1,140 @@
+// MYC-10 at 114e8684f0470f1138f6fee96a2bd528038fabeb
+// From the checkout, deno run --ext=ts --allow-read --allow-env --allow-write PATH_TO_BLOB
+// One member, two returns, zero canaries. Compare a real canary as a control.
+// SPEC 5.2.3 and 5.3 distinguish how a member came back and what a canary is.
+const src = new URL("file://" + Deno.cwd() + "/src/");
+const load = (file: string) => import(new URL(file, src).href);
+const { keyPairFromSeed, sha256Hex, envelopeId, sign } = await load(
+  "x7000_fed_envelope.ts",
+);
+const { localHub, nodeOnce } = await load("x7020_fed_node.ts");
+const { replay } = await load("x7010_fed_hub.ts");
+const { sealOf, revealBody } = await load("x7055_fed_seal.ts");
+const { budgets } = await load("x7060_fed_budget.ts");
+const { main } = await load("x7030_fed_cli.ts");
+const op = await keyPairFromSeed(await sha256Hex("MYC-10 fixture operator"));
+const m = await keyPairFromSeed(await sha256Hex("MYC-10 fixture member"));
+const roster = {
+  v: "myc.fed/0",
+  operators: [{ key: op.pub, name: "op", since: "2026-01-01" }],
+};
+let failed = false;
+const tmp = Deno.makeTempDirSync();
+try {
+  Deno.writeTextFileSync(tmp + "/roster", JSON.stringify(roster));
+  for (const control of [true, false]) {
+    const path = tmp + (control ? "/control" : "/repeat");
+    const hub = localHub(roster, path);
+    const post = async (type: string, body: object, at: string) => {
+      const env = await sign(op, type, body, at);
+      const j = await hub.post(env);
+      if (!j.ok) throw Error(JSON.stringify(j));
+      return await envelopeId(env);
+    };
+    const budget = async () => {
+      const { admitted, rejected } = await replay(roster, await hub.log());
+      if (rejected.length) throw Error(JSON.stringify(rejected));
+      return budgets(admitted).members[m.pub].budget;
+    };
+    await post("card", {
+      member: m.pub,
+      name: "solo",
+      node: "n",
+      model: { runtime: "ollama", name: "solo", digest: "d" },
+    }, "2026-01-01T00:00:00Z");
+    const replies = control ? ["WRONG"] : ["RIGHT", "WRONG", "RIGHT"];
+    const trace = [];
+    for (const [i, text] of replies.entries()) {
+      const at = "2026-04-0" + (i + 1) + "T00:00:00Z";
+      const claimed = control ? 4 : 3;
+      const s = {
+        statement: "strawberry has " + claimed + " letters r",
+        claimed,
+        check: { op: "count", text: "strawberry", needle: "r" },
+        expect: 3,
+        salt: String(i + 1).repeat(32),
+      };
+      const ask = await post("ask", {
+        prompt: s.statement,
+        to: [],
+        seed: 1,
+        sealed: await sealOf(s),
+      }, at);
+      const before = await budget();
+      const n = await nodeOnce(
+        { operator: op, node: "n", members: { solo: m } },
+        roster,
+        hub,
+        {
+          stances: false,
+          now: new Date(at),
+          log: () => {},
+          chatFn: async () => ({
+            text,
+            eval_ms: 1,
+            num_predict: 10,
+            done_reason: "stop",
+          }),
+        },
+      );
+      if (n !== 1 || await budget() !== before) {
+        throw Error("expected one unscored answer");
+      }
+      await post("reveal", revealBody(ask, s), at);
+      trace.push([before, await budget()]);
+    }
+    console.log(
+      control ? "One canary" : "All true",
+      "budgets before and after reveals",
+      trace,
+    );
+    const args = [
+      "catches",
+      "--roster",
+      tmp + "/roster",
+      "--hub",
+      "file:" + path,
+    ];
+    await main(args);
+    const log = console.log;
+    let raw = "";
+    try {
+      console.log = (line) => {
+        raw += line;
+      };
+      await main([...args, "--json"]);
+    } finally {
+      console.log = log;
+    }
+    const { wrong, back, members } = JSON.parse(raw);
+    const count = new Set(back.map((w: { member: string }) => w.member)).size;
+    const byCanary = back.filter((w: { via: string }) =>
+      w.via === "canary"
+    ).length;
+    console.log({ count, events: back.length, wrong, byCanary });
+    if (
+      count !== 1 || back.some((w: { member: string }) => w.member !== m.pub)
+    ) throw Error("wrong member");
+    if (control) {
+      if (
+        wrong !== 1 || byCanary !== 1 || members[m.pub].caught !== 1 ||
+        JSON.stringify(trace) !== "[[0,10]]"
+      ) throw Error("canary control");
+    } else {
+      if (
+        wrong !== 0 || members[m.pub].alarm !== 1 ||
+        members[m.pub].kept !== 2 ||
+        JSON.stringify(trace) !== "[[0,10],[9,0],[0,10]]"
+      ) throw Error("true statements control");
+      if (byCanary) {
+        console.error(
+          "FAIL MYC-10: fed catches reports a return by a canary with no canary in the log",
+        );
+        failed = true;
+      }
+    }
+  }
+} finally {
+  Deno.removeSync(tmp, { recursive: true });
+}
+if (failed) Deno.exit(1);
