@@ -21,7 +21,7 @@ import {
 } from "../src/x7020_fed_node.ts";
 import { budgets } from "../src/x7060_fed_budget.ts";
 import { revealBody, type Sealed, sealOf } from "../src/x7055_fed_seal.ts";
-import { returns } from "../src/x7070_fed_selection.ts";
+import { returned, returns } from "../src/x7070_fed_selection.ts";
 import {
   bookInMemory,
   challengeFrom,
@@ -204,6 +204,25 @@ async function cases(): Promise<void> {
       r,
     );
     check("DOOR-ALARMS", r[0]?.alarm === 1 && r[0]?.right === 1, r);
+    // Three true statements called right, wrong, right: two returns, no canary.
+    const log = [...first.log];
+    for (const [i, call] of ["RIGHT", "WRONG", "RIGHT"].entries()) {
+      const at = `2027-02-1${i + 6}T10:00:00Z`;
+      const plain = seal(3, "789"[i]);
+      const a = await sealed(plain, at);
+      log.push(
+        a,
+        await answer(sleeper, a, call, at),
+        await sign(op, "reveal", revealBody(await envelopeId(a), plain), at),
+      );
+    }
+    const twice = returns((await replay(roster, log)).admitted);
+    const by = twice.map((x) => x.via);
+    check(
+      "DOOR-CAUSE",
+      `${by}` === "true statement,true statement" && returned(twice) === 1,
+      by,
+    );
   }
 
   // --- what counts as put ------------------------------------------------

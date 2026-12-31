@@ -58,7 +58,8 @@ export interface WakeEvent {
   envelope: string;
   member: string;
   name: string;
-  via: "canary" | "challenge" | "check";
+  /** A canary is a wrong statement (SPEC §5.3): a true one called right is no canary. */
+  via: "canary" | "true statement" | "challenge" | "check";
   budget: number;
 }
 
@@ -335,7 +336,8 @@ export function replayBudgets(
       if (m.budget <= 0 && m.silentSince === null) {
         m.silentSince = dayName(dayOf(env.at));
       }
-      noteWake(id, env.at, from, m, was, "canary");
+      const by = outcome === "caught" ? "canary" : "true statement";
+      noteWake(id, env.at, from, m, was, by);
       if (won) {
         const cls = outcome === "kept" ? "sealed_right" : "sealed_wrong";
         told.push({ cls, member: from, ...spoke.get(`${b.ask} ${from}`)! });

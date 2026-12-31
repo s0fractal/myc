@@ -123,6 +123,10 @@ export function returns(admitted: { id: string; env: Envelope }[]): Return[] {
   });
 }
 
+/** How many members `back` tells of: one may come back more than once. */
+export const returned = (back: Return[]): number =>
+  new Set(back.map((r) => r.member)).size;
+
 /** Report dormant members and every ask admitted while they were dormant
  * under the named selection rule. */
 export function silenceByRule(

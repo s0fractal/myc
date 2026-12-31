@@ -164,6 +164,7 @@ MUTANTS = [
      '    else if (todo.length > 6000) throw new Error("too deep");\n    else out.push(opened(next.value, todo));', SHAPE_T, ["NEST-ONE-READING"]),
     ("SH02", RD, '        plain, v = todo.pop()\n',
      '        plain, v = todo.pop()\n        if len(todo) > 3000:\n            raise ValueError("too deep")\n', WORLDS, ["READERS-DEEP"]),
+    ("SH97", RD, "if len(d) <= 16 and int(d) <= SAFE]", "if int(d) <= SAFE]", WORLDS, ["READERS-LONG"]),
     ("SH90", NODE, 'body: canonical(env),', 'body: JSON.stringify(env),', SHAPE_T, ["MIRROR-DEEP"]),
     ("SH91", CLI, """return console.log(canonical(
           {
@@ -359,6 +360,8 @@ MUTANTS = [
     ("DR26", NODE, "Object.entries(keys.members).filter(([, kp]) =>\n    dormant(kp.pub)\n  );", "Object.entries(keys.members);", TD, ["DOOR-ONLY-DORMANT"]),
     ("DR27", SEL, "return { ...w, alarm, right: alarm + kept };", "return { ...w, alarm: 0, right: alarm + kept };", TD, ["DOOR-ALARMS"]),
     ("DR28", SEL, "return budgetByRule(admitted).wakes.map(", "return budgetByRule(admitted).wakes.slice(1).map(", TD, ["DOOR-BACK"]),
+    ("DR94", BG, 'outcome === "caught" ? "canary" : "true statement"', '"canary"', TD, ["DOOR-CAUSE"]),
+    ("DR95", SEL, "new Set(back.map((r) => r.member)).size", "back.length", TD, ["DOOR-CAUSE"]),
     ("DR09", DOOR, "[.!]?[\\s*_`\"')]*$/i", "/i", TD, ["DOOR-OWN-WORK"]),
     ("DR10", DOOR, "/^[\\s*_`\"'#>-]*WRONG", "/WRONG", TD, ["DOOR-OWN-WORK"]),
     ("DR03", DOOR, " && x.env.from !== pub &&\n", " &&\n", TD, ["DOOR-SEALED"]),

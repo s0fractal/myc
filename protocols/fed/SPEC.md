@@ -248,6 +248,7 @@ It counts on the day it is dated: what a member was still working on at midnight
 A round's own check settles its question for good, so a round first looks whether an answer it has only now seen is still to be shown, and what its last reading first showed it judges from that reading.
 A question states its program when it holds one fenced program that runs under §5.4 (`run`), one letter count (`count`) or one whole sum of products (`arith`), and a challenge may carry that program (§4); the node writes the program down, and the number is the member's: the whole number that stands alone after its verdict, not one read out of a decimal, a range or a sentence.
 A member comes back when its budget passes 0: by a sealed ask it called rightly, or by a challenge that counts (§5.2). Nothing else is owed to it, and it is not woken by hand.
+The projection of the returns MUST name as a canary's only a return by a wrong statement called wrong, and one by a true statement called right as that, and MUST tell the members that came back apart from the returns, of which one member can have several.
 `fed catches` tells who came back, when, by what, and how many right statements it has called wrong: at 0 a false call costs nothing, so a member that always says WRONG comes back too, by every second sealed ask, and only its false alarms tell it from a judge.
 Not covered: that an operator who seals an ask does not tell its own member the seal, and that asks nobody ever opens do not take a day's share.
 
