@@ -993,6 +993,40 @@ Deno.test("two readers of one log agree (worlds)", async () => {
       `ours ${earned}`,
     );
   });
+  await part(["READERS-LONG"], async () => {
+    // A number past 2^53 - 1 is none that an answer states, however long: Python
+    // stops at the digits it will read (Codex on 5a112131f930).
+    const v = JSON.parse(
+      await Deno.readTextFile(new URL("./vectors/fed0.json", import.meta.url)),
+    );
+    const env = (i: number): Envelope => v.log[i].envelope;
+    const m2 = await keyPairFromSeed(v.keys.m2.seed);
+    const words = await Promise.all(
+      [
+        "9".repeat(4300) + " 3",
+        "9".repeat(4301) + " 3",
+        "0".repeat(4301) + "3",
+        "9007199254740992 3",
+        "9".repeat(4301) + " 4",
+      ].map(async (text) => {
+        const text_sha256 = await sha256Hex(text);
+        const body = { ask: await envelopeId(env(16)), text, text_sha256 };
+        const said = await sign(m2, "answer", body, env(17).at);
+        return { roster: v.roster, log: [env(15), env(16), said, env(28)] };
+      }),
+    );
+    const heard = await Promise.all(words.map(ours));
+    const earned = heard.map((h) =>
+      JSON.parse(h).budgets.members[m2.pub].budget
+    );
+    const second = await theirs(words).catch((err) => `${err}`.slice(-200));
+    check(
+      "READERS-LONG",
+      `${heard}` === `${second}` && earned[0] > earned[4] &&
+        earned.slice(1, 4).every((n) => n === earned[0]),
+      `ours ${earned} theirs ${second}`.slice(0, 400),
+    );
+  });
   await part(["READERS-PROGRAMS"], async () => {
     // What Python reads and the language has not, and the other way round.
     const fixed: [string, number | null][] = [

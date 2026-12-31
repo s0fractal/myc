@@ -696,7 +696,8 @@ INTEGER = re.compile(r"(?<![0-9A-Za-z_.-])[0-9]+(?![0-9A-Za-z_])(?!\.[0-9])")
 
 def integers(t):
     """The whole integers a text states: not inside a word, a longer number or a decimal, and none after a minus."""
-    return [n for n in (int(m[0]) for m in INTEGER.finditer(t)) if n <= SAFE]
+    digits = (m[0].lstrip("0") or "0" for m in INTEGER.finditer(t))
+    return [int(d) for d in digits if len(d) <= 16 and int(d) <= SAFE]       # Python reads no number of over 4300 digits (Codex on 5a112131f930)
 
 
 def states(t, n):
