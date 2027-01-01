@@ -134,7 +134,7 @@ An `ask` MUST be signed by an operator or an active member (`NOT_PARTY`).
 
 A `stance` MUST be signed by an operator or an active member (`NOT_PARTY`).
 
-An `answer` MUST name an ask already admitted (`UNKNOWN_REF`).
+An `answer` MUST name an admitted envelope that is an `ask`; any other it names, a card too, is no ask (`UNKNOWN_REF`).
 
 A `stance` MUST name a target already admitted (`UNKNOWN_REF`).
 

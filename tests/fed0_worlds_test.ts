@@ -993,6 +993,64 @@ Deno.test("two readers of one log agree (worlds)", async () => {
       `ours ${earned}`,
     );
   });
+  await part(["READERS-ANSWER-ASK"], async () => {
+    // An answer names an ask. One that names a card or an answer was admitted,
+    // and a challenge of it read that card's prompt: as "straw,berry" here, and
+    // as nothing in the second reader (Codex on 6d22f44f6908).
+    const card = (prompt: Json) =>
+      sign(OP, "card", {
+        member: A.pub,
+        name: "a",
+        node: "n",
+        model: { runtime: "r", name: "m", digest: "d" },
+        prompt,
+      }, "2026-12-01T00:00:00Z");
+    const told = async (ask: string, text: string) =>
+      await sign(A, "answer", {
+        ask,
+        text,
+        text_sha256: await sha256Hex(text),
+      }, "2026-12-01T00:00:01Z");
+    const cards = [await card(["straw", "berry"]), await card({ a: 1 })];
+    const worlds = await Promise.all(
+      [[cards[0], "straw,berry"], [cards[1], "[object Object]"]].map(
+        async ([c, text]) => {
+          const a = await told(await envelopeId(c as Envelope), "2");
+          const again = await told(await envelopeId(a), "2");
+          const x = await sign(X, "challenge", {
+            target: await envelopeId(a),
+            quote: "2",
+            claimed: 2,
+            check: { op: "count", text: text as string, needle: "q" },
+            expect: 0,
+          }, "2026-12-01T00:00:02Z");
+          return {
+            roster: {
+              v: "myc.fed/0",
+              operators: [{ key: OP.pub, name: "", since: "" }],
+            } as Roster,
+            log: [c, a, again, x],
+          };
+        },
+      ),
+    );
+    const heard = await Promise.all(worlds.map(ours));
+    const refused = await Promise.all(
+      worlds.map(async (w) =>
+        (await replay(w.roster, w.log)).rejected.map((r) =>
+          `${r.index} ${r.problems[0].split(" ")[0]}`
+        )
+      ),
+    );
+    check(
+      "READERS-ANSWER-ASK",
+      `${heard}` === `${await theirs(worlds)}` &&
+        refused.every((r) =>
+          `${r}` === "1 UNKNOWN_REF,2 UNKNOWN_REF,3 UNKNOWN_REF"
+        ),
+      `${refused}`,
+    );
+  });
   await part(["READERS-LONG"], async () => {
     // A number past 2^53 - 1 is none that an answer states, however long: Python
     // stops at the digits it will read (Codex on 5a112131f930).

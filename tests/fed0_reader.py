@@ -787,7 +787,7 @@ class Log:
             by = self.binder.get(b["member"])
             return "UNKNOWN_MEMBER" if by is None else "NOT_BINDING_OPERATOR" if by != key else None
         if kind == "answer":
-            return "NOT_MEMBER" if not member else None if b["ask"] in self.by_id else "UNKNOWN_REF"
+            return "NOT_MEMBER" if not member else None if self.by_id.get(b["ask"], {}).get("type") == "ask" else "UNKNOWN_REF"
         if kind in ("ask", "stance"):
             if not operator and not member:
                 return "NOT_PARTY"
