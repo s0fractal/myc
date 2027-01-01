@@ -44,6 +44,8 @@ In canonical bytes a string MUST have only `"`, `\` and the characters below U+0
 
 A number that is not a safe integer MUST be refused, never rounded, and negative zero MUST be written as `0`.
 
+An envelope is what its JSON says, not how it is spelled: a number MUST be read as the IEEE 754 double nearest to what is written before anything is asked of it, so `3.0`, `3e0` and `3.0000000000000001` are the integer 3, and `9007199254740993` and `1e400` are no safe integer.
+
 The signature MUST be Ed25519 over the bytes of `"myc.fed/0\n"` followed by the canonical bytes of the envelope without `sig`.
 
 The envelope id MUST be the SHA-256 hex of the canonical bytes of the envelope with `sig`.

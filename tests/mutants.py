@@ -301,6 +301,8 @@ MUTANTS = [
     ("FM19", HUB, "if ((await look.get(b.ask))?.type !== \"ask\") {", "if (false) {", T, ["ANSWER-REF", "VEC-JUDGE"]),
     ("FM202", HUB, "if ((await look.get(b.ask))?.type !== \"ask\") {", "if (!(await look.has(b.ask))) {", WORLDS, ["READERS-ANSWER-ASK"]),
     ("FM203", RD, 'self.by_id.get(b["ask"], {}).get("type") == "ask"', 'b["ask"] in self.by_id', WORLDS, ["READERS-ANSWER-ASK"]),
+    ("FM204", RD, "return int(v) if -SAFE <= v <= SAFE and v == int(v) else v", "return v", WORLDS, ["READERS-SPELLING"]),
+    ("FM205", RD, "-SAFE <= v <= SAFE and v == int(v) else v", "-SAFE <= v <= SAFE else v", WORLDS, ["READERS-SPELLING"]),
     ("FM20", HUB, "if (!(await look.has(b.target))) {", "if (false) {", T, ["STANCE-REF"]),
     ("FM21", HUB, '    case "stance":\n      if (!isOperator && !activeMember) {', '    case "stance":\n      if (false) {',
      T, ["STANCE-ROLE"]),
