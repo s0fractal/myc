@@ -1051,6 +1051,59 @@ Deno.test("two readers of one log agree (worlds)", async () => {
       `${refused}`,
     );
   });
+  await part(["READERS-SPELLING"], async () => {
+    // A number is the double nearest to what is written: an envelope whose text
+    // says 3.0 has the id, the signature and the verdict of the one that says 3
+    // (Codex on 072a122a09a7). The first five are 3, the others no safe integer.
+    const v = JSON.parse(
+      await Deno.readTextFile(new URL("./vectors/fed0.json", import.meta.url)),
+    );
+    const log = [15, 55, 56, 57].map((i) => v.log[i].envelope as Envelope);
+    const at = log.findIndex((e) => e.type === "check" && e.body.expect === 3);
+    const said = ["3", "3.0", "3e0", "0.3E+1", "3.0000000000000001"];
+    const none = [
+      "3.5",
+      "3.000000000000001",
+      "9007199254740993",
+      "1e400",
+      "9".repeat(4301),
+    ];
+    // Spelled in a field the types name, and in one they do not, which breaks
+    // the signature: an unsafe number is refused before that is looked at.
+    const where = ['"expect":3', '"x":3'];
+    const verdicts: string[][] = [];
+    let same = at >= 0;
+    for (const field of where) {
+      const line = log.map((e, i) =>
+        i === 0 && field !== where[0]
+          ? { ...e, body: { ...e.body, x: 3 } } as Envelope
+          : e
+      );
+      const text = JSON.stringify([{ roster: v.roster, log: line }]);
+      for (const written of [...said, ...none]) {
+        const raw = text.replace(field, field.slice(0, -1) + written);
+        same &&= written === "3" || raw !== text;
+        const world = JSON.parse(raw) as World[];
+        const mine = await ours(world[0]);
+        same &&= mine === (await theirs(world, () => raw))[0];
+        (verdicts[where.indexOf(field)] ??= []).push(mine);
+      }
+    }
+    const [named, beside] = verdicts;
+    check(
+      "READERS-SPELLING",
+      same && named.slice(0, 5).every((x) => x === named[0]) &&
+        named.slice(5).every((x) =>
+          x !== named[0] && JSON.parse(x).verdicts[at] === "SHAPE"
+        ) &&
+        beside.every((x, i) =>
+          JSON.parse(x).verdicts[0] === (i < 5 ? "BAD_SIGNATURE" : "SHAPE")
+        ),
+      `same ${same} at ${at} ${
+        verdicts.map((w) => w.map((x) => JSON.parse(x).verdicts))
+      }`,
+    );
+  });
   await part(["READERS-LONG"], async () => {
     // A number past 2^53 - 1 is none that an answer states, however long: Python
     // stops at the digits it will read (Codex on 5a112131f930).

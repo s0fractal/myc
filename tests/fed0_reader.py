@@ -912,12 +912,25 @@ def read(roster, log, as_of=None):
 
 # ---- a hub, a file, or many worlds
 
+def number(written):
+    """The double nearest to what is written (section 3), as an int when it is a whole one that is safe: `3.0` is 3."""
+    v = float(written)
+    return int(v) if -SAFE <= v <= SAFE and v == int(v) else v
+
+
+def none_such(word):
+    raise ValueError(f"{word} is no JSON")
+
+
+AS_READ = {"parse_float": number, "parse_int": number, "parse_constant": none_such}
+
+
 def parsed(raw):
     """The JSON of `raw`. Where Python's own reader stops at a depth of its choosing, the slower one goes on."""
     try:
-        return json.loads(raw)
+        return json.loads(raw, **AS_READ)
     except RecursionError:
-        slow = json.JSONDecoder()
+        slow = json.JSONDecoder(**AS_READ)
         slow.parse_object, slow.parse_array = json.decoder.JSONObject, json.decoder.JSONArray
         slow.scan_once = json.scanner.py_make_scanner(slow)
         return slow.decode(raw if isinstance(raw, str) else raw.decode("utf-8"))
