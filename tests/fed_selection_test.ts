@@ -1118,6 +1118,23 @@ async function cases(): Promise<void> {
       windows.every((x) => x === "INVALID_WINDOW"),
       windows.join(),
     );
+    // 0001-01-01 to 2026-12-25 is 739975 days, and no day is before the first.
+    const starts = [739_974, 739_975, 1_000_000, Number.MAX_SAFE_INTEGER].map((
+      windowDays,
+    ) => {
+      try {
+        const w = witnesses(admitted, { asOf: "2026-12-25", windowDays });
+        return `${w.window_start} ${w.classes.count.members[0].count}`;
+      } catch (e) {
+        return String(e);
+      }
+    });
+    check(
+      "WITNESS-WINDOW-LONG",
+      starts.join() ===
+        "0001-01-02 2,0001-01-01 2,0001-01-01 2,0001-01-01 2",
+      starts.join(),
+    );
   }
 
   // --- SILENCE-NAMED ---------------------------------------------------

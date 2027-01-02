@@ -12,6 +12,7 @@ import {
   type BudgetRule,
   type Budgets,
   budgetsOf,
+  dayGiven,
   dayName,
   type DoorAsk,
   parseBudgetRule,
@@ -226,7 +227,10 @@ export function witnesses(
 
   const sim = replayBudgets(admitted, rule, opts.asOf);
   const { end: endDay, state: members } = sim;
-  const windowStartDay = endDay === null ? null : endDay - (windowDays - 1);
+  // No envelope is dated before the year 1, so a longer window asks no more.
+  const windowStartDay = endDay === null
+    ? null
+    : Math.max(dayGiven("0001-01-01"), endDay - (windowDays - 1));
   const inWindow = (day: number) =>
     endDay !== null && windowStartDay !== null && day >= windowStartDay &&
     day <= endDay;

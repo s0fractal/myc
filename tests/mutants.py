@@ -592,6 +592,8 @@ MUTANTS = [
     ("DL16", SEL, "      prev.model = t.model;\n", "", TS, ["WITNESS-ONCE"]),
     ("DL17", SEL, "          cur.model = h.model;\n", "", TS, ["WITNESS-NEWEST-MODEL"]),
     ("DL18", SEL, "if (!Number.isSafeInteger(windowDays) || windowDays < 1) {", "if (false) {", TS, ["WITNESS-WINDOW"]),
+    ("DL18b", SEL, "Math.max(dayGiven(\"0001-01-01\"), endDay - (windowDays - 1))", "endDay - (windowDays - 1)", TS, ["WITNESS-WINDOW-LONG"]),
+    ("DL18c", SEL, "dayGiven(\"0001-01-01\")", "dayGiven(\"0001-01-02\")", TS, ["WITNESS-WINDOW-LONG"]),
     ("DL19", BG, "          if (to.length > 0 && !to.includes(pub)) continue;\n", "", TS, ["SILENCE-NAMED"]),
     ("DL20", HUB, "  seq = (seq + 1) % 1000;\n", "", NODE_T, ["LOG-ONE-INSTANT"]),
     ("DL21", NODE, "    if (this.#inside) return;\n", "", NODE_T, ["FILE-HUB-ALONE"]),
