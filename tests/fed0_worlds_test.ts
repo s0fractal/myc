@@ -993,6 +993,151 @@ Deno.test("two readers of one log agree (worlds)", async () => {
       `ours ${earned}`,
     );
   });
+  await part(["READERS-ANSWER-ASK"], async () => {
+    // An answer names an ask. One that names a card or an answer was admitted,
+    // and a challenge of it read that card's prompt: as "straw,berry" here, and
+    // as nothing in the second reader (Codex on 6d22f44f6908).
+    const card = (prompt: Json) =>
+      sign(OP, "card", {
+        member: A.pub,
+        name: "a",
+        node: "n",
+        model: { runtime: "r", name: "m", digest: "d" },
+        prompt,
+      }, "2026-12-01T00:00:00Z");
+    const told = async (ask: string, text: string) =>
+      await sign(A, "answer", {
+        ask,
+        text,
+        text_sha256: await sha256Hex(text),
+      }, "2026-12-01T00:00:01Z");
+    const cards = [await card(["straw", "berry"]), await card({ a: 1 })];
+    const worlds = await Promise.all(
+      [[cards[0], "straw,berry"], [cards[1], "[object Object]"]].map(
+        async ([c, text]) => {
+          const a = await told(await envelopeId(c as Envelope), "2");
+          const again = await told(await envelopeId(a), "2");
+          const x = await sign(X, "challenge", {
+            target: await envelopeId(a),
+            quote: "2",
+            claimed: 2,
+            check: { op: "count", text: text as string, needle: "q" },
+            expect: 0,
+          }, "2026-12-01T00:00:02Z");
+          return {
+            roster: {
+              v: "myc.fed/0",
+              operators: [{ key: OP.pub, name: "", since: "" }],
+            } as Roster,
+            log: [c, a, again, x],
+          };
+        },
+      ),
+    );
+    const heard = await Promise.all(worlds.map(ours));
+    const refused = await Promise.all(
+      worlds.map(async (w) =>
+        (await replay(w.roster, w.log)).rejected.map((r) =>
+          `${r.index} ${r.problems[0].split(" ")[0]}`
+        )
+      ),
+    );
+    check(
+      "READERS-ANSWER-ASK",
+      `${heard}` === `${await theirs(worlds)}` &&
+        refused.every((r) =>
+          `${r}` === "1 UNKNOWN_REF,2 UNKNOWN_REF,3 UNKNOWN_REF"
+        ),
+      `${refused}`,
+    );
+  });
+  await part(["READERS-SPELLING"], async () => {
+    // A number is the double nearest to what is written: an envelope whose text
+    // says 3.0 has the id, the signature and the verdict of the one that says 3
+    // (Codex on 072a122a09a7). The first five are 3, the others no safe integer.
+    const v = JSON.parse(
+      await Deno.readTextFile(new URL("./vectors/fed0.json", import.meta.url)),
+    );
+    const log = [15, 55, 56, 57].map((i) => v.log[i].envelope as Envelope);
+    const at = log.findIndex((e) => e.type === "check" && e.body.expect === 3);
+    const said = ["3", "3.0", "3e0", "0.3E+1", "3.0000000000000001"];
+    const none = [
+      "3.5",
+      "3.000000000000001",
+      "9007199254740993",
+      "1e400",
+      "9".repeat(4301),
+    ];
+    // Spelled in a field the types name, and in one they do not, which breaks
+    // the signature: an unsafe number is refused before that is looked at.
+    const where = ['"expect":3', '"x":3'];
+    const verdicts: string[][] = [];
+    let same = at >= 0;
+    for (const field of where) {
+      const line = log.map((e, i) =>
+        i === 0 && field !== where[0]
+          ? { ...e, body: { ...e.body, x: 3 } } as Envelope
+          : e
+      );
+      const text = JSON.stringify([{ roster: v.roster, log: line }]);
+      for (const written of [...said, ...none]) {
+        const raw = text.replace(field, field.slice(0, -1) + written);
+        same &&= written === "3" || raw !== text;
+        const world = JSON.parse(raw) as World[];
+        const mine = await ours(world[0]);
+        same &&= mine === (await theirs(world, () => raw))[0];
+        (verdicts[where.indexOf(field)] ??= []).push(mine);
+      }
+    }
+    const [named, beside] = verdicts;
+    check(
+      "READERS-SPELLING",
+      same && named.slice(0, 5).every((x) => x === named[0]) &&
+        named.slice(5).every((x) =>
+          x !== named[0] && JSON.parse(x).verdicts[at] === "SHAPE"
+        ) &&
+        beside.every((x, i) =>
+          JSON.parse(x).verdicts[0] === (i < 5 ? "BAD_SIGNATURE" : "SHAPE")
+        ),
+      `same ${same} at ${at} ${
+        verdicts.map((w) => w.map((x) => JSON.parse(x).verdicts))
+      }`,
+    );
+  });
+  await part(["READERS-LONG"], async () => {
+    // A number past 2^53 - 1 is none that an answer states, however long: Python
+    // stops at the digits it will read (Codex on 5a112131f930).
+    const v = JSON.parse(
+      await Deno.readTextFile(new URL("./vectors/fed0.json", import.meta.url)),
+    );
+    const env = (i: number): Envelope => v.log[i].envelope;
+    const m2 = await keyPairFromSeed(v.keys.m2.seed);
+    const words = await Promise.all(
+      [
+        "9".repeat(4300) + " 3",
+        "9".repeat(4301) + " 3",
+        "0".repeat(4301) + "3",
+        "9007199254740992 3",
+        "9".repeat(4301) + " 4",
+      ].map(async (text) => {
+        const text_sha256 = await sha256Hex(text);
+        const body = { ask: await envelopeId(env(16)), text, text_sha256 };
+        const said = await sign(m2, "answer", body, env(17).at);
+        return { roster: v.roster, log: [env(15), env(16), said, env(28)] };
+      }),
+    );
+    const heard = await Promise.all(words.map(ours));
+    const earned = heard.map((h) =>
+      JSON.parse(h).budgets.members[m2.pub].budget
+    );
+    const second = await theirs(words).catch((err) => `${err}`.slice(-200));
+    check(
+      "READERS-LONG",
+      `${heard}` === `${second}` && earned[0] > earned[4] &&
+        earned.slice(1, 4).every((n) => n === earned[0]),
+      `ours ${earned} theirs ${second}`.slice(0, 400),
+    );
+  });
   await part(["READERS-PROGRAMS"], async () => {
     // What Python reads and the language has not, and the other way round.
     const fixed: [string, number | null][] = [

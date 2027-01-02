@@ -434,9 +434,17 @@ async function cases(): Promise<void> {
     ])).admitted;
     const cw = budgetByRule(admCheckWake, "canary-door", "2027-02-15");
 
+    const sleepOnlyAdm = (await replay(r, [
+      await card(op, sleeper, "sleeper", "qwen3:8b", t0),
+      openAsk,
+      sealedAsk,
+    ])).admitted;
+    const shutDoor = silenceByRule(sleepOnlyAdm, "canary-door", "2027-02-15");
     check(
       "RULE-CANARY-DOOR",
-      doorBud.members[sleeper.pub].budget === 10 &&
+      shutDoor.dormant.length === 1 &&
+        !shutDoor.silenced_asks.some((x) => x.sealed) &&
+        doorBud.members[sleeper.pub].budget === 10 &&
         doorBud.members[sleeper.pub].dormant === false &&
         doorBud.wakes.length === 1 &&
         doorBud.wakes[0].via === "canary" &&
@@ -450,15 +458,13 @@ async function cases(): Promise<void> {
     );
 
     const openId = await envelopeId(openAsk);
-    const sleepOnlyAdm = (await replay(r, [
-      await card(op, sleeper, "sleeper", "qwen3:8b", t0),
-      openAsk,
-      sealedAsk,
-    ])).admitted;
     const sleepRep = silenceByRule(sleepOnlyAdm, "default", "2027-02-15");
     check(
       "SILENCE-PROJ",
       doorSil.silenced_asks.length + defSil.silenced_asks.length === 0 &&
+        [doorSil, defSil].every((x) =>
+          x.free_asks.map((y) => y.ask).join() === [openId, sealedId].join()
+        ) && sleepRep.free_asks.length === 0 &&
         sleepRep.dormant.length === 1 &&
         sleepRep.dormant[0].silent_since !== null &&
         sleepRep.silenced_asks.map((x) => x.ask).join() === openId &&
@@ -1241,8 +1247,8 @@ async function cases(): Promise<void> {
       !wrong.length && short > 50 &&
         canonical(rep.door_by_member) ===
           canonical({ [m.pub]: { asks: 6, at_most: 3 } }) &&
-        rep.silenced_asks.map((x) => x.ask).join() ===
-          await envelopeId(own) &&
+        rep.silenced_asks.length === 0 &&
+        rep.free_asks.map((x) => x.ask).join() === await envelopeId(own) &&
         dayName(until ?? 0) === "2027-02-17",
       JSON.stringify({ wrong: wrong.slice(0, 2), short, rep, until }),
     );

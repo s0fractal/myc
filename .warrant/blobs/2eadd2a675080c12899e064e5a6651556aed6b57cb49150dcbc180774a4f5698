@@ -1,0 +1,47 @@
+// G1 at s0fractal/myc 27310986adbc5e5aea0a820af316e1652ea16bf8
+// From the checkout, Deno 2.9.2 and Python 3.15.3
+// deno run --ext=ts --allow-read --allow-run=python3 PATH_TO_BLOB
+//
+// SPEC §7 requires equal verdicts and budgets for one log. §3 forbids
+// rounding a non-integer. This log uses the vector roster and four signed
+// envelopes in their original order. Only the JSON spelling of check.expect
+// varies. The signature and every other field stay fixed. No §5.4 run.
+//
+// At M, 3 gives ADMITTED and 82 in both readers. 3.5 gives SHAPE and 72
+// in both. For 3.0, 3e0 and 3.0000000000000001, TypeScript gives ADMITTED
+// and 82, Python SHAPE and 72. The last value is strictly greater than 3.
+// JSON.parse has already rounded it to 3 before Number.isSafeInteger
+// (src/x7010_fed_hub.ts:618, src/x7050_fed_check.ts:31). Python parses
+// all three tokens as floats and refuses them during canonicalization
+// (tests/fed0_reader.py:915-923,108-136,209-221).
+//
+// Decide in §3 how to read exact integer-valued decimal and exponent
+// spellings. Retain these raw JSON cases and reject non-integers before
+// rounding. Serializing a JS object again before feeding it to Python
+// would erase the distinction. No claim that the live hub stored these.
+const { ours, theirs } = await import(
+  new URL("tests/fed0_worlds_test.ts", "file://" + Deno.cwd() + "/").href
+);
+const v = JSON.parse(await Deno.readTextFile("tests/vectors/fed0.json"));
+const log = [15, 55, 56, 57].map(i => v.log[i].envelope);
+const key = log[0].body.member;
+const base = JSON.stringify([{ roster: v.roster, log }]);
+if (base.split('"expect":3').length !== 2) throw Error("vector changed");
+let failed = false;
+for (const n of ["3", "3.0", "3e0", "3.5", "3.0000000000000001"]) {
+  const raw = base.replace('"expect":3', '"expect":' + n);
+  const worlds = JSON.parse(raw);
+  const ts = await ours(worlds[0]);
+  const [py] = await theirs(worlds, () => raw);
+  const result = (s: string) => {
+    const r = JSON.parse(s);
+    const m = r.budgets.members[key];
+    return [r.verdicts.join(" "), m.budget, m.confirmed].join(" / ");
+  };
+  const last = n === "3" ? "ADMITTED / 82 / 1" :
+    n === "3.5" || n === "3.0000000000000001" ? "SHAPE / 72 / 0" : null;
+  const ok = ts === py && (!last || result(ts) === "ADMITTED ADMITTED ADMITTED " + last);
+  console.log(ok ? "ok" : "FAIL", n, "TS", result(ts), "Python", result(py));
+  failed ||= !ok;
+}
+if (failed) Deno.exit(1);

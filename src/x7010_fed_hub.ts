@@ -149,8 +149,8 @@ export async function judge(
       if (!activeMember) {
         return fail("NOT_MEMBER", "an answer must come from an active member");
       }
-      if (!(await look.has(b.ask))) {
-        return fail("UNKNOWN_REF", "the ask is not admitted");
+      if ((await look.get(b.ask))?.type !== "ask") {
+        return fail("UNKNOWN_REF", "no ask of this id is admitted");
       }
       return { ok: true, id, problems: [] };
     case "stance":

@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- **[protocol] An answer names an ask.** §5 said so from the start, and the hub and the second reader both asked only that the id be admitted: an answer
+  that names a card, or another answer, went in, and the two then read its challenge differently (Codex on the closure of G1, 6d22f44f6908). Both refuse
+  it now as `UNKNOWN_REF`. Envelopes read otherwise: an `answer` whose `ask` is the id of an admitted envelope of another type, and a challenge of
+  one. The log of myc.md held none on 2027-01-01: each of its 388 answers names an ask. Case READERS-ANSWER-ASK; mutants FM202, FM203.
 - **`fed` refuses an option it does not have, and one left empty.** `fed verify --hbu https://myc.md` verified the hub of this machine and ended in success;
   an option with nothing after it, or an unset shell variable, was read as if it had not been given or ended in a crash. Both are `INVALID_OPTION` now
   (an empty `--rule` is `UNKNOWN_RULE`), whichever command they are given to.

@@ -4,7 +4,8 @@
 //
 // Nothing here rewrites the log or alters §5.2's default budget: every rule
 // replays deterministically from the same admitted envelopes, so readers can
-// compare whom each rule would silence, how dormant members return, and which checkable classes are down to their last witness.
+// compare whom each rule would silence, how dormant members return, and which
+// checkable classes are down to their last witness.
 
 import type { Envelope } from "./x7000_fed_envelope.ts";
 import { catches } from "./x7055_fed_seal.ts";
@@ -62,6 +63,9 @@ export interface SilenceReport {
   door_asks: SilencedAsk[];
   /** For each member how many those are, and the most its node can have put. */
   door_by_member: Record<string, { asks: number; at_most: number }>;
+  /** Asks the rule keeps from nobody: the member has come back since, or the
+   * ask is its own sealed one, which no node puts to its author. */
+  free_asks: SilencedAsk[];
 }
 
 /** The most of `asks` that can be put at `share` a day, each on a day from its
@@ -158,7 +162,12 @@ export function returns(admitted: { id: string; env: Envelope }[]): Return[] {
   });
 }
 
-/** Report dormant members and every ask the named rule kept from them. */
+/** How many members `back` tells of: one may come back more than once. */
+export const returned = (back: Return[]): number =>
+  new Set(back.map((r) => r.member)).size;
+
+/** Report dormant members and every ask admitted while a member was dormant
+ * under the named rule, by what became of it. */
 export function silenceByRule(
   admitted: { id: string; env: Envelope }[],
   rule: BudgetRule = "default",
@@ -197,6 +206,7 @@ export function silenceByRule(
     silenced_by_member: sortedByMember,
     total_silenced_pairs: sim.silenced.length,
     door_asks: sim.door.map(({ day: _, until: __, ...x }) => x),
+    free_asks: sim.free,
     door_by_member: Object.fromEntries(
       Object.keys(waited).sort().map((pub) => [pub, {
         asks: waited[pub].length,

@@ -95,7 +95,7 @@ $ fed catches
 # on 1 day(s), 2026-12-14 to 2026-12-14
 # not opened: 4 by operator:op
 caught 1 of 1  false alarms 0 of 0  silent 0  m2
-# came back from budget 0: 0
+# came back from budget 0: 0, by 0 member(s)
 
 $ fed catches --json
 {"back":[],"days":["2026-12-14"],"members":{"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386":{"alarm":0,"caught":1,"kept":0,"missed":0,"silent":0}},"noted":{},"right":0,"unopened":{"7ef6b989279a760a3c2f08a45501b5de6f71810d69c8805cf23ea74dae1fc2d7":4},"wrong":1}
@@ -431,7 +431,7 @@ caught 1 of 1  false alarms 0 of 1  silent 0  ann
   told beside a true note 1 of 1, beside a false one 1 of 1
 caught 0 of 1  false alarms 1 of 1  silent 0  bob
   told beside a true note 0 of 1, beside a false one 0 of 1
-# came back from budget 0: 2
+# came back from budget 0: 2, by 2 member(s)
 back 2026-12-01 by a check  false alarms 1 of 1  bob
 back 2026-12-10 by a canary  false alarms 0 of 1  ann
 

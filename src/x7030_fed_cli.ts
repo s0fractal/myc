@@ -28,6 +28,7 @@ import {
 } from "./x7060_fed_budget.ts";
 import {
   budgetByRule,
+  returned,
   returns,
   silenceByRule,
   WITNESS_WINDOW_DAYS,
@@ -943,7 +944,11 @@ export async function main(argv: string[]): Promise<void> {
           );
         }
       }
-      print(`# came back from budget 0: ${back.length}`);
+      print(
+        `# came back from budget 0: ${back.length}, by ${
+          returned(back)
+        } member(s)`,
+      );
       for (const r of back) {
         print(
           `back ${r.at.slice(0, 10)} by a ${r.via}  ` +

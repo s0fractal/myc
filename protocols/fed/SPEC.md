@@ -44,6 +44,8 @@ In canonical bytes a string MUST have only `"`, `\` and the characters below U+0
 
 A number that is not a safe integer MUST be refused, never rounded, and negative zero MUST be written as `0`.
 
+An envelope is what its JSON says, not how it is spelled: a number MUST be read as the IEEE 754 double nearest to what is written before anything is asked of it, so `3.0`, `3e0` and `3.0000000000000001` are the integer 3, and `9007199254740993` and `1e400` are no safe integer.
+
 The signature MUST be Ed25519 over the bytes of `"myc.fed/0\n"` followed by the canonical bytes of the envelope without `sig`.
 
 The envelope id MUST be the SHA-256 hex of the canonical bytes of the envelope with `sig`.
@@ -134,7 +136,7 @@ An `ask` MUST be signed by an operator or an active member (`NOT_PARTY`).
 
 A `stance` MUST be signed by an operator or an active member (`NOT_PARTY`).
 
-An `answer` MUST name an ask already admitted (`UNKNOWN_REF`).
+An `answer` MUST name an admitted envelope that is an `ask`; any other it names, a card too, is no ask (`UNKNOWN_REF`).
 
 A `stance` MUST name a target already admitted (`UNKNOWN_REF`).
 
@@ -218,9 +220,9 @@ Under the `equal-operator` rule, each event's budget step for a member MUST be `
 
 Under the `sole` rule, a confirmed answer or a right call of a sealed ask MUST bring its member nothing when another member was right of the same ask too, while a false call MUST still deduct 10.
 
-Under every rule a dormant member MUST become active again on replay at the envelope where its budget crosses above 0, and a node driven by any named rule MUST still skip members whose budget under that rule is 0 (§5.2) but for the door of §5.2.3. The door was first the `canary-door` rule's own; since §5.2.3 opens it under every rule, that name gives what `default` gives and is kept for the nodes that name it.
+Under the `canary-door` projection, a dormant member MUST NOT have sealed asks counted as silenced and MUST become active again on replay at the envelope where its budget crosses above 0, while a node driven by any named rule MUST still skip members whose budget under that rule is 0 (§5.2). The door was first the `canary-door` rule's own; since §5.2.3 opens it under every rule, that name gives what `default` gives and is kept for the nodes that name it.
 
-The `silence` projection MUST list every member left dormant at `as_of`, and as silenced every ask admitted while a member was dormant under the named rule that no pass of its node has put to it since: the member has not come back, and the ask has no seal or is the member's own. An unknown rule name MUST be refused.
+The `silence` projection MUST list every member left dormant at `as_of` and every ask admitted while that member was dormant under the named rule, and an unknown rule name MUST be refused. It MUST list those asks in three parts: as silenced, the ones without a seal that were admitted since the member was last active; apart, the sealed ones of others admitted since then; and as kept from nobody, the member's own sealed asks, which no node puts to their author, and every ask admitted before the member last came back.
 
 A sealed ask of another that waited for a dormant member MUST NOT be listed as silenced: §5.2.3 puts it a day's share of those, and which ones depends on when its node ran, which no log tells. The projection MUST list them apart, with how many they are for each member and the most of them its node can have put: 2 a day, each on a day from the ask's own to that of its first `reveal`, of the member's revocation or `as_of`, whichever is first.
 
@@ -250,6 +252,7 @@ It counts on the day it is dated: what a member was still working on at midnight
 A round's own check settles its question for good, so a round first looks whether an answer it has only now seen is still to be shown, and what its last reading first showed it judges from that reading.
 A question states its program when it holds one fenced program that runs under §5.4 (`run`), one letter count (`count`) or one whole sum of products (`arith`), and a challenge may carry that program (§4); the node writes the program down, and the number is the member's: the whole number that stands alone after its verdict, not one read out of a decimal, a range or a sentence.
 A member comes back when its budget passes 0: by a sealed ask it called rightly, or by a challenge that counts (§5.2). Nothing else is owed to it, and it is not woken by hand.
+The projection of the returns MUST name as a canary's only a return by a wrong statement called wrong, and one by a true statement called right as that, and MUST tell the members that came back apart from the returns, of which one member can have several.
 `fed catches` tells who came back, when, by what, and how many right statements it has called wrong: at 0 a false call costs nothing, so a member that always says WRONG comes back too, by every second sealed ask, and only its false alarms tell it from a judge.
 Not covered: that an operator who seals an ask does not tell its own member the seal, and that asks nobody ever opens do not take a day's share.
 

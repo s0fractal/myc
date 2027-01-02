@@ -1,0 +1,56 @@
+// G1 reader agreement at s0fractal/myc 78a14b34a8c1682091bc9388ba8af7792b6b8e2d
+// Run from the checkout with Deno 2.9.2 and Python 3.15.3
+// deno run --ext=ts --allow-read --allow-run=python3 PATH_TO_BLOB
+//
+// SPEC §5 (lines 137 and 156) requires an answer to name an admitted ask
+// and a challenge to take its check text from that ask's prompt. Both
+// readers admit an answer naming a card because they check only membership
+// in the log. For the challenge they then read an extra field of the card.
+// src/x7010_fed_hub.ts:148-155,174-182 uses String(prompt), while
+// tests/fed0_reader.py:789-790,801-802 uses canonical JSON for a non-string.
+//
+// At M, the array case is a log the reference admits in full. Python
+// returns CHECK_NOT_IN_ASK on the third envelope. The object case reverses
+// those verdicts. Budgets agree. Neither case runs a §5.4 program.
+// Under §5 the answer should get UNKNOWN_REF, leaving the challenge with
+// UNKNOWN_REF too. Retain both logs and the real-ask control as worlds.
+// Check stored-log compatibility when resolving the reference rule.
+const root = new URL("file://" + Deno.cwd() + "/");
+const { ours, theirs } = await import(new URL("tests/fed0_worlds_test.ts", root).href);
+const { sign, keyPairFromSeed, envelopeId, canonical } =
+  await import(new URL("src/x7000_fed_envelope.ts", root).href);
+const v = JSON.parse(await Deno.readTextFile("tests/vectors/fed0.json"));
+const env = (i: number) => v.log[i].envelope;
+const [op, m2, stranger] = await Promise.all(
+  ["op", "m2", "stranger"].map(k => keyPairFromSeed(v.keys[k].seed))
+);
+async function world(prompt: unknown, text: string) {
+  const card = await sign(op, "card", { ...env(15).body, prompt }, env(15).at);
+  const answer = await sign(m2, "answer", {
+    ...env(17).body, ask: await envelopeId(card)
+  }, env(17).at);
+  const challenge = await sign(stranger, "challenge", {
+    ...env(18).body, target: await envelopeId(answer),
+    check: { ...env(18).body.check, text }
+  }, env(18).at);
+  return { roster: v.roster, log: [card, answer, challenge] };
+}
+const worlds = [
+  await world(["straw", "berry"], "straw,berry"),
+  await world({ fruit: "strawberry" }, "strawberry"),
+  { roster: v.roster, log: [15,16,17,18].map(env) },
+];
+const python = await theirs(worlds);
+let failed = false;
+for (const [i, w] of worlds.entries()) {
+  const ts = JSON.parse(await ours(w)), py = JSON.parse(python[i]);
+  const expected = i === 2 ? Array(4).fill("ADMITTED") :
+    ["ADMITTED", "UNKNOWN_REF", "UNKNOWN_REF"];
+  const sameBudget = canonical(ts.budgets) === canonical(py.budgets);
+  const ok = sameBudget && String(ts.verdicts) === String(expected) &&
+    String(py.verdicts) === String(expected);
+  console.log(ok ? "ok" : "FAIL", ["array","object","real ask"][i],
+    "TS", ts.verdicts, "Python", py.verdicts, "equal budgets", sameBudget);
+  failed ||= !ok;
+}
+if (failed) Deno.exit(1);
