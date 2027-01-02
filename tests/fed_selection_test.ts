@@ -23,12 +23,14 @@ import {
   BUDGET_FLOOR,
   BUDGET_RULES,
   budgets,
+  dayName,
   parseBudgetRule,
   replayBudgets,
 } from "../src/x7060_fed_budget.ts";
 import { revealBody, type Sealed, sealOf } from "../src/x7055_fed_seal.ts";
 import {
   budgetByRule,
+  mostPut,
   silenceByRule,
   WITNESS_CLASSES,
   witnesses,
@@ -432,9 +434,17 @@ async function cases(): Promise<void> {
     ])).admitted;
     const cw = budgetByRule(admCheckWake, "canary-door", "2027-02-15");
 
+    const sleepOnlyAdm = (await replay(r, [
+      await card(op, sleeper, "sleeper", "qwen3:8b", t0),
+      openAsk,
+      sealedAsk,
+    ])).admitted;
+    const shutDoor = silenceByRule(sleepOnlyAdm, "canary-door", "2027-02-15");
     check(
       "RULE-CANARY-DOOR",
-      doorBud.members[sleeper.pub].budget === 10 &&
+      shutDoor.dormant.length === 1 &&
+        !shutDoor.silenced_asks.some((x) => x.sealed) &&
+        doorBud.members[sleeper.pub].budget === 10 &&
         doorBud.members[sleeper.pub].dormant === false &&
         doorBud.wakes.length === 1 &&
         doorBud.wakes[0].via === "canary" &&
@@ -447,23 +457,104 @@ async function cases(): Promise<void> {
       }),
     );
 
-    const doorSilSealed = doorSil.silenced_asks.filter((x) => x.sealed).length;
-    const doorSilOpen = doorSil.silenced_asks.filter((x) => !x.sealed).length;
-    const defSilSealed = defSil.silenced_asks.filter((x) => x.sealed).length;
-    const sleepOnlyAdm = (await replay(r, [
-      await card(op, sleeper, "sleeper", "qwen3:8b", t0),
-      openAsk,
-      sealedAsk,
-    ])).admitted;
+    const openId = await envelopeId(openAsk);
     const sleepRep = silenceByRule(sleepOnlyAdm, "default", "2027-02-15");
     check(
       "SILENCE-PROJ",
-      doorSilSealed === 0 && doorSilOpen === 1 && defSilSealed === 1 &&
+      doorSil.silenced_asks.length + defSil.silenced_asks.length === 0 &&
+        [doorSil, defSil].every((x) =>
+          x.free_asks.map((y) => y.ask).join() === [openId, sealedId].join()
+        ) && sleepRep.free_asks.length === 0 &&
         sleepRep.dormant.length === 1 &&
         sleepRep.dormant[0].silent_since !== null &&
-        sleepRep.silenced_by_member[sleeper.pub] === 2 &&
-        sleepRep.total_silenced_pairs === 2,
+        sleepRep.silenced_asks.map((x) => x.ask).join() === openId &&
+        sleepRep.silenced_by_member[sleeper.pub] === 1 &&
+        sleepRep.total_silenced_pairs === 1 &&
+        sleepRep.door_asks.map((x) => x.ask).join() === sealedId &&
+        canonical(sleepRep.door_by_member) ===
+          canonical({ [sleeper.pub]: { asks: 1, at_most: 1 } }),
       JSON.stringify({ doorSil, defSil, sleepRep }),
+    );
+
+    // What the report says of an ask and what a node driven by the same rule
+    // does with it are one, for every rule and for a member that came back
+    // too (Codex f32e5226).
+    const again = await sign(
+      op,
+      "ask",
+      { prompt: "later", to: [], seed: 9 },
+      tSleep,
+    );
+    const parted: string[] = [];
+    let listed = 0;
+    let returned = 0;
+    for (
+      const tail of [[], [
+        await ans(sleeper, sealedId, "WRONG", tSleep),
+        await sign(op, "reveal", revealBody(sealedId, WRONG_SEAL), tSleep),
+        again,
+      ]]
+    ) {
+      const entries = [
+        await card(op, sleeper, "sleeper", "qwen3:8b", t0),
+        openAsk,
+        sealedAsk,
+        ...tail,
+      ];
+      const admitted = (await replay(r, entries)).admitted;
+      for (const rule of BUDGET_RULES) {
+        const rep = silenceByRule(admitted, rule);
+        const posted: string[] = [];
+        await nodeOnce(
+          { node: "n", operator: op, members: { "qwen3:8b": sleeper } },
+          r,
+          {
+            label: "mem",
+            log: () => Promise.resolve([...entries]),
+            post: (e: Envelope) => {
+              posted.push(String(e.body.ask));
+              return Promise.resolve({ ok: true, problems: [] });
+            },
+          },
+          {
+            stances: false,
+            rule,
+            now: new Date(tSleep),
+            log: () => {},
+            chatFn: () =>
+              Promise.resolve({
+                text: "RIGHT",
+                eval_ms: 0,
+                done_reason: "stop",
+                num_predict: 1024,
+              }),
+          },
+        );
+        const kept = rep.silenced_asks.map((x) => x.ask);
+        const door = rep.door_asks.map((x) => x.ask);
+        listed += kept.length;
+        if (!rep.dormant.length && tail.length) returned++;
+        const said = new Set(
+          entries.filter((e) => e.type === "answer").map((e) =>
+            String(e.body.ask)
+          ),
+        );
+        for (const { id, env } of admitted) {
+          if (env.type !== "ask" || said.has(id)) continue;
+          if (kept.includes(id) === posted.includes(id)) {
+            parted.push(`${rule} ${tail.length} ${env.body.prompt}`);
+          }
+        }
+        if (!door.every((id) => posted.includes(id))) {
+          parted.push(`${rule} door`);
+        }
+      }
+    }
+    check(
+      "SILENCE-IS-THE-NODES",
+      !parted.length && listed === BUDGET_RULES.length - 1 &&
+        returned === BUDGET_RULES.length,
+      JSON.stringify({ parted, listed, returned }),
     );
 
     // RULE-NODE-DOOR
@@ -1033,6 +1124,23 @@ async function cases(): Promise<void> {
       windows.every((x) => x === "INVALID_WINDOW"),
       windows.join(),
     );
+    // 0001-01-01 to 2026-12-25 is 739975 days, and no day is before the first.
+    const starts = [739_974, 739_975, 1_000_000, Number.MAX_SAFE_INTEGER].map((
+      windowDays,
+    ) => {
+      try {
+        const w = witnesses(admitted, { asOf: "2026-12-25", windowDays });
+        return `${w.window_start} ${w.classes.count.members[0].count}`;
+      } catch (e) {
+        return String(e);
+      }
+    });
+    check(
+      "WITNESS-WINDOW-LONG",
+      starts.join() ===
+        "0001-01-02 2,0001-01-01 2,0001-01-01 2,0001-01-01 2",
+      starts.join(),
+    );
   }
 
   // --- SILENCE-NAMED ---------------------------------------------------
@@ -1053,6 +1161,96 @@ async function cases(): Promise<void> {
       "SILENCE-NAMED",
       by[m1.pub] === 2 && by[m2.pub] === 1,
       JSON.stringify(by),
+    );
+  }
+
+  // --- SILENCE-DOOR-SHARE ----------------------------------------------
+  {
+    // The most a day's share can take, against every way to choose.
+    const best = (
+      asks: { day: number; until: number | null }[],
+      end: number,
+      share: number,
+      used: number[] = [],
+    ): number => {
+      if (!asks.length) return 0;
+      const [x, ...rest] = asks;
+      let most = best(rest, end, share, used);
+      for (let d = x.day; d <= (x.until ?? end); d++) {
+        if ((used[d] ?? 0) >= share) continue;
+        const next = [...used];
+        next[d] = (next[d] ?? 0) + 1;
+        most = Math.max(most, 1 + best(rest, end, share, next));
+      }
+      return most;
+    };
+    let state = 7;
+    const rnd = (n: number) => (state = (state * 48271) % 2147483647) % n;
+    const wrong: string[] = [];
+    let short = 0;
+    for (let i = 0; i < 1200; i++) {
+      const asks = Array.from({ length: rnd(7) }, () => {
+        const day = rnd(4);
+        return { day, until: rnd(3) ? day + rnd(3) : null };
+      });
+      const share = 1 + rnd(2);
+      const [got, want] = [mostPut(asks, 4, share), best(asks, 4, share)];
+      if (want < asks.length) short++;
+      if (got !== want) wrong.push(JSON.stringify({ asks, share, got, want }));
+    }
+    // From the log: five on one day and opened that day, one asked by the
+    // member itself, one still shut when the member is revoked two days on.
+    const op = await seedKey("share-op");
+    const m = await seedKey("share-m");
+    const late = "2027-02-15T00:00:00Z";
+    const seal = (salt: number) => ({
+      ...WRONG_SEAL,
+      salt: salt.toString(16).padStart(32, "0"),
+    });
+    const put = async (from: KeyPair, n: number, at: string) =>
+      await sign(from, "ask", {
+        prompt: `Right or wrong?\n\n${WRONG_SEAL.statement}`,
+        to: [m.pub],
+        seed: n,
+        sealed: await sealOf(seal(n)),
+      }, at);
+    const day1 = await Promise.all(
+      [1, 2, 3, 4, 5].map((n) => put(op, n, late)),
+    );
+    const own = await put(m, 6, late);
+    const shutOne = await put(op, 7, "2027-02-16T00:00:00Z");
+    const log = [
+      await card(op, m, "m", "x", "2026-12-01T00:00:00Z"),
+      ...day1,
+      own,
+    ];
+    for (const [i, a] of day1.entries()) {
+      log.push(
+        await sign(
+          op,
+          "reveal",
+          revealBody(await envelopeId(a), seal(i + 1)),
+          late,
+        ),
+      );
+    }
+    log.push(shutOne);
+    log.push(
+      await sign(op, "revoke", { member: m.pub }, "2027-02-17T00:00:00Z"),
+    );
+    const { admitted } = await replay(rosterOf(["op", op]), log);
+    const rep = silenceByRule(admitted, "default", "2027-02-20");
+    const { until } = replayBudgets(admitted, "default", "2027-02-20").door
+      .at(-1) ?? {};
+    check(
+      "SILENCE-DOOR-SHARE",
+      !wrong.length && short > 50 &&
+        canonical(rep.door_by_member) ===
+          canonical({ [m.pub]: { asks: 6, at_most: 3 } }) &&
+        rep.silenced_asks.length === 0 &&
+        rep.free_asks.map((x) => x.ask).join() === await envelopeId(own) &&
+        dayName(until ?? 0) === "2027-02-17",
+      JSON.stringify({ wrong: wrong.slice(0, 2), short, rep, until }),
     );
   }
 

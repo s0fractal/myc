@@ -9,14 +9,17 @@ under build/mutants/, never in the working tree; WORKERS run side by side, each 
 
 The claims in .warrant/records.jsonl (claim@1) cite these ids; `warrant claims check` refuses a claim citing an id
 that is not here, or one whose cases are not among the claim's witnesses."""
+import contextlib
 import hashlib
 import json
 import os
 import queue
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -596,6 +599,8 @@ MUTANTS = [
     ("DL16", SEL, "      prev.model = t.model;\n", "", TS, ["WITNESS-ONCE"]),
     ("DL17", SEL, "          cur.model = h.model;\n", "", TS, ["WITNESS-NEWEST-MODEL"]),
     ("DL18", SEL, "if (!Number.isSafeInteger(windowDays) || windowDays < 1) {", "if (false) {", TS, ["WITNESS-WINDOW"]),
+    ("DL18b", SEL, "Math.max(dayGiven(\"0001-01-01\"), endDay - (windowDays - 1))", "endDay - (windowDays - 1)", TS, ["WITNESS-WINDOW-LONG"]),
+    ("DL18c", SEL, "dayGiven(\"0001-01-01\")", "dayGiven(\"0001-01-02\")", TS, ["WITNESS-WINDOW-LONG"]),
     ("DL19", BG, "          if (to.length > 0 && !to.includes(pub)) continue;\n", "", TS, ["SILENCE-NAMED"]),
     ("DL20", HUB, "  seq = (seq + 1) % 1000;\n", "", NODE_T, ["LOG-ONE-INSTANT"]),
     ("DL21", NODE, "    if (this.#inside) return;\n", "", NODE_T, ["FILE-HUB-ALONE"]),
@@ -666,12 +671,19 @@ MUTANTS = [
     ("SO04", BG, "gainOf(m, BUDGET.ANSWER, right)", "stepOf(m, BUDGET.ANSWER)", TS, ["RULE-SOLE"]),
     ("SO05", BG, ": -stepOf(m, BUDGET.SEALED)", ": -gainOf(m, BUDGET.SEALED, right)", TS, ["RULE-SOLE"]),
     ("SO06", BG, "credit(id, env.at, from, right.length);", "credit(id, env.at, from, ask.heard.size);", TS, ["RULE-SOLE"]),
-    ("SM08", BG, '            if (rule === "canary-door" && sealed) continue;', '            if (false) continue;', TS, ["RULE-CANARY-DOOR", "SILENCE-PROJ"]),
+    ("SM08", BG, "if (!sealed) silenced.push(x);", "if (true) silenced.push(x);", TS, ["RULE-CANARY-DOOR", "SILENCE-PROJ"]),
+    ("SM30", BG, "else if (env.from === pub) free.push(x);", "else if (false) free.push(x);", TS, ["SILENCE-DOOR-SHARE"]),
+    ("SM36", BG, "else door.push({ ...x, day: dayOf(env.at), until: null });", "else silenced.push(x);", TS, ["SILENCE-DOOR-SHARE", "SILENCE-PROJ"]),
+    ("SM31", BG, "      free.push(...freed(silenced, pub), ...freed(door, pub));\n", "", TS, ["SILENCE-IS-THE-NODES", "SILENCE-PROJ"]),
+    ("SM32", BG, "        shut((x) => x.member === b.member, dayOf(env.at));\n", "", TS, ["SILENCE-DOOR-SHARE"]),
+    ("SM33", BG, "        shut((x) => x.ask === b.ask, dayOf(env.at));\n", "", TS, ["SILENCE-DOOR-SHARE"]),
+    ("SM34", SEL, ".sort((a, b) => a.to - b.to);\n  let put", ";\n  let put", TS, ["SILENCE-DOOR-SHARE"]),
+    ("SM35", SEL, "n < share; n++", "n < 1; n++", TS, ["SILENCE-DOOR-SHARE"]),
     ("SM09", BG, '    if (was <= 0 && m.budget > 0) {', '    if (false) {', TS, ["RULE-CANARY-DOOR"]),
     ("SM10", NODE,
      '  const budgetOf = (admitted: typeof v.admitted) =>\n    rule === "default" ? budgets(admitted) : budgetByRule(admitted, rule);',
      '  const budgetOf = (admitted: typeof v.admitted) => budgets(admitted);', TS, ["RULE-NODE-DOOR"]),
-    ("SM11", BG, '          if (m.budget <= 0) {\n            if (rule === "canary-door" && sealed) continue;', '          if (false) {\n            if (rule === "canary-door" && sealed) continue;', TS, ["SILENCE-PROJ"]),
+    ("SM11", BG, '          if (m.budget <= 0) {\n            const x', '          if (false) {\n            const x', TS, ["SILENCE-PROJ"]),
     ("SM12", SEL, "    silencedByMember[s.member] = (silencedByMember[s.member] ?? 0) + 1;", "",
      TS, ["SILENCE-PROJ"]),
     ("SM13", BG, '  if ((BUDGET_RULES as readonly string[]).includes(name)) {', '  if (true) {', TS, ["RULE-UNKNOWN"]),
@@ -814,7 +826,13 @@ def fresh_copies(n):
     return copies
 
 
+def fails(case, line):
+    return line.startswith(f"FAIL {case}:") or line.rstrip("\n") == f"FAIL {case}"
+
+
 def run(test, copy, cases=()):
+    """What the test file `test` prints in `copy`. With `cases`, the run ends as soon as each of them has failed: nothing it could print after that changes what is
+    said of a mutant, and the whole table is a job of fifteen minutes (s0fractal/myc#79 was stopped at the last of them, every mutant killed)."""
     tmp = tempfile.gettempdir()
     # WORLDS starts python3 under a runner's LD_LIBRARY_PATH, which Deno allows only to a test that may run anything
     may = {DOOR_FILE_T: [f"--allow-write={tmp},{Path(tmp).resolve()}"],
@@ -823,9 +841,33 @@ def run(test, copy, cases=()):
            NODE_T: ["--allow-write", "--allow-run"],
            CLI_T: ["--allow-write"]}.get(test, [])
     # types are the gate's own step, once: checked again for each of hundreds of mutants they took nearly half of the job's minutes
-    r = subprocess.run(["deno", "test", "--no-check", "--allow-read", "--allow-env", *may, test], cwd=copy, capture_output=True, text=True,
-                       timeout=300, env={**os.environ, "NO_COLOR": "1", **({"FED0_ONLY": " ".join(cases)} if cases and test == WORLDS else {})})
-    return r.stdout + r.stderr
+    p = subprocess.Popen(["deno", "test", "--no-check", "--allow-read", "--allow-env", *may, test], cwd=copy, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         start_new_session=True,           # so that what the test itself started ends with it
+                         env={**os.environ, "NO_COLOR": "1", **({"FED0_ONLY": " ".join(cases)} if cases and test == WORLDS else {})})
+    late = threading.Event()
+    clock = threading.Timer(300, lambda: (late.set(), end(p)))
+    clock.start()
+    out, owed = [], set(cases)
+    try:
+        for line in p.stdout:
+            out.append(line)
+            if cases:
+                owed -= {c for c in owed if fails(c, line)}
+                if not owed:
+                    break
+    finally:
+        clock.cancel()
+        end(p)
+        p.stdout.close()
+        p.wait()
+    if late.is_set():
+        raise subprocess.TimeoutExpired(p.args, 300)
+    return "".join(out)
+
+
+def end(p):
+    with contextlib.suppress(ProcessLookupError, PermissionError):        # it ended by itself
+        os.killpg(p.pid, signal.SIGKILL)
 
 
 def try_mutant(mutant, copy):
@@ -841,7 +883,7 @@ def try_mutant(mutant, copy):
         return {"id": i, "outcome": "TIMEOUT"}
     finally:
         target.write_text(text)
-    hit = [c for c in cases if f"FAIL {c}:" in out or f"FAIL {c}\n" in out]
+    hit = [c for c in cases if any(fails(c, line) for line in out.splitlines())]
     # A mutant that does not compile or load never ran a case: it is BROKEN, not SURVIVED,
     # and it does not count as killed.
     broken = not hit and ("Type checking failed" in out or "SyntaxError" in out)

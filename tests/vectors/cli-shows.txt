@@ -41,19 +41,19 @@ $ fed budget --rule canary-door --json --as-of 2026-12-31
 {"as_of":"2026-12-31","members":{"d6bfee9c3525eece776c8290a3bdbcf08ef668845e34215fdf46f57fc4cea386":{"budget":11,"challenges":0,"confirmed":1,"dormant":false,"name":"m2"}},"rule":"canary-door","wakes":[]}
 
 $ fed silence --as-of 2026-12-31
-# silence (default) as of 2026-12-31  sha256 26fdb92977921117af83f05979564602715212ea72ea5f5e76228953301f25dc
+# silence (default) as of 2026-12-31  sha256 2e6f4fc2a885a865ce0a7d88f413c97138ca20cd738a6d8c0f6560f3be224a4f
 dormant 0  silenced_pairs 0
 
 $ fed silence --as-of 2026-12-09
-# silence (default) as of 2026-12-09  sha256 85044bed8b1e0fa5361f66fec9a70f9e0465ab4d7c4f3896a8cabd6ab352ab94
+# silence (default) as of 2026-12-09  sha256 3aacf0fe177753e2124b3ec31e159f7bf8737e9eeb4759082c010910dea2b4da
 dormant 0  silenced_pairs 0
 
 $ fed silence --rule canary-door --as-of 2026-12-31
-# silence (canary-door) as of 2026-12-31  sha256 9518ffad056b7d5ce9c4ae446170a76689fdfa6e41deaa00a44cd697de0e5a6a
+# silence (canary-door) as of 2026-12-31  sha256 520da2443cd796ef789f14f3b6f97d128b21c162bd81adea5335c198a26d20a0
 dormant 0  silenced_pairs 0
 
 $ fed silence --json --as-of 2026-12-09
-{"as_of":"2026-12-09","dormant":[],"rule":"default","silenced_asks":[],"silenced_by_member":{},"total_silenced_pairs":0}
+{"as_of":"2026-12-09","door_asks":[],"door_by_member":{},"dormant":[],"free_asks":[],"rule":"default","silenced_asks":[],"silenced_by_member":{},"total_silenced_pairs":0}
 
 $ fed witnesses --as-of 2026-12-31
 # witnesses (default) 2026-12-02..2026-12-31 (30d)  sha256 cfee800de50bac761ee3721256a8fc36a4af605bf792aa5e5ccf2ee1594e4dc2
@@ -361,28 +361,31 @@ $ fed budget --rule canary-door --json --as-of 2026-12-31
 {"as_of":"2026-12-31","members":{"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c":{"budget":0,"challenges":0,"confirmed":0,"dormant":true,"name":"ann"},"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a":{"budget":0,"challenges":0,"confirmed":2,"dormant":true,"name":"bob"}},"rule":"canary-door","wakes":[{"at":"2026-12-01T00:00:11Z","budget":10,"envelope":"1de35d430e6581e6f98c41ababe22a5763003eaa767e75a04f71b03b090ce088","member":"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a","name":"bob","via":"check"},{"at":"2026-12-10T00:00:15Z","budget":10,"envelope":"83df8b27127f9bdf77fe78521262698b1644a933540386698b1078cc9ff29c18","member":"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c","name":"ann","via":"canary"}]}
 
 $ fed silence --as-of 2026-12-31
-# silence (default) as of 2026-12-31  sha256 d0fb687b0009bcde7ce4f7f59c5ca2dd39851d349439adb4339fcc664cabb221
-dormant 2  silenced_pairs 7
-dormant  ann                              since 2026-12-25  silenced 2  43a72e714401
-dormant  bob                              since 2026-12-10  silenced 2  66be7e332c7a
-revoked  cy                               silenced 3  0b513ad9b492
+# silence (default) as of 2026-12-31  sha256 98a5ee129aaf8298c111d42800f33fdb0e93a1922f3704cd536262cddc405bbe
+dormant 2  silenced_pairs 1
+dormant  ann                              since 2026-12-25  silenced 0  43a72e714401
+dormant  bob                              since 2026-12-10  silenced 0  66be7e332c7a
+door     cy                               sealed 2, at most 2 put  0b513ad9b492
+door     bob                              sealed 1, at most 1 put  66be7e332c7a
+revoked  cy                               silenced 1  0b513ad9b492
 
 $ fed silence --as-of 2026-12-09
-# silence (default) as of 2026-12-09  sha256 928827271ec1f52d375c32f347b6db509499cf93f29f3eb80d71c51f1fb61e35
-dormant 2  silenced_pairs 3
+# silence (default) as of 2026-12-09  sha256 96df5a9d80d5f61aac0d7153deed03c7ebfd0089208bd8f426f88f4daedc87bd
+dormant 2  silenced_pairs 2
 dormant  cy                               since 2026-11-29  silenced 1  0b513ad9b492
 dormant  ann                              since 2026-11-29  silenced 1  43a72e714401
-active   bob                              silenced 1  66be7e332c7a
 
 $ fed silence --rule canary-door --as-of 2026-12-31
-# silence (canary-door) as of 2026-12-31  sha256 92c48ac0025c004817ddd90ce89627ae3d6271d33fff6a3704e33f776ee5fd39
-dormant 2  silenced_pairs 3
-dormant  ann                              since 2026-12-25  silenced 1  43a72e714401
-dormant  bob                              since 2026-12-10  silenced 1  66be7e332c7a
+# silence (canary-door) as of 2026-12-31  sha256 165751f17325bb4bb3c0fdf7f42164cadd9400b2457c1d301f7fed46bb57dbd9
+dormant 2  silenced_pairs 1
+dormant  ann                              since 2026-12-25  silenced 0  43a72e714401
+dormant  bob                              since 2026-12-10  silenced 0  66be7e332c7a
+door     cy                               sealed 2, at most 2 put  0b513ad9b492
+door     bob                              sealed 1, at most 1 put  66be7e332c7a
 revoked  cy                               silenced 1  0b513ad9b492
 
 $ fed silence --json --as-of 2026-12-09
-{"as_of":"2026-12-09","dormant":[{"budget":0,"member":"0b513ad9b4924015ca0902ed079044d3ac5dbec2306f06948c10da8eb6e39f2d","name":"cy","operator":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c","silent_since":"2026-11-29"},{"budget":0,"member":"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c","name":"ann","operator":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c","silent_since":"2026-11-29"}],"rule":"default","silenced_asks":[{"ask":"989e891c9b1011fda926692979dca7aa5402e8c4cf38a624f193b46635080ebc","at":"2026-12-01T00:00:09Z","member":"0b513ad9b4924015ca0902ed079044d3ac5dbec2306f06948c10da8eb6e39f2d","name":"cy","sealed":false},{"ask":"989e891c9b1011fda926692979dca7aa5402e8c4cf38a624f193b46635080ebc","at":"2026-12-01T00:00:09Z","member":"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c","name":"ann","sealed":false},{"ask":"989e891c9b1011fda926692979dca7aa5402e8c4cf38a624f193b46635080ebc","at":"2026-12-01T00:00:09Z","member":"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a","name":"bob","sealed":false}],"silenced_by_member":{"0b513ad9b4924015ca0902ed079044d3ac5dbec2306f06948c10da8eb6e39f2d":1,"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c":1,"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a":1},"total_silenced_pairs":3}
+{"as_of":"2026-12-09","door_asks":[],"door_by_member":{},"dormant":[{"budget":0,"member":"0b513ad9b4924015ca0902ed079044d3ac5dbec2306f06948c10da8eb6e39f2d","name":"cy","operator":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c","silent_since":"2026-11-29"},{"budget":0,"member":"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c","name":"ann","operator":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c","silent_since":"2026-11-29"}],"free_asks":[{"ask":"989e891c9b1011fda926692979dca7aa5402e8c4cf38a624f193b46635080ebc","at":"2026-12-01T00:00:09Z","member":"66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a","name":"bob","sealed":false}],"rule":"default","silenced_asks":[{"ask":"989e891c9b1011fda926692979dca7aa5402e8c4cf38a624f193b46635080ebc","at":"2026-12-01T00:00:09Z","member":"0b513ad9b4924015ca0902ed079044d3ac5dbec2306f06948c10da8eb6e39f2d","name":"cy","sealed":false},{"ask":"989e891c9b1011fda926692979dca7aa5402e8c4cf38a624f193b46635080ebc","at":"2026-12-01T00:00:09Z","member":"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c","name":"ann","sealed":false}],"silenced_by_member":{"0b513ad9b4924015ca0902ed079044d3ac5dbec2306f06948c10da8eb6e39f2d":1,"43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c":1},"total_silenced_pairs":2}
 
 $ fed witnesses --as-of 2026-12-31
 # witnesses (default) 2026-12-02..2026-12-31 (30d)  sha256 455a2969db5966ea1cb5aa3e7fb77d465308ac339a93014ed8d781c05626ce4d

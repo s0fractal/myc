@@ -238,8 +238,8 @@ export function budgetJson(
   return canonical(budgetByRule(admitted, rule, asOf) as unknown as Json);
 }
 
-/** Label printed by `fed silence` for a member that was silenced earlier
- * but is no longer dormant at `as_of`: either still active or revoked. */
+/** Label printed by `fed silence` for a member that asks were kept from but
+ * that is not dormant at `as_of`: revoked, or active by its last name. */
 export function silenceMemberStatus(
   pub: string,
   budAtAsOf: Record<string, unknown>,
@@ -794,6 +794,13 @@ export async function main(argv: string[]): Promise<void> {
           `dormant  ${d.name.padEnd(32)} since ${
             d.silent_since ?? "?"
           }  silenced ${count}  ${d.member.slice(0, 12)}`,
+        );
+      }
+      for (const [pub, x] of Object.entries(rep.door_by_member)) {
+        print(
+          `door     ${
+            memberName(v, pub, roster).padEnd(32)
+          } sealed ${x.asks}, at most ${x.at_most} put  ${pub.slice(0, 12)}`,
         );
       }
       const budAtAsOf = budgetByRule(v.admitted, rule, a["as-of"]).members;

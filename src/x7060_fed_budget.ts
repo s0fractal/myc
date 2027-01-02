@@ -71,6 +71,13 @@ export interface SilencedAsk {
   name: string;
 }
 
+/** A sealed ask that waited for a dormant member: the day it was asked and the
+ * last day it could be put, which its reveal or the member's revocation sets. */
+export interface DoorAsk extends SilencedAsk {
+  day: number;
+  until: number | null;
+}
+
 export interface MemberBudget {
   name: string;
   budget: number;
@@ -136,7 +143,14 @@ export interface Replay {
   end: number | null;
   state: Map<string, Replayed>;
   wakes: WakeEvent[];
+  /** Asks admitted while a member was dormant that no pass under the rule has
+   * put to it since: it has not come back, and §5.2.3 lets none of them in. */
   silenced: SilencedAsk[];
+  /** The sealed ones of others, which §5.2.3 puts a day's share of. */
+  door: DoorAsk[];
+  /** Those the rule keeps from nobody: the member has come back since, or the
+   * ask is its own sealed one, which no node puts to its author. */
+  free: SilencedAsk[];
   told: Told[];
   /** The day of every answer, with who gave it. */
   answered: { member: string; day: number }[];
@@ -174,6 +188,22 @@ export function replayBudgets(
   const seals = new SealReader();
   const wakes: WakeEvent[] = [];
   const silenced: SilencedAsk[] = [];
+  const door: DoorAsk[] = [];
+  const free: SilencedAsk[] = [];
+  // A member that is not dormant is put every ask it has not answered, so the
+  // ones that waited for it wait no more.
+  const freed = <T extends SilencedAsk>(
+    from: T[],
+    pub: string,
+  ): SilencedAsk[] => {
+    const out: SilencedAsk[] = [];
+    for (let i = from.length; i--;) {
+      if (from[i].member !== pub) continue;
+      const { ask, at, sealed, member, name } = from.splice(i, 1)[0];
+      out.unshift({ ask, at, sealed, member, name });
+    }
+    return out;
+  };
   const told: Told[] = [];
   const answered: { member: string; day: number }[] = [];
 
@@ -219,6 +249,7 @@ export function replayBudgets(
   ) => {
     if (was <= 0 && m.budget > 0) {
       m.silentSince = null;
+      free.push(...freed(silenced, pub), ...freed(door, pub));
       wakes.push({
         at,
         envelope: envId,
@@ -303,6 +334,11 @@ export function replayBudgets(
     waiting.delete(ask); // the log may open a seal again
   };
 
+  /** From `day` on the asks that `which` picks can be put to nobody. */
+  const shut = (which: (x: DoorAsk) => boolean, day: number) => {
+    for (const x of door) if (x.until === null && which(x)) x.until = day;
+  };
+
   const stop = asOf !== undefined ? dayGiven(asOf) : null;
   let read = admitted.length;
   for (const [i, { id, env }] of admitted.entries()) {
@@ -367,6 +403,7 @@ export function replayBudgets(
       }
       case "revoke":
         state.delete(String(b.member));
+        shut((x) => x.member === b.member, dayOf(env.at));
         break;
       case "ask": {
         const sealed = isSeal(b.sealed);
@@ -375,14 +412,16 @@ export function replayBudgets(
           const m = state.get(pub)!;
           if (to.length > 0 && !to.includes(pub)) continue;
           if (m.budget <= 0) {
-            if (rule === "canary-door" && sealed) continue;
-            silenced.push({
+            const x = {
               ask: id,
               at: env.at,
               sealed,
               member: pub,
               name: m.name,
-            });
+            };
+            if (!sealed) silenced.push(x);
+            else if (env.from === pub) free.push(x);
+            else door.push({ ...x, day: dayOf(env.at), until: null });
           }
         }
         // A sealed ask is settled by its reveal alone, never by a check.
@@ -444,6 +483,7 @@ export function replayBudgets(
       }
       case "reveal": {
         const r = b as unknown as { claimed: number; expect: number };
+        shut((x) => x.ask === b.ask, dayOf(env.at));
         settle(
           id,
           env.at,
@@ -467,6 +507,8 @@ export function replayBudgets(
     state,
     wakes,
     silenced,
+    door,
+    free,
     told,
     answered,
   };
