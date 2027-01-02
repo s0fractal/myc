@@ -673,6 +673,7 @@ MUTANTS = [
     ("SO06", BG, "credit(id, env.at, from, right.length);", "credit(id, env.at, from, ask.heard.size);", TS, ["RULE-SOLE"]),
     ("SM08", BG, "if (!sealed) silenced.push(x);", "if (true) silenced.push(x);", TS, ["RULE-CANARY-DOOR", "SILENCE-PROJ"]),
     ("SM30", BG, "else if (env.from === pub) free.push(x);", "else if (false) free.push(x);", TS, ["SILENCE-DOOR-SHARE"]),
+    ("SM36", BG, "else door.push({ ...x, day: dayOf(env.at), until: null });", "else silenced.push(x);", TS, ["SILENCE-DOOR-SHARE", "SILENCE-PROJ"]),
     ("SM31", BG, "      free.push(...freed(silenced, pub), ...freed(door, pub));\n", "", TS, ["SILENCE-IS-THE-NODES", "SILENCE-PROJ"]),
     ("SM32", BG, "        shut((x) => x.member === b.member, dayOf(env.at));\n", "", TS, ["SILENCE-DOOR-SHARE"]),
     ("SM33", BG, "        shut((x) => x.ask === b.ask, dayOf(env.at));\n", "", TS, ["SILENCE-DOOR-SHARE"]),
